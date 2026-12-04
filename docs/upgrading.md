@@ -73,11 +73,12 @@ push to the branch it watches ([install.md](install.md)). To upgrade, bring the 
 push; Workers Builds runs the root `deploy` script, which under Workers Builds runs only `wrangler deploy`: no tests,
 no version record and no doctor. Run `cubby doctor --env production` afterwards.
 
-**Unverified**: how best to bring the commits in. Cloudflare's documentation says the button clones the repository,
-not that it forks it, so GitHub's "Sync fork" may not be offered; pulling from `https://github.com/somus/cubby` into a
-local clone of your copy and pushing works for any Git host. Which branch Workers Builds watches on such a copy (its
-default is `main`, as is this repository's) is also unverified. Check it at Workers & Pages > cubby > Settings >
-Builds.
+Your copy is not a fork: the button makes a new repository with one commit, "source repo import", on `main`, without
+this repository's `.github/workflows/` (measured 2026-12-04). GitHub's "Sync fork" is therefore not offered; pull
+from `https://github.com/somus/cubby` into a local clone of your copy and push. Your copy's `wrangler.jsonc` differs
+from this repository's in what the form wrote (`DIRECTORY_LOCATION_HINT`, any renamed resource), so expect to keep
+your side of that file when a release changes it. **Unverified**: an upgrade done this way, and which branch Workers
+Builds watches when a copy has more than one; check it at Workers & Pages > cubby > Settings > Builds.
 
 Migrations run on first wake as above. `bun run deploy --rollback` needs the version records that
 `bun run deploy` writes and Workers Builds does not, so a deployment updated through Workers Builds has no
