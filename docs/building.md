@@ -1,6 +1,8 @@
 # Building on Cubby
 
-The examples here were written from the code on 2026-12-03 and have not been run against a live deployment.
+Section 3's requests and the MCP setup of section 5 were run against a local `wrangler dev` on 2026-12-05 (see "A
+local deployment" below); the rest was written from the code on 2026-12-03. None of it has been run against a
+deployed Worker.
 
 This is for people writing a mail client, a script or an agent against a Cubby deployment. It assumes the deployment
 is up and you have a User. Placeholders: `https://mail.example.com` is the deployment's canonical host (the
@@ -20,6 +22,41 @@ Client code the project runs against Cubby: the Rust [jmap-client](https://githu
 and python-caldav's caldav-server-tester for CalDAV. Results are pinned in `packages/conformance/expected/`.
 
 Source: `packages/conformance/README.md`; `CHANGELOG.md`.
+
+### A local deployment
+
+To try requests before you have a deployment, or without touching it, run one on your machine from a checkout. It
+needs Bun and Node (CONTRIBUTING.md, "Set up") and no Cloudflare account:
+
+```sh
+bun install
+bun run conformance --serve
+```
+
+It starts `wrangler dev` with fresh state, sets it up with the Domain `conformance.test`, and prints its origin
+(`https://localhost:<port>`, a free port unless `CUBBY_CONFORMANCE_PORT` names one), the path of the throwaway CA its
+certificate is signed with, two Users (`primary@conformance.test`, `secondary@conformance.test`) with an app password
+each, and the Operator's app password. IMAP and SMTP submission listen on 127.0.0.1:1993 and 127.0.0.1:1465 with
+implicit TLS ([ops/imap.md](ops/imap.md)), so one runs at a time. It runs until Ctrl-C, and the next start begins
+empty again.
+
+- Trust the CA per command: `curl --cacert <ca path>`, or `NODE_EXTRA_CA_CERTS=<ca path>` for Node, Bun and the
+  `cubby` CLI.
+- The CLI works against it as the Operator: `CUBBY_URL=https://localhost:<port> CUBBY_TOKEN=<the Operator's app
+  password>`, so the `cubby app-password` commands of section 2 make scoped passwords there.
+- Mail arrives through `wrangler dev`'s local email route; each POST delivers one message:
+
+  ```sh
+  printf 'From: a@example.net\r\nTo: primary@conformance.test\r\nSubject: Test\r\n\r\nBody\r\n' |
+    curl -s --cacert <ca path> --data-binary @- \
+    'https://localhost:<port>/cdn-cgi/local/email?from=a@example.net&to=primary@conformance.test'
+  ```
+
+- Sent mail goes only to Miniflare's `send_email` stub, which lists each message in
+  `.conformance/serve/wrangler.log`; nothing leaves the machine.
+
+Source: `packages/conformance/src/cli.ts` (`serve`), `server.ts`, `seed.ts`; `docs/ops/imap.md` (the local mail
+bridge); `docs/checklists/imap-aerc.md` (the local email route).
 
 ## 2. Credentials
 
