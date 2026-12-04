@@ -66,8 +66,8 @@ Sending is covered by [smtp-thunderbird.md](smtp-thunderbird.md).
 
 ## Shared Accounts, shares and quota
 
-- [ ] With a Grant on a Shared Account, its folders show under `Shared Folders/<label>` once subscribed in
-      Thunderbird's Subscribe dialog (a shared Mailbox starts unsubscribed, N6); with a folder shared from
+- [ ] With a Grant on a Shared Account, its folders show under `Shared Folders/<label>` without a visit to
+      Thunderbird's Subscribe dialog (a Grant holder starts subscribed, N6); with a folder shared from
       another User, it shows under `Other Users/<their address>`. Both open and read.
 - [ ] A shared folder's Properties, Sharing tab, shows the rights MYRIGHTS gives. With a folder shared with
       `lrs` only, marking a message read works, flagging or deleting it is refused with a message.

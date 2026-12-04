@@ -385,11 +385,15 @@ const shareNewMailbox = (
       });
 };
 
-/** A Subscriber's subscription to a Mailbox; false without a row (`Subscriber`). */
+/**
+ * A Subscriber's subscription to a Mailbox. Without a row of their own a Grant holder is subscribed
+ * and a sharee (`subscribedByDefault` false) is not.
+ */
 const subscription = (
   ctx: StoreContext,
   subscriber: Subscriber,
-  mailboxId: number
+  mailboxId: number,
+  subscribedByDefault: boolean
 ): boolean => {
   const [row] =
     subscriber === null
@@ -402,7 +406,7 @@ const subscription = (
           subscriber,
           mailboxId
         );
-  return row?.isSubscribed === 1;
+  return row === undefined ? subscribedByDefault : row.isSubscribed === 1;
 };
 
 const writeSubscription = (
@@ -429,11 +433,13 @@ const subscribe = (
   ctx: StoreContext,
   subscriber: Subscriber,
   mailboxId: number,
-  isSubscribed: boolean | undefined
+  isSubscribed: boolean | undefined,
+  subscribedByDefault: boolean
 ): boolean => {
   if (
     isSubscribed === undefined ||
-    subscription(ctx, subscriber, mailboxId) === isSubscribed
+    subscription(ctx, subscriber, mailboxId, subscribedByDefault) ===
+      isSubscribed
   ) {
     return false;
   }
@@ -492,9 +498,9 @@ export const createMailbox = (
       throw new Panic({ message: "insert returned no id" });
     }
     tx.record("Mailbox", row.id, "created");
-    // RFC 8621 §2: true for any new Mailbox the User creates themself. The owner's is in the row.
-    // Written after the shares, so the maker's copied share, which subscribes them, leaves the
-    // value they asked for.
+    // RFC 8621 §2: true for any new Mailbox the User creates themself. The owner's is in the row,
+    // another User's always a row of their own. Written after the shares, so the maker's copied
+    // share, which subscribes them, leaves the value they asked for.
     return shareNewMailbox(
       ctx,
       tx,
@@ -502,7 +508,14 @@ export const createMailbox = (
       { actor, creator },
       shares
     ).map(() => {
-      subscribe(ctx, subscriber, row.id, options.isSubscribed ?? true);
+      if (subscriber !== null) {
+        writeSubscription(
+          ctx,
+          subscriber,
+          row.id,
+          options.isSubscribed ?? true
+        );
+      }
       return String(row.id);
     });
   });
@@ -598,7 +611,7 @@ export const updateMailbox = (
     if (plan.isErr()) {
       return Result.err(plan.error);
     }
-    if (subscribe(ctx, subscriber, mailbox.id, isSubscribed)) {
+    if (subscribe(ctx, subscriber, mailbox.id, isSubscribed, sharee === null)) {
       tx.recordOwn("Mailbox", mailbox.id, scopeOf(subscriber));
       // A sharee's Session lists the Account only while they are subscribed to a share there.
       if (sharee !== null) {

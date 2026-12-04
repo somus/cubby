@@ -771,7 +771,8 @@ export class AccountStore {
    * Updates a Mailbox's name, parent, sortOrder or subscription in one transaction. A subscription
    * is the `subscriber`'s. A change to it alone records an `updated` Change only they see; with
    * anything else, the one Change every User sees (ADR 0015). `sharee` is the Principal id of a
-   * sharee changing their own subscription; a `mover` renames and moves through Mailbox shares
+   * sharee changing their own subscription, who without a row is unsubscribed; another User, a
+   * Grant holder, is subscribed. A `mover` renames and moves through Mailbox shares
    * (`planMailboxUpdate`), one they do not read not found.
    */
   updateMailbox(
@@ -2622,7 +2623,8 @@ export class AccountStore {
 
   /**
    * Every Mailbox in id order, with `isSubscribed` and the unread counters as the `subscriber` has
-   * them: their subscription, and the Mailbox's counters plus their own `$seen`'s difference.
+   * them: their subscription, true for a Grant holder without a row of their own, and the
+   * Mailbox's counters plus their own `$seen`'s difference.
    */
   listMailboxes(subscriber: Subscriber = null): MailboxView[] {
     return listMailboxes(this.ctx, subscriber);

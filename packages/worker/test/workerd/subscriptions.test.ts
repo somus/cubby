@@ -189,8 +189,9 @@ describe("per-User subscriptions through the Worker", () => {
     expect(Object.values(await subscriptions(owner, accountId))).not.toContain(
       false
     );
+    // A Grant holder is subscribed by default too.
     expect(Object.values(await subscriptions(guest, accountId))).not.toContain(
-      true
+      false
     );
 
     const found = await only(guest, "Mailbox/query", {
@@ -198,25 +199,30 @@ describe("per-User subscriptions through the Worker", () => {
       filter: { role: "inbox" },
     });
     const [inbox = ""] = found.ids as string[];
+    const junkFound = await only(guest, "Mailbox/query", {
+      accountId,
+      filter: { role: "junk" },
+    });
+    const [junk = ""] = junkFound.ids as string[];
     const set = await only(guest, "Mailbox/set", {
       accountId,
-      update: { [inbox]: { isSubscribed: true } },
+      update: { [inbox]: { isSubscribed: false } },
     });
     expect(set.updated).toEqual({ [inbox]: null });
     await only(owner, "Mailbox/set", {
       accountId,
-      update: { [inbox]: { isSubscribed: false } },
+      update: { [junk]: { isSubscribed: false } },
     });
     expect(await subscriptions(guest, accountId)).toMatchObject({
-      inbox: true,
-      junk: false,
-    });
-    expect(await subscriptions(owner, accountId)).toMatchObject({
       inbox: false,
       junk: true,
     });
+    expect(await subscriptions(owner, accountId)).toMatchObject({
+      inbox: true,
+      junk: false,
+    });
     expect(await rows(accountId)).toEqual([
-      { isSubscribed: 1, userId: guestId },
+      { isSubscribed: 0, userId: guestId },
     ]);
 
     await admin(
@@ -226,13 +232,13 @@ describe("per-User subscriptions through the Worker", () => {
     );
     expect(await waitForRows(accountId, 0)).toEqual([]);
     expect(await subscriptions(owner, accountId)).toMatchObject({
-      inbox: false,
+      junk: false,
     });
 
     // A write the revoked reader made through a cached credential, after the revoke's forget ran.
     await accountSql(
       accountId,
-      "INSERT INTO mailbox_subscriptions (userId, mailboxId, isSubscribed, updatedAt) VALUES (?, ?, 1, ?)",
+      "INSERT INTO mailbox_subscriptions (userId, mailboxId, isSubscribed, updatedAt) VALUES (?, ?, 0, ?)",
       guestId,
       Number(inbox),
       Date.now()
@@ -246,7 +252,7 @@ describe("per-User subscriptions through the Worker", () => {
     });
     expect(await waitForRows(accountId, 0)).toEqual([]);
 
-    // Under the new Grant the reader subscribes again; then an older revoke row and the Grant's own
+    // Under the new Grant the reader unsubscribes again; then an older revoke row and the Grant's own
     // forget are retried late. Neither deletes the new row.
     const subscribe = await account(accountId).jmap(
       { ...internal(guestId), role: "reader" },
@@ -254,7 +260,7 @@ describe("per-User subscriptions through the Worker", () => {
         methodCalls: [
           [
             "Mailbox/set",
-            { accountId, update: { [inbox]: { isSubscribed: true } } },
+            { accountId, update: { [inbox]: { isSubscribed: false } } },
             "s",
           ],
         ],
@@ -278,7 +284,7 @@ describe("per-User subscriptions through the Worker", () => {
       }
     );
     expect(await rows(accountId)).toEqual([
-      { isSubscribed: 1, userId: guestId },
+      { isSubscribed: 0, userId: guestId },
     ]);
   });
 });

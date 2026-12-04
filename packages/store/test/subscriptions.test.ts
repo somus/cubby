@@ -19,14 +19,67 @@ const state = (store: AccountStore, s: StateView = EVERY_USER) =>
   store.changePosition("Mailbox", s).unwrap();
 
 describe("per-User subscriptions", () => {
-  test("the owner reads the Mailbox row, true by default; another User reads false until they set it", () => {
-    const { store, sound } = setup();
-    store.createMailbox("Work").unwrap();
+  test("the owner reads the Mailbox row, true by default; a Grant holder reads true until they unsubscribe", () => {
+    const { store, sound, db } = setup();
+    const work = store.createMailbox("Work").unwrap();
     sound();
     expect(Object.values(subscribed(store, null)).every(Boolean)).toBe(true);
-    expect(Object.values(subscribed(store, "user-b")).some(Boolean)).toBe(
-      false
+    expect(Object.values(subscribed(store, "user-b")).every(Boolean)).toBe(
+      true
     );
+    expect(db.exec("SELECT * FROM mailbox_subscriptions")).toEqual([]);
+    store.updateMailbox(work, { isSubscribed: false }, "user-b").unwrap();
+    sound();
+    // A Mailbox made later, by anyone, is subscribed for them; their explicit unsubscribe stays.
+    store.createMailbox("Later").unwrap();
+    sound();
+    store.createMailbox("Theirs", null, {}, "user-c").unwrap();
+    sound();
+    expect(subscribed(store, "user-b")).toMatchObject({
+      Inbox: true,
+      Later: true,
+      Theirs: true,
+      Work: false,
+    });
+  });
+
+  test("a sharee without a row is unsubscribed, where a Grant holder is subscribed", () => {
+    const { store, sound, clock, db } = setup();
+    const work = store.createMailbox("Work").unwrap();
+    sound();
+    store
+      .setMailboxShares(work, [{ letters: "lr", principalId: "p-s" }], {
+        actor: {
+          credential: null,
+          principalId: "account-1",
+          role: "admin",
+          userId: "user-owner",
+        },
+        targets: new Map([["p-s", { userId: "user-s" }]]),
+      })
+      .unwrap();
+    sound();
+    // The share subscribes them (ADR 0031); with that row forgotten they are at the default.
+    clock.now += 10;
+    expect(store.forgetSubscriber("user-s", clock.now)).toBe(1);
+    sound();
+    const access = store.shareAccess("p-s", "user-s");
+    const shared = () =>
+      store.shareeMailboxes(access).find((m) => m.id === work)?.isSubscribed;
+    expect(shared()).toBe(false);
+    expect(subscribed(store, "user-s").Work).toBe(true);
+    // An unsubscribe from that default writes nothing; a subscribe writes their row.
+    const before = store.changePosition("Mailbox", "user-s").unwrap();
+    store
+      .updateMailbox(work, { isSubscribed: false }, "user-s", "p-s")
+      .unwrap();
+    expect(store.changePosition("Mailbox", "user-s").unwrap()).toEqual(before);
+    store.updateMailbox(work, { isSubscribed: true }, "user-s", "p-s").unwrap();
+    sound();
+    expect(shared()).toBe(true);
+    expect(
+      db.exec("SELECT userId, isSubscribed FROM mailbox_subscriptions")
+    ).toEqual([{ isSubscribed: 1, userId: "user-s" }]);
   });
 
   test("two Users' values are independent, and each change is one Mailbox updated Change", () => {
@@ -37,20 +90,20 @@ describe("per-User subscriptions", () => {
         "SELECT type, objectId, op FROM (SELECT changeId, type, objectId, op, subscriber FROM changes UNION ALL SELECT changeId, type, objectId, op, subscriber FROM own_changes) WHERE changeId = ?",
         counter()
       );
-    store.updateMailbox(inbox, { isSubscribed: true }, "user-a").unwrap();
+    store.updateMailbox(inbox, { isSubscribed: false }, "user-a").unwrap();
     sound();
     expect(changes()).toEqual([
       { objectId: inbox, op: "updated", type: "Mailbox" },
     ]);
     store.updateMailbox(inbox, { isSubscribed: false }, null).unwrap();
     sound();
-    expect(subscribed(store, "user-a").Inbox).toBe(true);
-    expect(subscribed(store, "user-b").Inbox).toBe(false);
+    expect(subscribed(store, "user-a").Inbox).toBe(false);
+    expect(subscribed(store, "user-b").Inbox).toBe(true);
     expect(subscribed(store, null).Inbox).toBe(false);
     // Setting the value a User already has, explicitly or by default, writes nothing.
     const before = counter();
-    store.updateMailbox(inbox, { isSubscribed: true }, "user-a").unwrap();
-    store.updateMailbox(inbox, { isSubscribed: false }, "user-b").unwrap();
+    store.updateMailbox(inbox, { isSubscribed: false }, "user-a").unwrap();
+    store.updateMailbox(inbox, { isSubscribed: true }, "user-b").unwrap();
     expect(counter()).toBe(before);
     expect(
       db.exec(
@@ -75,7 +128,7 @@ describe("per-User subscriptions", () => {
     expect(subscribed(store, "user-b").Play).toBe(true);
   });
 
-  test("a Mailbox another User creates is theirs subscribed (or as asked) and the owner's at the default", () => {
+  test("a Mailbox another User creates is theirs subscribed (or as asked), and the owner's and other Users' at the default", () => {
     const { store, sound } = setup();
     store.createMailbox("Mine", null, {}, "user-b").unwrap();
     sound();
@@ -89,8 +142,8 @@ describe("per-User subscriptions", () => {
     });
     expect(subscribed(store, null)).toMatchObject({ Mine: true, Muted: true });
     expect(subscribed(store, "user-c")).toMatchObject({
-      Mine: false,
-      Muted: false,
+      Mine: true,
+      Muted: true,
     });
   });
 
@@ -106,14 +159,16 @@ describe("per-User subscriptions", () => {
   test("forgetSubscriber deletes a User's rows older than its time, with a Change only they see", () => {
     const { store, sound, counter, clock, role } = setup();
     const inbox = role("inbox");
-    const work = store.createMailbox("Work", null, {}, "user-b").unwrap();
+    const work = store
+      .createMailbox("Work", null, { isSubscribed: false }, "user-b")
+      .unwrap();
     sound();
-    store.updateMailbox(inbox, { isSubscribed: true }, "user-c").unwrap();
+    store.updateMailbox(inbox, { isSubscribed: false }, "user-c").unwrap();
     sound();
     const revokedAt = clock.now + 1;
     clock.now += 10;
     // Written after the revoke (a late write, or one under a newer Grant): kept by that forget.
-    store.updateMailbox(inbox, { isSubscribed: true }, "user-b").unwrap();
+    store.updateMailbox(inbox, { isSubscribed: false }, "user-b").unwrap();
     sound();
     const users: StateView[] = [null, "user-b", "user-c", EVERY_USER];
     const before = users.map((s) => state(store, s));
@@ -129,12 +184,12 @@ describe("per-User subscriptions", () => {
       updated: [work],
     });
     expect(subscribed(store, "user-b")).toMatchObject({
-      Inbox: true,
-      Work: false,
+      Inbox: false,
+      Work: true,
     });
     expect(store.forgetSubscriber("user-b", clock.now + 1)).toBe(1);
-    expect(subscribed(store, "user-b").Inbox).toBe(false);
-    expect(subscribed(store, "user-c").Inbox).toBe(true);
+    expect(subscribed(store, "user-b").Inbox).toBe(true);
+    expect(subscribed(store, "user-c").Inbox).toBe(false);
     const unchanged = counter();
     expect(store.forgetSubscriber("user-unknown", clock.now + 1)).toBe(0);
     expect(counter()).toBe(unchanged);
@@ -171,7 +226,7 @@ test("v9 keeps the owner's column values and gives other Users the default", () 
   expect(
     after.listMailboxes(null).filter((m) => m.isSubscribed).length
   ).toBeGreaterThan(0);
-  expect(after.listMailboxes("user-b").some((m) => m.isSubscribed)).toBe(false);
+  expect(after.listMailboxes("user-b").every((m) => m.isSubscribed)).toBe(true);
   expect(db.exec("SELECT * FROM mailbox_subscriptions")).toEqual([]);
   expect(verifyInvariants(db)).toEqual([]);
 });
@@ -183,7 +238,7 @@ describe("per-User Mailbox states", () => {
     const [owner, a, b, shared] = (
       [null, "user-a", "user-b", EVERY_USER] as StateView[]
     ).map((s) => state(store, s));
-    store.updateMailbox(inbox, { isSubscribed: true }, "user-a").unwrap();
+    store.updateMailbox(inbox, { isSubscribed: false }, "user-a").unwrap();
     sound();
     expect(state(store, "user-a")).toEqual(position(counter()));
     expect([state(store, null), state(store, "user-b"), state(store)]).toEqual([
@@ -257,7 +312,7 @@ describe("per-User Mailbox states", () => {
           .updated
       ).toEqual([work]);
     }
-    store.updateMailbox(work, { isSubscribed: false }, "user-b").unwrap();
+    store.updateMailbox(work, { isSubscribed: true }, "user-b").unwrap();
     deliver({}, [role("inbox")]);
     for (const s of users) {
       expect(state(store, s)).toEqual(position(counter()));
@@ -275,14 +330,14 @@ describe("per-User Mailbox states", () => {
     const b = state(store, "user-b");
     // One change id with three rows only user-a sees, between two of other Users.
     store
-      .updateMailbox(role("inbox"), { isSubscribed: true }, "user-b")
+      .updateMailbox(role("inbox"), { isSubscribed: false }, "user-b")
       .unwrap();
     sound();
     clock.now += 10;
     expect(store.forgetSubscriber("user-a", clock.now)).toBe(3);
     sound();
     store
-      .updateMailbox(role("junk"), { isSubscribed: true }, "user-c")
+      .updateMailbox(role("junk"), { isSubscribed: false }, "user-c")
       .unwrap();
     sound();
     const first = store.changesSince("Mailbox", a, 2, "user-a").unwrap();
@@ -320,7 +375,7 @@ describe("per-User Mailbox states", () => {
     });
     const early = [null, "user-a", "user-b"].map((s) => state(store, s));
     store
-      .updateMailbox(role("inbox"), { isSubscribed: true }, "user-a")
+      .updateMailbox(role("inbox"), { isSubscribed: false }, "user-a")
       .unwrap();
     sound();
     const aState = state(store, "user-a");
@@ -342,7 +397,7 @@ describe("per-User Mailbox states", () => {
     );
     // A User's last own Change pruned with nothing shared after it keeps their state.
     store
-      .updateMailbox(role("junk"), { isSubscribed: true }, "user-b")
+      .updateMailbox(role("junk"), { isSubscribed: false }, "user-b")
       .unwrap();
     sound();
     const bState = state(store, "user-b");
@@ -365,7 +420,7 @@ describe("per-User Mailbox states", () => {
   test("a scoped Change past its Subscriber's state breaks an invariant", () => {
     const { store, db, role } = setup();
     store
-      .updateMailbox(role("inbox"), { isSubscribed: true }, "user-a")
+      .updateMailbox(role("inbox"), { isSubscribed: false }, "user-a")
       .unwrap();
     db.run("UPDATE mailbox_states SET changeId = changeId - 1");
     db.run("UPDATE changes SET subscriber = 'user-a' WHERE type = 'Email'");

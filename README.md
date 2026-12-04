@@ -79,7 +79,7 @@ Planned, roughly in order:
 
 - **Public IMAP and SMTP without a host to run.** Verifying the Spectrum path on a live zone.
 - **Shared mailboxes.** Creating a Shared Account and managing who reaches it from JMAP and MCP, an Identity from the
-  start, a Grant holder subscribed to the Shared Account's Mailboxes by default, replies over SMTP filed in the shared Sent, shared Calendars and Address books over CalDAV and CardDAV.
+  start, replies over SMTP filed in the shared Sent, shared Calendars and Address books over CalDAV and CardDAV.
 - **Route parity.** Mail operations in the CLI (it administers today and reads no mail), typed MCP tools in place of
   the raw `jmap_request` tool, Sieve for IMAP clients.
 - **Any JMAP server.** The MCP server and the CLI's mail commands work against any JMAP server, not only Cubby,
@@ -166,8 +166,6 @@ Where Cubby departs from a protocol or narrows it, the conformance documents say
 - `doctor` shows where each Account's object runs, not where the Directory runs.
 - `MAIL_REPLICA` holds only objects the blob delete removed in the last 7 days (ADR 0041), for `blob verify` to
   restore; it is not a second copy of the mail.
-- A Grant holder starts unsubscribed from a Shared Account's Mailboxes, so an IMAP client that lists subscribed
-  folders only, such as Thunderbird, hides them until the User subscribes to them.
 - The macOS release binaries are unsigned.
 
 ## Licence
