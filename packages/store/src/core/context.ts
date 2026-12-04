@@ -48,9 +48,9 @@ export interface StoreOptions {
  * The viewer: whose Own state a read or write takes, their `isSubscribed` (RFC 8621 §2: stored
  * separately per User) and their `$seen` (ADR 0024). Null is the Personal Account owner's, kept in
  * the shared rows, which is also what a call with no User behind it reads and writes. A User id is
- * that User's rows: a missing `mailbox_subscriptions` row reads as true for a Grant holder and false
- * for a sharee, the RFC's default for a Mailbox the User did not create in an Account that is not
- * theirs, and a missing `user_seen` row as the shared `$seen`.
+ * that User's rows: a missing `mailbox_subscriptions` row reads as false, the RFC's default for a
+ * Mailbox the User did not create in an Account that is not theirs, but as true for a Grant holder on
+ * a Shared Account (ADR 0015), and a missing `user_seen` row as the shared `$seen`.
  */
 export type Subscriber = string | null;
 

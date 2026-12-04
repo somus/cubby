@@ -382,7 +382,8 @@ const writePatch = (
       patch,
       subscriberOf(ctx),
       shareeOf(ctx),
-      creatorOf(ctx)
+      creatorOf(ctx),
+      ctx.sharedAccount === true
     )
     .mapError((problem) => nameRefusal(ctx, problem));
 };

@@ -386,8 +386,8 @@ const shareNewMailbox = (
 };
 
 /**
- * A Subscriber's subscription to a Mailbox. Without a row of their own a Grant holder is subscribed
- * and a sharee (`subscribedByDefault` false) is not.
+ * A Subscriber's subscription to a Mailbox. Without a row of their own a User is unsubscribed, but a
+ * Grant holder on a Shared Account (`subscribedByDefault`) is subscribed.
  */
 const subscription = (
   ctx: StoreContext,
@@ -597,7 +597,8 @@ export const updateMailbox = (
   patch: MailboxPatch,
   subscriber: Subscriber = null,
   sharee: string | null = null,
-  mover?: ShareCreator
+  mover?: ShareCreator,
+  sharedAccount = false
 ): Result<void, NotFound | NameError | Forbidden> =>
   mutate(ctx, (tx): Result<void, NotFound | NameError | Forbidden> => {
     const mailbox = mailboxSeenBy(ctx, mailboxId, mover);
@@ -611,7 +612,15 @@ export const updateMailbox = (
     if (plan.isErr()) {
       return Result.err(plan.error);
     }
-    if (subscribe(ctx, subscriber, mailbox.id, isSubscribed, sharee === null)) {
+    if (
+      subscribe(
+        ctx,
+        subscriber,
+        mailbox.id,
+        isSubscribed,
+        sharedAccount && sharee === null
+      )
+    ) {
       tx.recordOwn("Mailbox", mailbox.id, scopeOf(subscriber));
       // A sharee's Session lists the Account only while they are subscribed to a share there.
       if (sharee !== null) {

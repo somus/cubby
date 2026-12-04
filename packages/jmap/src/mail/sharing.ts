@@ -118,13 +118,16 @@ export const MAILBOXES_SHARED: SharedType = {
     ctx.store.setMailboxShares(id, requests, context),
 };
 
-/** The Mailboxes the caller sees: a sharee's readable ones (`shareeMailboxes`), else every one. */
+/**
+ * The Mailboxes the caller sees: a sharee's readable ones (`shareeMailboxes`), else every one, which
+ * a Grant holder on a Shared Account has subscribed by default (M8).
+ */
 export const visibleMailboxes = (
-  ctx: Ctx & Pick<MethodContext, "subscriber">
+  ctx: Ctx & Pick<MethodContext, "sharedAccount" | "subscriber">
 ): MailboxView[] =>
   ctx.shares !== undefined && ctx.sharesOnly === true
     ? ctx.store.shareeMailboxes(ctx.shares)
-    : ctx.store.listMailboxes(subscriberOf(ctx));
+    : ctx.store.listMailboxes(subscriberOf(ctx), ctx.sharedAccount === true);
 
 /**
  * Whose Mailbox, Email or Thread changes a call takes, and how they are read: a sharee is told only

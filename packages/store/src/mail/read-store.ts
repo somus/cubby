@@ -56,13 +56,13 @@ export const mailboxIdByRole = (ctx: StoreContext, role: MailboxRole): string =>
   String(roleId(ctx, role));
 
 /**
- * Every Mailbox as `subscriber` has it. Without a subscription row of their own a Grant holder is
- * subscribed and a sharee (`subscribedByDefault` false) is not.
+ * Every Mailbox as `subscriber` has it. Without a subscription row of their own a User is
+ * unsubscribed, but a Grant holder on a Shared Account (`subscribedByDefault`) is subscribed.
  */
 export const listMailboxes = (
   ctx: StoreContext,
   subscriber: Subscriber = null,
-  subscribedByDefault = true
+  subscribedByDefault = false
 ): MailboxView[] => {
   const rows =
     subscriber === null
