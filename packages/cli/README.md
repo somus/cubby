@@ -117,7 +117,7 @@ Exit codes: 0 success; 1 server, transport, filesystem or unhealthy doctor resul
 as the selected credential: the environment pair or `--profile`, resolved as for any command. stdout carries only the
 protocol. Its tools are `session`, `jmap_request` (any JMAP method), `list_mailboxes`, `search_emails`, `read_email`,
 `send_email`, `update_emails`, `download_blob` and `upload_blob`; each tool's description gives its limits and how to
-page.
+page, and [docs/mcp.md](../../docs/mcp.md) is their reference for builders.
 
 Blobs pass as tool content only: the server reads and writes no local file, so mail it reads cannot steer it to
 upload one. `download_blob` returns a text attachment as text in its charset (cut at `maxBytes`), and an image or

@@ -322,19 +322,9 @@ A generic stdio MCP client (the `mcpServers` shape):
 
 From a checkout, use `"command": "bun"` and `"args": ["/path/to/cubby/packages/cli/src/index.ts", "mcp"]`.
 
-Tools. `accountId` is optional everywhere and defaults to the Session's primary mail Account.
-
-| Tool | Inputs | What it does |
-|---|---|---|
-| `session` | none | The credential's Accounts, capabilities, primary Accounts and core limits |
-| `jmap_request` | `methodCalls`, `using?`, `maxBytes?` (1,000 to 200,000; default 40,000) | Any JMAP request; `using` defaults to every Session capability. Contacts, calendars, Sieve, sharing and cancelling a send go here |
-| `list_mailboxes` | `accountId?` | Every Mailbox with role and counts, as many as fit 40,000 bytes |
-| `search_emails` | `accountId?`, `filter?`, `sort?`, `limit?` (1 to 100, default 20), `position?`, `collapseThreads?` | Email/query then Email/get summaries, newest first, with `nextPosition` |
-| `read_email` | `id`, `accountId?`, `maxBodyBytes?` (100 to 100,000, default 20,000) | Headers, body text and up to 50 attachments; does not mark it seen |
-| `send_email` | `to`, `subject`, `text`, `cc?`, `bcc?`, `from?`, `identityId?`, `replyToEmailId?`, `attachments?` (`blobId`, `type`, `name?`, `charset?`), `accountId?` | Plain-text Email/set then EmailSubmission/set, filed to Sent; marked destructive |
-| `update_emails` | `ids` (1 to 100), `moveToMailboxId?`, `addToMailboxIds?`, `removeFromMailboxIds?`, `keywords?`, `accountId?` | Moves and keywords in one Email/set |
-| `download_blob` | `blobId`, `type?`, `name?`, `charset?`, `maxBytes?`, `accountId?` | Text as text; an image or other binary only up to 144,000 bytes |
-| `upload_blob` | `content` (base64, at most 144,000 bytes decoded), `type`, `accountId?` | Returns a `blobId` for `send_email` |
+Tools: `session`, `jmap_request` (any JMAP request), `list_mailboxes`, `search_emails`, `read_email`, `send_email`,
+`update_emails`, `download_blob` and `upload_blob`. [mcp.md](mcp.md) is their reference: every input with its type
+and limits, the results and errors, the app password each needs, and which parts you can depend on.
 
 No tool reads or writes a local file.
 
@@ -367,7 +357,7 @@ What is missing: an unscoped or member password lets `jmap_request` destroy Emai
 tool cancels a send; there is no per-capability scope; and the audit log (`cubby audit list`) records admin API writes
 and Object share changes, not sends, moves or destroys. A Submission record is the only trace of a send.
 
-Source: `packages/cli/src/mcp.ts` (`registerTool` calls and their input shapes, constants at the top);
+Source: `packages/cli/src/mcp.ts` (`registerTool` calls and their input shapes, constants at the top); `docs/mcp.md`;
 `packages/cli/README.md` (MCP server for agents); [ADR 0055](adr/0055-agents-reach-cubby-through-a-local-mcp-server-over-jmap.md);
 `packages/worker/src/directory/settings-schema.ts` (`ACCOUNT_NUMBER_SETTINGS`, `UNDO_WINDOW_MAXIMUM_SECONDS`);
 `packages/store/src/core/account-store.ts` (`ACCOUNT_SETTING_DEFAULTS`); `docs/jmap-conformance.md` E11, S2, S5;
@@ -432,8 +422,8 @@ Cubby is alpha, v0.1.0. Before 1.0 a minor version may break compatibility, and 
 [CHANGELOG.md](../CHANGELOG.md).
 
 Covered by the contract: JMAP, IMAP, SMTP submission, CalDAV and CardDAV as the RFCs and the conformance documents
-describe them, and the MCP server's tool names and input schemas. A change to observable behaviour updates its
-conformance item in the same commit.
+describe them, and the MCP server's tool names and input schemas ([mcp.md](mcp.md), which a test keeps in step with
+the server). A change to observable behaviour updates its conformance item in the same commit.
 
 Not covered: the CLI's commands, flags, output and `profiles.json`, the admin API (`/admin/*`, `/account/*`), server
 settings, the Directory and Account schemas, and anything else internal. They may change during 0.x.

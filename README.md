@@ -109,6 +109,7 @@ Not planned:
 | Deploy Cubby | [docs/install.md](docs/install.md) |
 | Connect a mail, calendar or contacts client | [docs/clients.md](docs/clients.md) |
 | Build a client or an agent | [docs/building.md](docs/building.md) |
+| Give an agent a mailbox over MCP | [docs/mcp.md](docs/mcp.md) |
 | See what each route can do | [docs/parity.md](docs/parity.md) |
 | Upgrade a deployment | [docs/upgrading.md](docs/upgrading.md) |
 | Run a deployment day to day | [docs/ops/](docs/ops/) |

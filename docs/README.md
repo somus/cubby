@@ -39,6 +39,8 @@ Writing a client, a script or an agent against a deployment.
 
 - [building.md](building.md): how do I authenticate, make a first JMAP request, react to new mail and use MCP, and
   which limits will I hit?
+- [mcp.md](mcp.md): what does each MCP tool take and return, which app password does it need, and what can I depend
+  on?
 - [parity.md](parity.md): what can each route (JMAP, IMAP and SMTP, DAV, CLI, MCP) do, and what do shared mailboxes
   lack?
 - [jmap-conformance.md](jmap-conformance.md): where does Cubby's JMAP depart from or narrow the RFCs?
