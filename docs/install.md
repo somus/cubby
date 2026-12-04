@@ -107,9 +107,8 @@ second one over them.
    - preview builds are on by default, with `npx wrangler preview`; turn them off unless you want a preview of
      every branch you push.
 
-   The build installs the Bun and Node this repository pins and deploys in about a minute. The dashboard's build
-   log stopped updating at the deploy command although the deploy had finished (seen 2026-12-04): look at the
-   Worker's Deployments for the result. The Worker then answers 401 on its `workers.dev` name.
+   The build installs the Bun and Node this repository pins and deploys in about a minute; its log ends with
+   Wrangler's list of bindings and "Build completed". The Worker then answers 401 on its `workers.dev` name.
 3. Add the Custom Domain: Workers & Pages > cubby > Settings > Domains & Routes > Add > Custom Domain, enter
    `mail.example.com`. Its certificate takes a minute or two.
 4. Create the Access application: Zero Trust > Access controls > Applications > Create new application >
