@@ -1,0 +1,57 @@
+{
+  "suite": "https://github.com/stalwartlabs/jmap-client",
+  "commit": "60874d8636ad35829304aae75b10b2a9f1daaeac",
+  "modes": {
+    "basic": {
+      "blob/upload-download": "pass",
+      "http/email-changes": "pass",
+      "http/email-destroy": "pass",
+      "http/email-import": "pass",
+      "http/email-query-get": "pass",
+      "http/email-set-keywords": "pass",
+      "http/email-set-move": "pass",
+      "http/helper-default-using": "pass",
+      "http/identity-get": "pass",
+      "http/mailbox-get": "pass",
+      "http/request-error-problem": "pass",
+      "session/connect": "pass",
+      "ws/connect": "pass",
+      "ws/push-all-types": "pass",
+      "ws/push-disable": "pass",
+      "ws/push-enable-initial-state": "pass",
+      "ws/push-statechange": "pass",
+      "ws/raw-bad-json": "pass",
+      "ws/raw-close-clean": "pass",
+      "ws/raw-not-request": "pass",
+      "ws/raw-ticket": {
+        "reason": "(d) Intentional: the ws ticket exchange (`POST /jmap/ws-ticket`) takes a Bearer credential only (docs/jmap-conformance.md item P7) and answers Basic with 403, so the check does not run. Basic clients send Authorization on the upgrade, which ws/connect covers.",
+        "result": "skip"
+      },
+      "ws/request-response": "pass"
+    },
+    "bearer": {
+      "blob/upload-download": "pass",
+      "http/email-changes": "pass",
+      "http/email-destroy": "pass",
+      "http/email-import": "pass",
+      "http/email-query-get": "pass",
+      "http/email-set-keywords": "pass",
+      "http/email-set-move": "pass",
+      "http/helper-default-using": "pass",
+      "http/identity-get": "pass",
+      "http/mailbox-get": "pass",
+      "http/request-error-problem": "pass",
+      "session/connect": "pass",
+      "ws/connect": "pass",
+      "ws/push-all-types": "pass",
+      "ws/push-disable": "pass",
+      "ws/push-enable-initial-state": "pass",
+      "ws/push-statechange": "pass",
+      "ws/raw-bad-json": "pass",
+      "ws/raw-close-clean": "pass",
+      "ws/raw-not-request": "pass",
+      "ws/raw-ticket": "pass",
+      "ws/request-response": "pass"
+    }
+  }
+}

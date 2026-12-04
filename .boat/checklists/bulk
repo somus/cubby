@@ -1,0 +1,17 @@
+#!/bin/bash
+# Fills the primary User's Inbox with <count> messages ("Bulk 1" ...) for the sync steps, once per
+# server started by .boat/up: the IMAP drivers share it. Local delivery takes about a second a
+# message, so they go in by Email/import, about 0.08 s a message.
+set -euo pipefail
+. "$(dirname "$0")/lib.sh"
+
+count=${1:?count}
+marker="$run/bulk.done"
+want="$(cat "$run/serve.pid") $count"
+if [ "$(cat "$marker" 2>/dev/null)" = "$want" ]; then
+  exit 0
+fi
+start=$SECONDS
+cubby import primary "$count" Bulk
+echo "$want" >"$marker"
+echo "Imported $count messages in $((SECONDS - start)) s."

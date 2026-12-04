@@ -1,0 +1,23 @@
+{
+  "name": "@cubby/imap",
+  "version": "0.1.0",
+  "private": true,
+  "description": "IMAP wire format: the command parser, the response serializer, modified UTF-7 Mailbox names and sequence sets.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@cubby/model": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "fast-check": "^4.11.0",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

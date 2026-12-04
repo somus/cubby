@@ -1,0 +1,32 @@
+# One message, one command at a time (RFC 5321 Appendix D.1): 250 at the end of DATA means
+# committed and names the Submission (RFC 5321 §6.1; ADR 0036). A second transaction follows in
+# the same session after RSET (RFC 5321 §4.1.1.5).
+S: 220 *
+C: EHLO client.example
+S* 7 250*
+C: AUTH PLAIN {plain:primary}
+S: 235 2.7.0 *
+C: MAIL FROM:<{primary}>
+S: 250 2.1.0 *
+C: RCPT TO:<{secondary}>
+S: 250 2.1.5 *
+C: DATA
+S: 354 *
+C: From: Primary <{primary}>
+C: To: Secondary <{secondary}>
+C: Subject: {run} one at a time
+C:
+C: Sent one command at a time.
+C: .
+S: 250 2.0.0 Ok: queued as *
+C: MAIL FROM:<{primary}>
+S: 250 2.1.0 *
+C: RSET
+S: 250 2.0.0 *
+C: RCPT TO:<{secondary}>
+S: 503 5.5.1 *
+C: NOOP
+S: 250 2.0.0 *
+C: QUIT
+S: 221 2.0.0 *
+S: <closed>

@@ -1,0 +1,294 @@
+#!/bin/bash
+# docs/checklists/imap-mutt.md against the local bridge's IMAP port: neomutt (and mutt for Connect)
+# in tmux, its screens kept in transcript.txt, each change checked on the server over JMAP.
+# CUBBY_SYNC_COUNT (default 10000) sets the size of the sync step.
+set -euo pipefail
+. "$(dirname "$0")/lib.sh"
+
+start_result imap-mutt "neomutt $(neomutt -v | head -1 | awk '{print $2}'), mutt $(mutt -v | head -1 | awk '{print $2}')"
+own_messages mutt
+home="$out/home"
+mkdir -p "$home"
+printf '#!/bin/sh\nprintf "Draft body from the checklist run.\\n" >>"$1"\n' >"$home/editor"
+chmod +x "$home/editor"
+
+# The checklist's muttrc, with the password set (a prompt cannot be scripted reliably), the CA
+# trusted, and formats the checks read: flags then subject, and the counts in the status line.
+muttrc() { # <file> <client> [password]
+  {
+    echo "set imap_user = \"$CUBBY_PRIMARY\""
+    [ -n "${3:-}" ] && echo "set imap_pass = \"$3\""
+    cat <<EOF
+set folder = "imaps://127.0.0.1:$CUBBY_IMAP_PORT/"
+set spoolfile = "+INBOX"
+set record = "+Sent"
+set postponed = "+Drafts"
+set trash = "+Trash"
+set imap_check_subscribed = yes
+set imap_idle = yes
+set mail_check_recent = no
+set header_cache = "$home/hcache-$2"
+set ssl_ca_certificates_file = "$CUBBY_CA"
+set editor = "$home/editor"
+set mail_check = 5
+set timeout = 3
+set delete = yes
+set quit = yes
+set confirmappend = no
+set wait_key = no
+set index_format = "%4C [%Z] %s"
+set status_format = "STATUS %f msgs=%m shown=%M new=%n flagged=%F"
+EOF
+    [ "$2" = neomutt ] && printf 'set imap_qresync = yes\nset imap_condstore = yes\n'
+  } >"$1"
+  chmod 600 "$1"
+}
+muttrc "$home/neomutt.rc" neomutt "$CUBBY_PRIMARY_PASSWORD"
+muttrc "$home/mutt.rc" mutt "$CUBBY_PRIMARY_PASSWORD"
+muttrc "$home/nopass.rc" neomutt
+session=neomutt
+
+start_neomutt() { tui_start neomutt "HOME=$home neomutt -n -F $home/neomutt.rc"; }
+limit() { keys l && wait_screen 'Limit to messages' && type_line "$1"; }
+folders_listed() {
+  keys c && wait_screen 'Open mailbox' && keys '?' && wait_screen 'Archive' 20
+  local listed
+  listed=$(screen)
+  keys Escape Escape q
+  for name in INBOX Drafts Sent Trash Junk Archive; do
+    grep -q "$name" <<<"$listed" || {
+      echo "$name is not listed"
+      return 1
+    }
+  done
+  echo "INBOX, Drafts, Sent, Trash, Junk and Archive listed"
+}
+connect() {
+  start_neomutt
+  wait_screen 'STATUS [=+]INBOX' 60
+  folders_listed
+}
+check Connect "neomutt logs in and opens INBOX; c then ? lists the six folders" connect
+
+wrong_password() {
+  local session=wrong prompts=0
+  tui_start wrong "HOME=$home neomutt -n -F $home/nopass.rc"
+  for attempt in 1 2 3; do
+    wait_screen 'Password for' 30 || break
+    prompts=$((prompts + 1))
+    type_line "wrong-password-$attempt"
+    wait_screen '[Ff]ail|[Ee]rror|refused|closed' 30 || true
+  done
+  sleep 3
+  snapshot "after three wrong passwords"
+  local last
+  last=$(screen | grep -v '^\s*$' | tail -1)
+  tui_stop
+  echo "asked $prompts times; after the third: ${last:-a blank screen}"
+  [ "$prompts" -ge 2 ]
+}
+check Connect "A wrong password is refused and neomutt asks again" wrong_password
+
+open_message() {
+  limit "~s \"$plain\"" && keys Enter && wait_screen "$word" && keys q
+  echo "the body shows"
+}
+check Sync "Open a message; its body shows" open_message
+
+sync_count=${CUBBY_SYNC_COUNT:-10000}
+wait_msgs() { # <at least> <seconds>: until the status line counts that many messages
+  local deadline=$((SECONDS + $2)) count
+  while ((SECONDS < deadline)); do
+    count=$(screen | sed -nE 's/.*msgs=([0-9]+).*/\1/p' | head -1)
+    if [ -n "$count" ] && [ "$count" -ge "$1" ]; then
+      snapshot "msgs=$count"
+      return 0
+    fi
+    sleep 0.5
+  done
+  snapshot "timed out waiting for msgs>=$1"
+  return 1
+}
+timed_open() { # prints the seconds from start to the full list
+  local start
+  start=$(date +%s.%N)
+  start_neomutt
+  wait_msgs "$sync_count" 1800
+  echo "$(date +%s.%N) - $start" | bc | xargs printf '%.1f'
+}
+sync_bulk() {
+  keys q
+  tui_stop
+  "$here/bulk" "$sync_count"
+  rm -f "$home/hcache-neomutt"*
+  local empty filled
+  empty=$(timed_open)
+  keys q
+  tui_stop
+  filled=$(timed_open)
+  echo "$sync_count+ messages listed: ${empty} s with an empty header cache, ${filled} s with it filled"
+}
+if [ "$sync_count" -gt 0 ]; then
+  check Sync "Deliver $sync_count messages, reopen INBOX: neomutt lists them all (times without and with the cache)" sync_bulk
+else
+  not_run Sync "Deliver 10,000 messages, reopen INBOX" "CUBBY_SYNC_COUNT=0"
+  keys q
+  tui_stop
+  start_neomutt
+fi
+wait_screen 'STATUS' 60
+
+flags_and_delete() {
+  limit "~s \"$news\"" && wait_screen "$news"
+  # N toggles new: on an old unread message ([O]) the first N makes it new, the second read.
+  local presses=0
+  until bun "$here/cubby.ts" email primary "$news" | grep -q '\$seen'; do
+    ((presses < 2)) || {
+      echo "N twice did not set \$seen"
+      return 1
+    }
+    keys N '$'
+    presses=$((presses + 1))
+    until_true 10 sh -c "bun '$here/cubby.ts' email primary '$news' | grep -q '\\\$seen'" || true
+  done
+  keys F '$'
+  until_true 20 sh -c "bun '$here/cubby.ts' email primary '$news' | grep -q '\\\$flagged'" || {
+    echo "F did not set \$flagged"
+    return 1
+  }
+  keys d '$'
+  until_true 20 sh -c "[ \"\$(bun '$here/cubby.ts' email primary '$news' | jq -r '.[0].mailboxes | join(\",\")')\" = Trash ]" || {
+    echo "d then \$ left it in $(mailboxes_of primary "$news")"
+    return 1
+  }
+  echo "\$seen after N pressed $presses times, then \$flagged, then moved to Trash, as JMAP shows"
+}
+check "Flags and moves" "N, F, d then \$: JMAP shows each change; with trash set, the delete moves to Trash" flags_and_delete
+
+jmap_change() {
+  cubby keyword primary "$plain" '$flagged' true
+  limit "~s \"$plain\""
+  keys '$'
+  wait_screen "!.*$plain" 60
+  echo "the flag set over JMAP shows"
+}
+check "Flags and moves" "A change made in the JMAP client shows after \$ or the next check" jmap_change
+
+save_and_copy() {
+  limit "~s \"$report\"" && wait_screen "$report"
+  keys s && wait_screen 'Save to mailbox' && type_line '=Archive'
+  keys '$'
+  until_true 20 sh -c "[ \"\$(bun '$here/cubby.ts' email primary '$report' | jq -r '.[0].mailboxes | join(\",\")')\" = Archive ]" || {
+    echo "s left it in $(mailboxes_of primary "$report")"
+    return 1
+  }
+  limit "~s \"$plain\"" && wait_screen "$plain"
+  keys C && wait_screen 'Copy to mailbox' && type_line '=Archive'
+  until_true 20 sh -c "[ \"\$(bun '$here/cubby.ts' email primary '$plain' | jq -r '[.[].mailboxes[]] | join(\",\")')\" = Archive,Inbox ]" || {
+    echo "C left it in $(mailboxes_of primary "$plain")"
+    return 1
+  }
+  echo "saved to Archive; the copy is the same Email in Archive and Inbox with keywords $(keywords_of primary "$plain")"
+}
+check "Flags and moves" "s saves to Archive; C copies to another folder (the copy shares its flags: W1)" save_and_copy
+
+delete_in_trash() {
+  keys c && wait_screen 'Open mailbox' && type_line '=Trash'
+  wait_screen 'STATUS [=+]Trash' 20
+  limit "~s \"$news\"" && wait_screen "$news"
+  keys d '$'
+  until_true 20 sh -c "[ \"\$(bun '$here/cubby.ts' email primary '$news' | jq length)\" = 0 ]" || {
+    echo "still in $(mailboxes_of primary "$news")"
+    return 1
+  }
+  keys c && wait_screen 'Open mailbox' && type_line '=INBOX'
+  wait_screen 'STATUS [=+]INBOX' 60
+  echo "deleting in Trash removed the Email"
+}
+check "Flags and moves" "Deleting in Trash removes the message in both clients" delete_in_trash
+
+postpone_and_recall() {
+  keys m && wait_screen 'To:' && type_line "$CUBBY_SECONDARY"
+  wait_screen 'Subject:' && type_line 'mutt draft'
+  wait_screen 'Compose' 20
+  keys P
+  until_true 30 sh -c "bun '$here/cubby.ts' email primary 'mutt draft' | grep -q Drafts" || {
+    echo "no draft in Drafts"
+    return 1
+  }
+  keys R
+  wait_screen 'Subject:.*mutt draft' 30
+  keys P
+  sleep 3
+  echo "postponed to Drafts ($(cubby email primary 'mutt draft' | jq length) copy after recalling and postponing again); R reopened it"
+}
+check "Drafts and new mail" "m, write, postpone: the draft is in Drafts; R recalls it" postpone_and_recall
+
+new_mail() {
+  limit '~A'
+  local before start
+  before=$(screen | sed -nE 's/.*msgs=([0-9]+).*/\1/p' | head -1)
+  cubby deliver primary "mutt live" tangerine
+  start=$SECONDS
+  wait_msgs "$((before + 1))" 120
+  local delay=$((SECONDS - start))
+  limit '~s "mutt live"'
+  wait_screen 'mutt live' 20
+  limit '~A'
+  echo "msgs went from $before to $((before + 1)) $delay s after delivery"
+}
+check "Drafts and new mail" "With INBOX open, deliver one message: neomutt reports it (record the delay)" new_mail
+not_run "Drafts and new mail" "With mail_check_recent at its default, neomutt does not report new mail (F1)" \
+  "not automated: the driver runs with mail_check_recent = no only"
+
+body_search() {
+  # ~B is client side (neomutt downloads every body and matches a regex, so a part of a word
+  # matches too); =B is the server's SEARCH BODY, where S1 applies.
+  limit "~B $word"
+  wait_screen 'shown=1 ' 1800
+  screen | grep -q "$plain" || {
+    echo "~B $word did not find $plain"
+    return 1
+  }
+  limit "=B $word"
+  wait_screen 'shown=1 ' 60
+  # S1 takes the last word as a prefix, so the part of the word tried is its tail. The harness's
+  # "Plain hello" holds the whole word "avocado", so the tail may list it; it must not list $plain
+  # (with no match at all, neomutt keeps the last limit and says so).
+  limit "=B ${word#mutt}"
+  until_true 60 sh -c "tmux capture-pane -p -t '$session' | grep -q 'No messages matched' ||
+    ! tmux capture-pane -p -t '$session' | grep -q '$plain'" || {
+    snapshot "=B ${word#mutt} still lists $plain"
+    echo "=B ${word#mutt} found $plain"
+    return 1
+  }
+  snapshot "=B ${word#mutt}"
+  limit '~A'
+  echo "~B $word and =B $word find $plain; =B ${word#mutt} does not (S1); ~B matches parts of words, client side"
+}
+check "Drafts and new mail" "~B word finds a message by a whole word in its body; part of a word finds nothing" body_search
+
+reconnect() {
+  reload_worker
+  cubby deliver primary "mutt after reload" tangerine
+  keys '$'
+  limit '~s "mutt after reload"'
+  until_true 120 sh -c "tmux capture-pane -p -t '$session' | grep -q 'mutt after reload'" || {
+    keys '$'
+    limit '~s "mutt after reload"'
+    wait_screen 'mutt after reload' 60
+  }
+  echo "new mail listed after the reload; header cache kept at $(du -sh "$home"/hcache-neomutt* | head -1 | cut -f1)"
+}
+check Reconnect "touch the Worker so wrangler dev reloads: neomutt reconnects and lists new mail" reconnect
+tui_stop
+
+mutt_connect() {
+  local session=mutt
+  tui_start mutt "HOME=$home mutt -n -F $home/mutt.rc"
+  wait_screen 'STATUS [=+]INBOX' 120
+  folders_listed
+  tui_stop
+}
+check Connect "mutt logs in and lists the six folders" mutt_connect
+not_run "Flags and moves" "Repeat Flags with mutt" "not automated: the Flags checks run with neomutt only"

@@ -1,0 +1,79 @@
+{
+  "name": "cubby",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Self-hosted, multi-user, multi-domain mail server on Cloudflare Workers, serving JMAP, IMAP, SMTP submission, CalDAV and CardDAV.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/somus/cubby.git"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "type": "module",
+  "scripts": {
+    "check": "ultracite check",
+    "fix": "ultracite fix",
+    "typecheck": "bun install --frozen-lockfile && bun run --filter '*' typecheck",
+    "test": "bun install --frozen-lockfile && vitest run",
+    "test:fast": "bun install --frozen-lockfile && vitest run --project fast",
+    "test:import-dovecot": "bun packages/conformance/src/dovecot/import-dovecot.ts",
+    "dead-code": "fallow dead-code",
+    "architecture": "fallow architecture",
+    "audit": "fallow audit --base main",
+    "deploy": "bun packages/cli/scripts/deploy.ts",
+    "wrangler:config": "bun packages/cli/scripts/wrangler-config.ts",
+    "build:release": "bun packages/cli/scripts/build-release.ts",
+    "conformance": "bun packages/conformance/src/cli.ts",
+    "perf:pin": "PERF_PIN=1 vitest run --project worker-workers perf-budgets --update",
+    "bench:all": "bun packages/worker/scripts/bench-all.ts",
+    "nightly": "bun packages/conformance/src/nightly.ts"
+  },
+  "devDependencies": {
+    "fallow": "^3.53.0",
+    "oxfmt": "^0.81.0",
+    "oxlint": "^1.96.0",
+    "typescript": "catalog:",
+    "ultracite": "8.3.2",
+    "vitest": "catalog:"
+  },
+  "packageManager": "bun@1.4.5",
+  "catalog": {
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "@cloudflare/workers-types": "^5.20261202.1",
+    "better-result": "^3.0.1",
+    "postal-mime": "^4.2.1",
+    "html-to-text": "^10.0.1",
+    "zod": "^4.6.7",
+    "tldts": "^7.6.4",
+    "hono": "^4.13.23",
+    "jose": "^6.2.19",
+    "imapflow": "2.12.2",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "citty": "^0.2.2",
+    "fflate": "^0.8.3",
+    "wrangler": "^4.170.0",
+    "@cloudflare/vitest-plugin": "^1.10.2"
+  },
+  "cloudflare": {
+    "bindings": {
+      "DIRECTORY_LOCATION_HINT": {
+        "description": "The region the Directory is created in, for good: `wnam`, `enam`, `sam`, `weur`, `eeur`, `apac`, `oc`, `afr` or `me`, nearest your users. See [docs/install.md](https://github.com/somus/cubby/blob/main/docs/install.md)."
+      },
+      "INTERNAL_MARKER": {
+        "description": "Generate a random string with `openssl rand -base64 32`."
+      },
+      "BACKUP_KEY": {
+        "description": "Encrypts the Directory backups: generate it with `openssl rand -base64 32` and keep a copy; a backup cannot be read without it."
+      },
+      "BOOTSTRAP_TOKEN": {
+        "description": "Generate it with `openssl rand -base64 32` and keep it for `cubby setup`; delete the secret once setup has run."
+      },
+      "CLOUDFLARE_API_TOKEN": {
+        "description": "A user API token for Domain setup and sending, with the permissions in [docs/install.md](https://github.com/somus/cubby/blob/main/docs/install.md)."
+      }
+    }
+  }
+}

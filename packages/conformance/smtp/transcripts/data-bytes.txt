@@ -1,0 +1,34 @@
+# Bytes inside DATA (RFC 5321 §2.3.8, §4.5.2; docs/smtp-conformance.md P4): a bare CR and a NUL refuse the
+# message with 554 5.6.0. A body with bare-LF line ends and a stuffed ".." line is accepted
+# (normalised to CRLF and un-stuffed).
+S: 220 *
+C: EHLO client.example
+S* 7 250*
+C: AUTH PLAIN {plain:primary}
+S: 235 2.7.0 *
+C: MAIL FROM:<{primary}>
+S: 250 2.1.0 *
+C: RCPT TO:<{secondary}>
+S: 250 2.1.5 *
+C: DATA
+S: 354 *
+C< From: {primary}\r\nSubject: {run} bare CR\r\n\r\na bare\rCR\r\n.\r\n
+S: 554 5.6.0 Message has a bare CR
+C: MAIL FROM:<{primary}>
+S: 250 2.1.0 *
+C: RCPT TO:<{secondary}>
+S: 250 2.1.5 *
+C: DATA
+S: 354 *
+C< From: {primary}\r\nSubject: {run} NUL\r\n\r\na \0 byte\r\n.\r\n
+S: 554 5.6.0 Message has a NUL byte
+C: MAIL FROM:<{primary}>
+S: 250 2.1.0 *
+C: RCPT TO:<{secondary}>
+S: 250 2.1.5 *
+C: DATA
+S: 354 *
+C< From: {primary}\nTo: {secondary}\nSubject: {run} bare LF\n\nbare LF lines\n..stuffed\n\r\n.\r\n
+S: 250 2.0.0 Ok: queued as *
+C: QUIT
+S: 221 2.0.0 *

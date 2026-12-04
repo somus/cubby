@@ -1,0 +1,15 @@
+# HELO is accepted but offers no extensions, so AUTH after it is a bad sequence.
+# A second EHLO then allows AUTH (RFC 5321 §4.1.4).
+S: 220 *
+C: HELO client.example
+S: 250 {host}
+C: AUTH PLAIN {plain:primary}
+S: 503 5.5.1 *
+C: EHLO client.example
+S: 250-*
+S* 5 250-*
+S: 250 AUTH PLAIN LOGIN
+C: AUTH PLAIN {plain:primary}
+S: 235 2.7.0 *
+C: QUIT
+S: 221 2.0.0 *

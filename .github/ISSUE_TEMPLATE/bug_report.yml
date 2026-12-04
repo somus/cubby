@@ -1,0 +1,51 @@
+name: Bug report
+description: Something Cubby does that it should not, or does not do that it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not paste API tokens, app passwords, session tokens, secrets or real mail here. Replace addresses and host
+        names with `example.com` placeholders. A vulnerability goes to the private advisory form, not an issue.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: The steps, the request or command, and the response, error or log line you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: If a conformance document (`docs/<protocol>-conformance.md`) covers it, name the item.
+    validations:
+      required: true
+  - type: dropdown
+    id: route
+    attributes:
+      label: Route
+      options:
+        - JMAP
+        - IMAP
+        - SMTP
+        - CalDAV
+        - CardDAV
+        - CLI
+        - MCP
+        - deploy
+        - other
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: Client and version
+      placeholder: aerc 0.22.0, or Calendar on iOS 27.2
+  - type: input
+    id: version
+    attributes:
+      label: Cubby version
+      description: The output of `cubby --version`, or the commit you deployed from.
+    validations:
+      required: true

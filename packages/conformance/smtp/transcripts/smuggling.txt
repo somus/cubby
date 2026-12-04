@@ -1,0 +1,35 @@
+# SMTP smuggling shapes (2023; docs/smtp-conformance.md P5): data ends only at CRLF "." CRLF (RFC 5321
+# §4.1.1.4). A lone "." line beside a bare LF (LF . LF, CRLF . LF, LF . CRLF) neither ends the data
+# nor is dropped: the message is refused with 554 5.6.0 at the real end, so the smuggled MAIL inside
+# it never runs as a command. Each shape gets its own transaction.
+S: 220 *
+C: EHLO client.example
+S* 7 250*
+C: AUTH PLAIN {plain:primary}
+S: 235 2.7.0 *
+C: MAIL FROM:<{primary}>
+S: 250 2.1.0 *
+C: RCPT TO:<{secondary}>
+S: 250 2.1.5 *
+C: DATA
+S: 354 *
+C< From: {primary}\r\nSubject: {run} smuggling LF.LF\r\n\r\nfirst\n.\nMAIL FROM:<{primary}>\r\nRCPT TO:<{secondary}>\r\nDATA\r\nsmuggled\r\n.\r\n
+S: 554 5.6.0 Message has a lone dot beside a bare LF
+C: MAIL FROM:<{primary}>
+S: 250 2.1.0 *
+C: RCPT TO:<{secondary}>
+S: 250 2.1.5 *
+C: DATA
+S: 354 *
+C< From: {primary}\r\nSubject: {run} smuggling CRLF.LF\r\n\r\nfirst\r\n.\nMAIL FROM:<{primary}>\r\n.\r\n
+S: 554 5.6.0 *
+C: MAIL FROM:<{primary}>
+S: 250 2.1.0 *
+C: RCPT TO:<{secondary}>
+S: 250 2.1.5 *
+C: DATA
+S: 354 *
+C< From: {primary}\r\nSubject: {run} smuggling LF.CRLF\r\n\r\nfirst\n.\r\nMAIL FROM:<{primary}>\r\n.\r\n
+S: 554 5.6.0 *
+C: QUIT
+S: 221 2.0.0 *

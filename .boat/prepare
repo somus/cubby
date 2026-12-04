@@ -1,0 +1,4 @@
+#!/bin/bash
+# After a checkout: dependencies at the checked-out lockfile.
+set -euo pipefail
+bun install --frozen-lockfile

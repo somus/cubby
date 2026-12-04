@@ -1,0 +1,3 @@
+# A plain `cargo build` here also builds into the gitignored harness cache, like the harness does.
+[build]
+target-dir = "../../../../.conformance/interop-target"

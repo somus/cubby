@@ -1,0 +1,143 @@
+{
+  "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
+  // Entry points beyond package manifests: the conformance harness entry, the Dovecot pull-import
+  // test, the Email/import and SQLite footprint measurements, the Node preload it hands to the suite
+  // and the Bulwark run's browser driver, a Node child, the local mail bridge's helper Worker,
+  // which `wrangler dev` loads, the Workers tests' global setup
+  // (vitest.workers.config.ts), the host CPU profiler with the scenario file it bundles for Node, and
+  // the TLS relay's entry with the stub bridge its test runs as a Bun child.
+  "entry": [
+    "packages/conformance/src/cli.ts",
+    "packages/conformance/src/import-measure.ts",
+    "packages/conformance/src/footprint.ts",
+    "packages/conformance/src/dovecot/import-dovecot.ts",
+    "packages/conformance/src/smee-shim.mjs",
+    "packages/conformance/src/bulwark/driver.mjs",
+    "packages/conformance/src/bridge-worker.mjs",
+    "packages/worker/test/support/fake-imap-global.ts",
+    "packages/worker/scripts/cpu/run.ts",
+    "packages/worker/scripts/cpu/profile.ts",
+    "packages/worker/scripts/cpu/summarize.ts",
+    "packages/relay/src/main.ts",
+    "packages/relay/test/stub-bridge.ts",
+  ],
+  "workspaces": { "patterns": ["packages/*"] },
+  // `.conformance/` is the harness cache, including the interop crate's cargo target dir.
+  "ignorePatterns": [
+    "docs/**",
+    ".conformance/**",
+    "packages/conformance/interop/**/target/**",
+  ],
+  // playwright-core is the Bulwark driver's, installed by `--fetch-bulwark` into .conformance/ from
+  // packages/conformance/bulwark/package-lock.json and loaded from there, never from the workspace.
+  "ignoreDependencies": ["playwright-core"],
+  // A type that another export of its own file names stays exported, as before fallow 3.50 began
+  // reporting it (194 such types at the upgrade).
+  "ignoreExportsUsedInFile": { "type": true, "interface": true },
+  // Package boundaries: model imports nothing, result only better-result, sql only result, calendar
+  // only model, leaf packages import model and result (store and directory also sql, store also
+  // calendar, sieve also mime for the MIME header parsing of RFC 5703's :mime), spam only model,
+  // imap (IMAP's wire format) only model, smtp (SMTP submission's) nothing, dav (WebDAV bodies) and
+  // vcard (vCard to and from JSContact) only result, jmap composes the libraries and the sql seam
+  // they run on, worker composes everything, cli talks to the admin API over HTTP and shares only
+  // model, result and vcard, relay (the TLS relay in front of the bridge Worker) imports nothing,
+  // and conformance drives `wrangler dev` and the suites over HTTP and imports only relay, its local
+  // mail bridge's listener. The exceptions are the SQLite footprint measurement, which runs the
+  // import path's parse and the store in-process, and `staging/credential.ts`, which reads the
+  // staging Operator's credential through the CLI's own profile resolution (its file-permission
+  // checks and tokenCommand handling) rather than a copy.
+  "boundaries": {
+    "zones": [
+      { "name": "model", "patterns": ["packages/model/**"] },
+      { "name": "result", "patterns": ["packages/result/**"] },
+      { "name": "sql", "patterns": ["packages/sql/**"] },
+      { "name": "mime", "patterns": ["packages/mime/**"] },
+      { "name": "calendar", "patterns": ["packages/calendar/**"] },
+      { "name": "store", "patterns": ["packages/store/**"] },
+      { "name": "directory", "patterns": ["packages/directory/**"] },
+      { "name": "sieve", "patterns": ["packages/sieve/**"] },
+      { "name": "imap", "patterns": ["packages/imap/**"] },
+      { "name": "smtp", "patterns": ["packages/smtp/**"] },
+      { "name": "dav", "patterns": ["packages/dav/**"] },
+      { "name": "vcard", "patterns": ["packages/vcard/**"] },
+      { "name": "spam", "patterns": ["packages/spam/**"] },
+      { "name": "jmap", "patterns": ["packages/jmap/**"] },
+      { "name": "worker", "patterns": ["packages/worker/**"] },
+      { "name": "cli", "patterns": ["packages/cli/**"] },
+      { "name": "relay", "patterns": ["packages/relay/**"] },
+      {
+        "name": "footprint",
+        "patterns": ["packages/conformance/src/footprint.ts"],
+      },
+      {
+        "name": "staging-credential",
+        "patterns": ["packages/conformance/src/staging/credential.ts"],
+      },
+      { "name": "conformance", "patterns": ["packages/conformance/**"] },
+    ],
+    "rules": [
+      { "from": "model", "allow": [] },
+      { "from": "result", "allow": [] },
+      { "from": "sql", "allow": ["result"] },
+      { "from": "mime", "allow": ["model", "result"] },
+      { "from": "calendar", "allow": ["model"] },
+      { "from": "store", "allow": ["model", "result", "sql", "calendar"] },
+      { "from": "directory", "allow": ["model", "result", "sql"] },
+      { "from": "sieve", "allow": ["model", "result", "mime"] },
+      { "from": "imap", "allow": ["model"] },
+      { "from": "smtp", "allow": [] },
+      { "from": "dav", "allow": ["result"] },
+      { "from": "vcard", "allow": ["result"] },
+      { "from": "spam", "allow": ["model"] },
+      {
+        "from": "jmap",
+        "allow": [
+          "model",
+          "result",
+          "sql",
+          "store",
+          "mime",
+          "sieve",
+          "calendar",
+        ],
+      },
+      {
+        "from": "worker",
+        "allow": [
+          "model",
+          "result",
+          "store",
+          "mime",
+          "sieve",
+          "spam",
+          "jmap",
+          "imap",
+          "smtp",
+          "dav",
+          "vcard",
+          "directory",
+          "sql",
+          "calendar",
+        ],
+      },
+      { "from": "cli", "allow": ["model", "result", "vcard"] },
+      { "from": "relay", "allow": [] },
+      { "from": "conformance", "allow": ["staging-credential", "relay"] },
+      { "from": "staging-credential", "allow": ["cli"] },
+      {
+        "from": "footprint",
+        "allow": [
+          "model",
+          "result",
+          "mime",
+          "sql",
+          "store",
+          "directory",
+          "cli",
+          "conformance",
+        ],
+      },
+    ],
+    "coverage": { "requireAllFiles": false },
+  },
+}

@@ -1,0 +1,10 @@
+// Test Worker for the Directory's Workers-pool tier: one SQLite-backed Directory DO.
+{
+  "name": "directory-test",
+  "main": "./worker.ts",
+  "compatibility_date": "2026-10-01",
+  "durable_objects": {
+    "bindings": [{ "name": "DIRECTORY", "class_name": "DirectoryDO" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DirectoryDO"] }],
+}

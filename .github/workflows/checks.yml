@@ -1,0 +1,42 @@
+# The six checks of the root README on every push to main, every pull request and every release (release.yml
+# calls this workflow). The staging nightly (`bun run nightly`) is not run in CI: it needs a deployment's credentials,
+# so the Operator runs it.
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Full history: `audit` compares against main.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # vitest runs on Node: the tests use Uint8Array.fromBase64 and setFromBase64, which the runner's default Node
+      # lacks (measured 2026-12-01: 28 test files failed with `into.setFromBase64 is not a function`).
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - run: bun run typecheck
+      - run: bun run dead-code
+      - run: bun run architecture
+      - run: bun run audit
+      - run: bun run test

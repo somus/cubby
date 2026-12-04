@@ -1,0 +1,28 @@
+# RFC 2920 §3.1's example: MAIL, three RCPTs (one refused, here by the outbound sandbox) and DATA in
+# one batch; the replies come back in order and the message is sent to the two accepted recipients.
+# Then the message itself is pipelined with QUIT after it.
+S: 220 *
+C: EHLO client.example
+S* 7 250*
+C: AUTH PLAIN {plain:primary}
+S: 235 2.7.0 *
+C: MAIL FROM:<{primary}>
+C: RCPT TO:<{secondary}>
+C: RCPT TO:<{outside}>
+C: RCPT TO:<{primary}>
+C: DATA
+S: 250 2.1.0 *
+S: 250 2.1.5 *
+S: 550 5.7.1 Recipient outside the outbound sandbox
+S: 250 2.1.5 *
+S: 354 *
+C: From: Primary <{primary}>
+C: To: Secondary <{secondary}>
+C: Subject: {run} pipelined
+C:
+C: Sent in one batch.
+C: .
+C: QUIT
+S: 250 2.0.0 Ok: queued as *
+S: 221 2.0.0 *
+S: <closed>

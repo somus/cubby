@@ -1,0 +1,22 @@
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:9b6f1c1e-0000-4000-8000-000000000001
+FN:Dr. John Smith\, Jr.
+N:Smith;John;Quincy,Q.;Dr.;Jr.
+NICKNAME:Johnny,JJ
+EMAIL;TYPE=INTERNET,WORK,pref:john@example.com
+TEL;TYPE=CELL:+1 555 0100
+TEL;TYPE=HOME;TYPE=VOICE:+1 555 0101
+ADR;TYPE=HOME:;Apt 4;1 Main St;Springfield;IL;62701;USA
+ORG:Acme;R&D
+TITLE:Engineer
+ROLE:Lead
+NOTE:First line\nSecond\; with a semicolon
+BDAY:1985-04-12
+PHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQ
+ SkZJRgABAQ==
+CATEGORIES:friends,work
+X-MAILER:Some Client\, 2.0
+item1.X-ABLabel:Custom
+LABEL;TYPE=HOME:1 Main St\nSpringfield
+END:VCARD

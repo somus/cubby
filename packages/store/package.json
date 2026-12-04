@@ -1,0 +1,30 @@
+{
+  "name": "@cubby/store",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Account store: the SQLite schema and the synchronous operations of one Account Durable Object.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "build:casemap": "bun scripts/build-casemap.ts",
+    "bench:v8": "vitest run --config vitest.bench.config.ts"
+  },
+  "dependencies": {
+    "@cubby/calendar": "workspace:*",
+    "@cubby/model": "workspace:*",
+    "@cubby/result": "workspace:*",
+    "@cubby/sql": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.10.2",
+    "@cloudflare/workers-types": "catalog:",
+    "@types/node": "^26.6.11",
+    "fast-check": "^4.11.0",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

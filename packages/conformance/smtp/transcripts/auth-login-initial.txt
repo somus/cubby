@@ -1,0 +1,11 @@
+# AUTH LOGIN with the username as its initial response (RFC 4954 §4 allows one for any mechanism):
+# only the "Password:" challenge follows.
+S: 220 *
+C: EHLO client.example
+S* 7 250*
+C: AUTH LOGIN {login:user}
+S: 334 UGFzc3dvcmQ6
+C: {login:pass}
+S: 235 2.7.0 *
+C: QUIT
+S: 221 2.0.0 *

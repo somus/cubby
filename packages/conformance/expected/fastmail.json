@@ -1,0 +1,556 @@
+{
+  "suite": "https://github.com/fastmail/JMAP-TestSuite",
+  "commit": "b96a3fb123a042adee564f7500a3712a2e31da76",
+  "modes": {
+    "basic": {
+      "AddressBook/changes/basic": "pass",
+      "AddressBook/foreign-account": "pass",
+      "AddressBook/get/basic": "pass",
+      "AddressBook/set/create": "pass",
+      "AddressBook/set/destroy": "pass",
+      "AddressBook/set/on-destroy-remove-contacts": "pass",
+      "AddressBook/set/on-success-set-is-default": "pass",
+      "AddressBook/set/update": "pass",
+      "Blob/copy/basic": "pass",
+      "Blob/foreign-account": {
+        "reason": "(c) Suite: the test makes two Blob/copy calls with an Account outside the caller's Session. The one with accountId=OTHER and fromAccountId=SELF gets accountNotFound, as the suite expects, and passes. The one that fails, `Blob/copy fromAccountId=OTHER accountId=SELF: accountNotFound`, expects accountNotFound for the fromAccountId; RFC 8620 §5.4 defines fromAccountNotFound for exactly that, which Cubby returns (docs/jmap-conformance.md item C1).",
+        "result": "fail",
+        "failing": [
+          "Blob/copy fromAccountId=OTHER accountId=SELF: accountNotFound"
+        ]
+      },
+      "Calendar/changes/basic": "pass",
+      "Calendar/foreign-account": "pass",
+      "Calendar/get/an-entity": "pass",
+      "Calendar/get/no-ids": "pass",
+      "Calendar/set/create": "pass",
+      "Calendar/set/destroy": "pass",
+      "Calendar/set/update": "pass",
+      "CalendarEvent/changes/basic": "pass",
+      "CalendarEvent/copy/basic": "pass",
+      "CalendarEvent/foreign-account": {
+        "reason": "(c) Suite: every CalendarEvent call with accountId=OTHER (get, changes, query, queryChanges, set, parse, and copy with fromAccountId=SELF) gets accountNotFound, as the suite expects, and passes. The one that fails, `CalendarEvent/copy fromAccountId=OTHER accountId=SELF: accountNotFound`, expects accountNotFound for the fromAccountId; RFC 8620 §5.4 defines fromAccountNotFound for exactly that, which Cubby returns (docs/jmap-conformance.md item C1), as for Email/copy, Blob/copy and ContactCard/copy.",
+        "result": "fail",
+        "failing": [
+          "CalendarEvent/copy fromAccountId=OTHER accountId=SELF: accountNotFound"
+        ]
+      },
+      "CalendarEvent/get/basic": "pass",
+      "CalendarEvent/query/basic": "pass",
+      "CalendarEvent/query/expand-recurrences": "pass",
+      "CalendarEvent/queryChanges/basic": "pass",
+      "CalendarEvent/set/create": "pass",
+      "CalendarEvent/set/destroy": "pass",
+      "CalendarEvent/set/update": "pass",
+      "ContactCard/changes/basic": "pass",
+      "ContactCard/copy/basic": "pass",
+      "ContactCard/foreign-account": {
+        "reason": "(c) Suite: every ContactCard call with accountId=OTHER, ContactCard/copy with fromAccountId=SELF among them, gets accountNotFound, as the suite expects, and passes. The one that fails, `ContactCard/copy fromAccountId=OTHER accountId=SELF: accountNotFound`, expects accountNotFound for the fromAccountId; RFC 8620 §5.4 defines fromAccountNotFound for exactly that, which Cubby returns (docs/jmap-conformance.md item C1), as for Email/copy and Blob/copy.",
+        "result": "fail",
+        "failing": [
+          "ContactCard/copy fromAccountId=OTHER accountId=SELF: accountNotFound"
+        ]
+      },
+      "ContactCard/get/basic": "pass",
+      "ContactCard/query/basic": "pass",
+      "ContactCard/queryChanges/basic": "pass",
+      "ContactCard/set/create": "pass",
+      "ContactCard/set/destroy": "pass",
+      "ContactCard/set/update": "pass",
+      "Email/changes/cannot-calculate-changes": "pass",
+      "Email/changes/changes": "pass",
+      "Email/changes/max-changes-has-more-changes": "pass",
+      "Email/changes/no-changes": "pass",
+      "Email/copy/basic": "pass",
+      "Email/foreign-account": {
+        "reason": "(c) Suite: every call with accountId=OTHER (Email/get, /changes, /query, /queryChanges, /set, /import, /parse, and Email/copy with fromAccountId=SELF) gets accountNotFound, as the suite expects, and passes. The one that fails, `Email/copy fromAccountId=OTHER accountId=SELF: accountNotFound`, expects accountNotFound for the fromAccountId; RFC 8620 §5.4 defines fromAccountNotFound for exactly that, which Cubby returns (docs/jmap-conformance.md item C1).",
+        "result": "fail",
+        "failing": [
+          "Email/copy fromAccountId=OTHER accountId=SELF: accountNotFound"
+        ]
+      },
+      "Email/get/attachments": {
+        "reason": "(c) Suite: leaf EmailBodyParts in bodyStructure carry subParts: null; RFC 8621 §4.1.4 types subParts as EmailBodyPart[]|null, but the suite requires the key to be absent (docs/jmap-conformance.md item E8). That fails `bodyStructure parts look right` in all three subtests (image/audio/video in text only, attached; in html only, attached; in text and html, not attached).",
+        "result": "fail",
+        "failing": [
+          "image/audio/video in html only, attached > bodyStructure parts look right",
+          "image/audio/video in text and html, not attached > bodyStructure parts look right",
+          "image/audio/video in text only, attached > bodyStructure parts look right"
+        ]
+      },
+      "Email/get/body-properties": "pass",
+      "Email/get/body-structure-and-attachments": {
+        "reason": "(c) Suite: leaf EmailBodyParts in bodyStructure carry subParts: null; RFC 8621 §4.1.4 types subParts as EmailBodyPart[]|null, but the suite requires the key to be absent (docs/jmap-conformance.md item E8). That fails `bodyStructure attributes are as expected > bodyStructure parts look right`.",
+        "result": "fail",
+        "failing": [
+          "bodyStructure attributes are as expected > bodyStructure parts look right"
+        ]
+      },
+      "Email/get/fetch-all-body-values": "pass",
+      "Email/get/fetch-html-body-values": "pass",
+      "Email/get/fetch-text-body-values": "pass",
+      "Email/get/has-attachment": "pass",
+      "Email/get/header-header-field-name": "pass",
+      "Email/get/html-body": "pass",
+      "Email/get/max-body-value-bytes": "pass",
+      "Email/get/no-ids": "pass",
+      "Email/get/properties": "pass",
+      "Email/get/text-body": "pass",
+      "Email/import/bad-values": "pass",
+      "Email/import/download-after-import": "pass",
+      "Email/import/good-imports": "pass",
+      "Email/import/invalid-email": "pass",
+      "Email/import/one-fails-another-succeeds": "pass",
+      "Email/query/filtering": {
+        "reason": "(d) Design: the suite's replies change the Subject, so Cubby's subject guard (docs/jmap-conformance.md item Q1) starts a new Thread for each, and the three thread keyword subtests (allInThreadHaveKeyword, none match that all have; someInThreadHaveKeyword, match; noneInThreadHaveKeyword, match, don't get some back) see one-message Threads. Each fails `sorted as expected`. The inMailboxOtherThan subtests pass since Cubby keeps no All Mail Mailbox (ADR 0011).",
+        "result": "fail",
+        "failing": [
+          "allInThreadHaveKeyword filter, none match that all have > sorted as expected",
+          "noneInThreadHaveKeyword filter, match, don't get some back > sorted as expected",
+          "someInThreadHaveKeyword filter, match > sorted as expected"
+        ]
+      },
+      "Email/query/no-existing-entities": "pass",
+      "Email/query/sorting": "pass",
+      "Email/queryChanges/simple": "pass",
+      "Email/set/create/attachments": "pass",
+      "Email/set/create/attachments-using-blob-id": "pass",
+      "Email/set/create/blob-not-found": "pass",
+      "Email/set/create/body-structure": "pass",
+      "Email/set/create/body-structure-cannot-duplicate-headers-from-email": "pass",
+      "Email/set/create/body-structure-subparts": "pass",
+      "Email/set/create/cannot-have-blobid-and-partid": "pass",
+      "Email/set/create/content-transfer-encoding-not-allowed": "pass",
+      "Email/set/create/created-response-required-properties": "pass",
+      "Email/set/create/email-body-part-must-be-present": "pass",
+      "Email/set/create/email-body-value-restrictions": "pass",
+      "Email/set/create/empty-set-fields-are-null": "pass",
+      "Email/set/create/header-header-field-name": "pass",
+      "Email/set/create/headers-property-forbidden": "pass",
+      "Email/set/create/headers-property-forbidden-in-body-structure": "pass",
+      "Email/set/create/html-body": "pass",
+      "Email/set/create/html-body-using-blob-id": "pass",
+      "Email/set/create/minimum-properties-required": "pass",
+      "Email/set/create/no-charset-with-partid": "pass",
+      "Email/set/create/no-content-headers-top-level": "pass",
+      "Email/set/create/no-date-server-provides-one": "pass",
+      "Email/set/create/no-duplicate-header-representations": "pass",
+      "Email/set/create/no-duplicate-structural-representations": "pass",
+      "Email/set/create/no-message-id-server-provides-one": "pass",
+      "Email/set/create/no-size-with-partid": "pass",
+      "Email/set/create/only-one-part-in-html-body": "pass",
+      "Email/set/create/only-one-part-in-text-body": "pass",
+      "Email/set/create/size-with-blob-id-must-match": "pass",
+      "Email/set/create/text-body": "pass",
+      "Email/set/create/text-body-using-blob-id": "pass",
+      "Email/set/destroy/all-mailboxes": "pass",
+      "Email/set/if-in-state": "pass",
+      "Email/set/nonexistent-id": "pass",
+      "Email/set/update/email-keywords": "pass",
+      "Email/set/update/one-folder-to-another": "pass",
+      "EmailSubmission/changes/basic": "pass",
+      "EmailSubmission/foreign-account": "pass",
+      "EmailSubmission/get/basic": "pass",
+      "EmailSubmission/query/basic": "pass",
+      "Identity/changes/basic": "pass",
+      "Identity/foreign-account": "pass",
+      "Identity/get/basic": "pass",
+      "Identity/set/basic": "pass",
+      "MDN/foreign-account": "pass",
+      "MDN/parse/basic": "pass",
+      "Mailbox/changes/cannot-calculate-changes": "pass",
+      "Mailbox/changes/changed-properties": {
+        "reason": "(d) Design: the change log records which objects changed, not which properties, so Mailbox/changes always answers updatedProperties null, which RFC 8621 §2.2 requires when the server cannot tell that only the counts changed (docs/jmap-conformance.md item M7). The subtest `Only counts changed, should get updatedProperties` asks for the four count properties and fails `Response looks good`; the other subtest, which accepts null, passes.",
+        "result": "fail",
+        "failing": [
+          "Only counts changed, should get updatedProperties > Response looks good"
+        ]
+      },
+      "Mailbox/changes/container-state-tracking": "pass",
+      "Mailbox/changes/max-changes-has-more-changes": "pass",
+      "Mailbox/changes/no-changes": "pass",
+      "Mailbox/changes/with-changes": "pass",
+      "Mailbox/foreign-account": "pass",
+      "Mailbox/get/limiting-properties-in-response": {
+        "reason": "(c) Suite: expects isSubscribed false on a Mailbox the user created; RFC 8621 §2 says it SHOULD default to true for the user's own new Mailboxes, which Cubby does (docs/jmap-conformance.md item M8). That fails `properties => null gives us all properties > Our mailbox looks good`.",
+        "result": "fail",
+        "failing": [
+          "properties => null gives us all properties > Our mailbox looks good"
+        ]
+      },
+      "Mailbox/get/no-existing-entities": "pass",
+      "Mailbox/get/some-entities": {
+        "reason": "(c) Suite: expects isSubscribed false on a Mailbox the user created; RFC 8621 §2 says it SHOULD default to true for the user's own new Mailboxes, which Cubby does (docs/jmap-conformance.md item M8). That fails `Our mailbox looks good` in all three subtests (No arguments; null ids; Limit by id).",
+        "result": "fail",
+        "failing": [
+          "Limit by id > Our mailbox looks good",
+          "No arguments > Our mailbox looks good",
+          "null ids > Our mailbox looks good"
+        ]
+      },
+      "Mailbox/query/filtering-with-filter-conditions": "pass",
+      "Mailbox/query/filtering-with-filter-operators": {
+        "reason": "(d) Design: names sort with i;unicode-casemap by default (docs/jmap-conformance.md item Q2), so \"aaa\" sorts before \"Archive\" and \"bbb\" before \"Drafts\"; the suite expects code-point order. That fails `OR - two conditions, diff conds > sorted as expected`, the one subtest whose result mixes the suite's lowercase Mailboxes with the role Mailboxes. RFC 8620 §5.5 leaves the default collation to the server.",
+        "result": "fail",
+        "failing": ["OR - two conditions, diff conds > sorted as expected"]
+      },
+      "Mailbox/query/no-existing-entities": "pass",
+      "Mailbox/query/sorting-and-limiting": {
+        "reason": "(d) Design: the one failing subtest is `sort by name, explicit ascending order, explicit position too high > sorted as expected`. For a position past the end the suite expects position 0 with empty ids; Cubby answers empty ids with the total, 7, as position (docs/jmap-conformance.md item Q4). RFC 8620 §5.5 only requires ids to be empty, so either answer conforms. Every other sorting, position and limit subtest passes.",
+        "result": "fail",
+        "failing": [
+          "sort by name, explicit ascending order, explicit position too high > sorted as expected"
+        ]
+      },
+      "Mailbox/queryChanges/basic": "pass",
+      "Mailbox/set/create/all-settable-fields-provided": "pass",
+      "Mailbox/set/create/defaults-omitted": "pass",
+      "Mailbox/set/create/empty-set-fields-are-null": "pass",
+      "Mailbox/set/create/immutable-fields": {
+        "reason": "(d) Design: the suite expects invalidProperties to list each myRights/<right> path; Cubby lists myRights, the property name, which RFC 8620 §5.3 allows (docs/jmap-conformance.md item E6). That fails `immutable properties with wrong values is not okay > got errors for immutable properties`.",
+        "result": "fail",
+        "failing": [
+          "immutable properties with wrong values is not okay > got errors for immutable properties"
+        ]
+      },
+      "Mailbox/set/create/missing-required-fields": "pass",
+      "Mailbox/set/destroy/empty-set-fields-are-null": "pass",
+      "Mailbox/set/destroy/good-destroy-no-messages": "pass",
+      "Mailbox/set/destroy/mailbox-has-child-error": "pass",
+      "Mailbox/set/destroy/mailbox-has-email-error": "pass",
+      "Mailbox/set/destroy/on-destroy-remove-messages-true-mail-in-other-boxes": "pass",
+      "Mailbox/set/destroy/on-destroy-remove-messages-true-mail-only-here": "pass",
+      "Mailbox/set/if-in-state": "pass",
+      "Mailbox/set/nonexistent-id": "pass",
+      "Mailbox/set/update/basic": {
+        "reason": "(d) Design: the suite expects an update that changes server-set properties to list each myRights/<right> path in invalidProperties; Cubby lists myRights, the property name, which RFC 8620 §5.3 allows (docs/jmap-conformance.md item E6). That fails `cannot change immutable fields > got errors for immutable properties`. Server-set properties repeated with their current values are accepted (RFC 8620 §5.3).",
+        "result": "fail",
+        "failing": [
+          "cannot change immutable fields > got errors for immutable properties"
+        ]
+      },
+      "Principal/foreign-account": "pass",
+      "Principal/get/basic": "pass",
+      "Principal/getAvailability/basic": "pass",
+      "Quota/foreign-account": "pass",
+      "Quota/get/basic": "pass",
+      "Quota/query/basic": "pass",
+      "SearchSnippet/foreign-account": "pass",
+      "SearchSnippet/get/basic": "pass",
+      "Thread/changes/changes": {
+        "reason": "(d) Design: the suite's generic messages share Subject \"This is a test\" and participants and have no References, so Cubby's subject fallback (docs/jmap-conformance.md item Q1) puts them in one Thread; destroying one message updates that Thread rather than destroying it, so `destroyed entities show up in destroyed > Response looks good` finds destroyed empty.",
+        "result": "fail",
+        "failing": [
+          "destroyed entities show up in destroyed > Response looks good"
+        ]
+      },
+      "Thread/changes/max-changes-has-more-changes": {
+        "reason": "(d) Design: the suite's generic messages share Subject \"This is a test\" and participants and have no References, so Cubby's subject fallback (docs/jmap-conformance.md item Q1) puts them in one Thread; the second message joins the first one's Thread instead of creating one, so `changes from middle state to final state > Response looks good` finds created empty.",
+        "result": "fail",
+        "failing": [
+          "changes from middle state to final state > Response looks good"
+        ]
+      },
+      "Thread/changes/no-changes": "pass",
+      "Thread/foreign-account": "pass",
+      "Thread/get/empty-list": "pass",
+      "Thread/get/few-messages": {
+        "reason": "(d) Design: the suite's generic messages share Subject \"This is a test\" and participants and have no References, so Cubby's subject fallback (docs/jmap-conformance.md item Q1) puts them in one Thread, including the \"other\" message. So `other message not in thread` fails, and `Thread/get only returns messages in that thread, sorted properly` gets three emailIds where it expects two.",
+        "result": "fail",
+        "failing": [
+          "Thread/get only returns messages in that thread, sorted properly",
+          "other message not in thread"
+        ]
+      },
+      "Thread/get/unknown-ids": "pass",
+      "VacationResponse/foreign-account": "pass",
+      "VacationResponse/get/basic": "pass",
+      "VacationResponse/set/basic": "pass",
+      "basic": "pass",
+      "core/accountId-required": "pass",
+      "core/backrefs-simple": "pass",
+      "core/create-and-reference-in-one-request": "pass",
+      "core/download": "pass",
+      "core/jmap-session-resource": "pass",
+      "core/upload": "pass",
+      "getMessageUpdates-sinceState": "pass",
+      "getMessages-htmlBody": "pass",
+      "previews": "pass"
+    },
+    "bearer": {
+      "AddressBook/changes/basic": "pass",
+      "AddressBook/foreign-account": "pass",
+      "AddressBook/get/basic": "pass",
+      "AddressBook/set/create": "pass",
+      "AddressBook/set/destroy": "pass",
+      "AddressBook/set/on-destroy-remove-contacts": "pass",
+      "AddressBook/set/on-success-set-is-default": "pass",
+      "AddressBook/set/update": "pass",
+      "Blob/copy/basic": "pass",
+      "Blob/foreign-account": {
+        "reason": "(c) Suite: the test makes two Blob/copy calls with an Account outside the caller's Session. The one with accountId=OTHER and fromAccountId=SELF gets accountNotFound, as the suite expects, and passes. The one that fails, `Blob/copy fromAccountId=OTHER accountId=SELF: accountNotFound`, expects accountNotFound for the fromAccountId; RFC 8620 §5.4 defines fromAccountNotFound for exactly that, which Cubby returns (docs/jmap-conformance.md item C1).",
+        "result": "fail",
+        "failing": [
+          "Blob/copy fromAccountId=OTHER accountId=SELF: accountNotFound"
+        ]
+      },
+      "Calendar/changes/basic": "pass",
+      "Calendar/foreign-account": "pass",
+      "Calendar/get/an-entity": "pass",
+      "Calendar/get/no-ids": "pass",
+      "Calendar/set/create": "pass",
+      "Calendar/set/destroy": "pass",
+      "Calendar/set/update": "pass",
+      "CalendarEvent/changes/basic": "pass",
+      "CalendarEvent/copy/basic": "pass",
+      "CalendarEvent/foreign-account": {
+        "reason": "(c) Suite: every CalendarEvent call with accountId=OTHER (get, changes, query, queryChanges, set, parse, and copy with fromAccountId=SELF) gets accountNotFound, as the suite expects, and passes. The one that fails, `CalendarEvent/copy fromAccountId=OTHER accountId=SELF: accountNotFound`, expects accountNotFound for the fromAccountId; RFC 8620 §5.4 defines fromAccountNotFound for exactly that, which Cubby returns (docs/jmap-conformance.md item C1), as for Email/copy, Blob/copy and ContactCard/copy.",
+        "result": "fail",
+        "failing": [
+          "CalendarEvent/copy fromAccountId=OTHER accountId=SELF: accountNotFound"
+        ]
+      },
+      "CalendarEvent/get/basic": "pass",
+      "CalendarEvent/query/basic": "pass",
+      "CalendarEvent/query/expand-recurrences": "pass",
+      "CalendarEvent/queryChanges/basic": "pass",
+      "CalendarEvent/set/create": "pass",
+      "CalendarEvent/set/destroy": "pass",
+      "CalendarEvent/set/update": "pass",
+      "ContactCard/changes/basic": "pass",
+      "ContactCard/copy/basic": "pass",
+      "ContactCard/foreign-account": {
+        "reason": "(c) Suite: every ContactCard call with accountId=OTHER, ContactCard/copy with fromAccountId=SELF among them, gets accountNotFound, as the suite expects, and passes. The one that fails, `ContactCard/copy fromAccountId=OTHER accountId=SELF: accountNotFound`, expects accountNotFound for the fromAccountId; RFC 8620 §5.4 defines fromAccountNotFound for exactly that, which Cubby returns (docs/jmap-conformance.md item C1), as for Email/copy and Blob/copy.",
+        "result": "fail",
+        "failing": [
+          "ContactCard/copy fromAccountId=OTHER accountId=SELF: accountNotFound"
+        ]
+      },
+      "ContactCard/get/basic": "pass",
+      "ContactCard/query/basic": "pass",
+      "ContactCard/queryChanges/basic": "pass",
+      "ContactCard/set/create": "pass",
+      "ContactCard/set/destroy": "pass",
+      "ContactCard/set/update": "pass",
+      "Email/changes/cannot-calculate-changes": "pass",
+      "Email/changes/changes": "pass",
+      "Email/changes/max-changes-has-more-changes": "pass",
+      "Email/changes/no-changes": "pass",
+      "Email/copy/basic": "pass",
+      "Email/foreign-account": {
+        "reason": "(c) Suite: every call with accountId=OTHER (Email/get, /changes, /query, /queryChanges, /set, /import, /parse, and Email/copy with fromAccountId=SELF) gets accountNotFound, as the suite expects, and passes. The one that fails, `Email/copy fromAccountId=OTHER accountId=SELF: accountNotFound`, expects accountNotFound for the fromAccountId; RFC 8620 §5.4 defines fromAccountNotFound for exactly that, which Cubby returns (docs/jmap-conformance.md item C1).",
+        "result": "fail",
+        "failing": [
+          "Email/copy fromAccountId=OTHER accountId=SELF: accountNotFound"
+        ]
+      },
+      "Email/get/attachments": {
+        "reason": "(c) Suite: leaf EmailBodyParts in bodyStructure carry subParts: null; RFC 8621 §4.1.4 types subParts as EmailBodyPart[]|null, but the suite requires the key to be absent (docs/jmap-conformance.md item E8). That fails `bodyStructure parts look right` in all three subtests (image/audio/video in text only, attached; in html only, attached; in text and html, not attached).",
+        "result": "fail",
+        "failing": [
+          "image/audio/video in html only, attached > bodyStructure parts look right",
+          "image/audio/video in text and html, not attached > bodyStructure parts look right",
+          "image/audio/video in text only, attached > bodyStructure parts look right"
+        ]
+      },
+      "Email/get/body-properties": "pass",
+      "Email/get/body-structure-and-attachments": {
+        "reason": "(c) Suite: leaf EmailBodyParts in bodyStructure carry subParts: null; RFC 8621 §4.1.4 types subParts as EmailBodyPart[]|null, but the suite requires the key to be absent (docs/jmap-conformance.md item E8). That fails `bodyStructure attributes are as expected > bodyStructure parts look right`.",
+        "result": "fail",
+        "failing": [
+          "bodyStructure attributes are as expected > bodyStructure parts look right"
+        ]
+      },
+      "Email/get/fetch-all-body-values": "pass",
+      "Email/get/fetch-html-body-values": "pass",
+      "Email/get/fetch-text-body-values": "pass",
+      "Email/get/has-attachment": "pass",
+      "Email/get/header-header-field-name": "pass",
+      "Email/get/html-body": "pass",
+      "Email/get/max-body-value-bytes": "pass",
+      "Email/get/no-ids": "pass",
+      "Email/get/properties": "pass",
+      "Email/get/text-body": "pass",
+      "Email/import/bad-values": "pass",
+      "Email/import/download-after-import": "pass",
+      "Email/import/good-imports": "pass",
+      "Email/import/invalid-email": "pass",
+      "Email/import/one-fails-another-succeeds": "pass",
+      "Email/query/filtering": {
+        "reason": "(d) Design: the suite's replies change the Subject, so Cubby's subject guard (docs/jmap-conformance.md item Q1) starts a new Thread for each, and the three thread keyword subtests (allInThreadHaveKeyword, none match that all have; someInThreadHaveKeyword, match; noneInThreadHaveKeyword, match, don't get some back) see one-message Threads. Each fails `sorted as expected`. The inMailboxOtherThan subtests pass since Cubby keeps no All Mail Mailbox (ADR 0011).",
+        "result": "fail",
+        "failing": [
+          "allInThreadHaveKeyword filter, none match that all have > sorted as expected",
+          "noneInThreadHaveKeyword filter, match, don't get some back > sorted as expected",
+          "someInThreadHaveKeyword filter, match > sorted as expected"
+        ]
+      },
+      "Email/query/no-existing-entities": "pass",
+      "Email/query/sorting": "pass",
+      "Email/queryChanges/simple": "pass",
+      "Email/set/create/attachments": "pass",
+      "Email/set/create/attachments-using-blob-id": "pass",
+      "Email/set/create/blob-not-found": "pass",
+      "Email/set/create/body-structure": "pass",
+      "Email/set/create/body-structure-cannot-duplicate-headers-from-email": "pass",
+      "Email/set/create/body-structure-subparts": "pass",
+      "Email/set/create/cannot-have-blobid-and-partid": "pass",
+      "Email/set/create/content-transfer-encoding-not-allowed": "pass",
+      "Email/set/create/created-response-required-properties": "pass",
+      "Email/set/create/email-body-part-must-be-present": "pass",
+      "Email/set/create/email-body-value-restrictions": "pass",
+      "Email/set/create/empty-set-fields-are-null": "pass",
+      "Email/set/create/header-header-field-name": "pass",
+      "Email/set/create/headers-property-forbidden": "pass",
+      "Email/set/create/headers-property-forbidden-in-body-structure": "pass",
+      "Email/set/create/html-body": "pass",
+      "Email/set/create/html-body-using-blob-id": "pass",
+      "Email/set/create/minimum-properties-required": "pass",
+      "Email/set/create/no-charset-with-partid": "pass",
+      "Email/set/create/no-content-headers-top-level": "pass",
+      "Email/set/create/no-date-server-provides-one": "pass",
+      "Email/set/create/no-duplicate-header-representations": "pass",
+      "Email/set/create/no-duplicate-structural-representations": "pass",
+      "Email/set/create/no-message-id-server-provides-one": "pass",
+      "Email/set/create/no-size-with-partid": "pass",
+      "Email/set/create/only-one-part-in-html-body": "pass",
+      "Email/set/create/only-one-part-in-text-body": "pass",
+      "Email/set/create/size-with-blob-id-must-match": "pass",
+      "Email/set/create/text-body": "pass",
+      "Email/set/create/text-body-using-blob-id": "pass",
+      "Email/set/destroy/all-mailboxes": "pass",
+      "Email/set/if-in-state": "pass",
+      "Email/set/nonexistent-id": "pass",
+      "Email/set/update/email-keywords": "pass",
+      "Email/set/update/one-folder-to-another": "pass",
+      "EmailSubmission/changes/basic": "pass",
+      "EmailSubmission/foreign-account": "pass",
+      "EmailSubmission/get/basic": "pass",
+      "EmailSubmission/query/basic": "pass",
+      "Identity/changes/basic": "pass",
+      "Identity/foreign-account": "pass",
+      "Identity/get/basic": "pass",
+      "Identity/set/basic": "pass",
+      "MDN/foreign-account": "pass",
+      "MDN/parse/basic": "pass",
+      "Mailbox/changes/cannot-calculate-changes": "pass",
+      "Mailbox/changes/changed-properties": {
+        "reason": "(d) Design: the change log records which objects changed, not which properties, so Mailbox/changes always answers updatedProperties null, which RFC 8621 §2.2 requires when the server cannot tell that only the counts changed (docs/jmap-conformance.md item M7). The subtest `Only counts changed, should get updatedProperties` asks for the four count properties and fails `Response looks good`; the other subtest, which accepts null, passes.",
+        "result": "fail",
+        "failing": [
+          "Only counts changed, should get updatedProperties > Response looks good"
+        ]
+      },
+      "Mailbox/changes/container-state-tracking": "pass",
+      "Mailbox/changes/max-changes-has-more-changes": "pass",
+      "Mailbox/changes/no-changes": "pass",
+      "Mailbox/changes/with-changes": "pass",
+      "Mailbox/foreign-account": "pass",
+      "Mailbox/get/limiting-properties-in-response": {
+        "reason": "(c) Suite: expects isSubscribed false on a Mailbox the user created; RFC 8621 §2 says it SHOULD default to true for the user's own new Mailboxes, which Cubby does (docs/jmap-conformance.md item M8). That fails `properties => null gives us all properties > Our mailbox looks good`.",
+        "result": "fail",
+        "failing": [
+          "properties => null gives us all properties > Our mailbox looks good"
+        ]
+      },
+      "Mailbox/get/no-existing-entities": "pass",
+      "Mailbox/get/some-entities": {
+        "reason": "(c) Suite: expects isSubscribed false on a Mailbox the user created; RFC 8621 §2 says it SHOULD default to true for the user's own new Mailboxes, which Cubby does (docs/jmap-conformance.md item M8). That fails `Our mailbox looks good` in all three subtests (No arguments; null ids; Limit by id).",
+        "result": "fail",
+        "failing": [
+          "Limit by id > Our mailbox looks good",
+          "No arguments > Our mailbox looks good",
+          "null ids > Our mailbox looks good"
+        ]
+      },
+      "Mailbox/query/filtering-with-filter-conditions": "pass",
+      "Mailbox/query/filtering-with-filter-operators": {
+        "reason": "(d) Design: names sort with i;unicode-casemap by default (docs/jmap-conformance.md item Q2), so \"aaa\" sorts before \"Archive\" and \"bbb\" before \"Drafts\"; the suite expects code-point order. That fails `OR - two conditions, diff conds > sorted as expected`, the one subtest whose result mixes the suite's lowercase Mailboxes with the role Mailboxes. RFC 8620 §5.5 leaves the default collation to the server.",
+        "result": "fail",
+        "failing": ["OR - two conditions, diff conds > sorted as expected"]
+      },
+      "Mailbox/query/no-existing-entities": "pass",
+      "Mailbox/query/sorting-and-limiting": {
+        "reason": "(d) Design: the one failing subtest is `sort by name, explicit ascending order, explicit position too high > sorted as expected`. For a position past the end the suite expects position 0 with empty ids; Cubby answers empty ids with the total, 7, as position (docs/jmap-conformance.md item Q4). RFC 8620 §5.5 only requires ids to be empty, so either answer conforms. Every other sorting, position and limit subtest passes.",
+        "result": "fail",
+        "failing": [
+          "sort by name, explicit ascending order, explicit position too high > sorted as expected"
+        ]
+      },
+      "Mailbox/queryChanges/basic": "pass",
+      "Mailbox/set/create/all-settable-fields-provided": "pass",
+      "Mailbox/set/create/defaults-omitted": "pass",
+      "Mailbox/set/create/empty-set-fields-are-null": "pass",
+      "Mailbox/set/create/immutable-fields": {
+        "reason": "(d) Design: the suite expects invalidProperties to list each myRights/<right> path; Cubby lists myRights, the property name, which RFC 8620 §5.3 allows (docs/jmap-conformance.md item E6). That fails `immutable properties with wrong values is not okay > got errors for immutable properties`.",
+        "result": "fail",
+        "failing": [
+          "immutable properties with wrong values is not okay > got errors for immutable properties"
+        ]
+      },
+      "Mailbox/set/create/missing-required-fields": "pass",
+      "Mailbox/set/destroy/empty-set-fields-are-null": "pass",
+      "Mailbox/set/destroy/good-destroy-no-messages": "pass",
+      "Mailbox/set/destroy/mailbox-has-child-error": "pass",
+      "Mailbox/set/destroy/mailbox-has-email-error": "pass",
+      "Mailbox/set/destroy/on-destroy-remove-messages-true-mail-in-other-boxes": "pass",
+      "Mailbox/set/destroy/on-destroy-remove-messages-true-mail-only-here": "pass",
+      "Mailbox/set/if-in-state": "pass",
+      "Mailbox/set/nonexistent-id": "pass",
+      "Mailbox/set/update/basic": {
+        "reason": "(d) Design: the suite expects an update that changes server-set properties to list each myRights/<right> path in invalidProperties; Cubby lists myRights, the property name, which RFC 8620 §5.3 allows (docs/jmap-conformance.md item E6). That fails `cannot change immutable fields > got errors for immutable properties`. Server-set properties repeated with their current values are accepted (RFC 8620 §5.3).",
+        "result": "fail",
+        "failing": [
+          "cannot change immutable fields > got errors for immutable properties"
+        ]
+      },
+      "Principal/foreign-account": "pass",
+      "Principal/get/basic": "pass",
+      "Principal/getAvailability/basic": "pass",
+      "Quota/foreign-account": "pass",
+      "Quota/get/basic": "pass",
+      "Quota/query/basic": "pass",
+      "SearchSnippet/foreign-account": "pass",
+      "SearchSnippet/get/basic": "pass",
+      "Thread/changes/changes": {
+        "reason": "(d) Design: the suite's generic messages share Subject \"This is a test\" and participants and have no References, so Cubby's subject fallback (docs/jmap-conformance.md item Q1) puts them in one Thread; destroying one message updates that Thread rather than destroying it, so `destroyed entities show up in destroyed > Response looks good` finds destroyed empty.",
+        "result": "fail",
+        "failing": [
+          "destroyed entities show up in destroyed > Response looks good"
+        ]
+      },
+      "Thread/changes/max-changes-has-more-changes": {
+        "reason": "(d) Design: the suite's generic messages share Subject \"This is a test\" and participants and have no References, so Cubby's subject fallback (docs/jmap-conformance.md item Q1) puts them in one Thread; the second message joins the first one's Thread instead of creating one, so `changes from middle state to final state > Response looks good` finds created empty.",
+        "result": "fail",
+        "failing": [
+          "changes from middle state to final state > Response looks good"
+        ]
+      },
+      "Thread/changes/no-changes": "pass",
+      "Thread/foreign-account": "pass",
+      "Thread/get/empty-list": "pass",
+      "Thread/get/few-messages": {
+        "reason": "(d) Design: the suite's generic messages share Subject \"This is a test\" and participants and have no References, so Cubby's subject fallback (docs/jmap-conformance.md item Q1) puts them in one Thread, including the \"other\" message. So `other message not in thread` fails, and `Thread/get only returns messages in that thread, sorted properly` gets three emailIds where it expects two.",
+        "result": "fail",
+        "failing": [
+          "Thread/get only returns messages in that thread, sorted properly",
+          "other message not in thread"
+        ]
+      },
+      "Thread/get/unknown-ids": "pass",
+      "VacationResponse/foreign-account": "pass",
+      "VacationResponse/get/basic": "pass",
+      "VacationResponse/set/basic": "pass",
+      "basic": "pass",
+      "core/accountId-required": "pass",
+      "core/backrefs-simple": "pass",
+      "core/create-and-reference-in-one-request": "pass",
+      "core/download": "pass",
+      "core/jmap-session-resource": "pass",
+      "core/upload": "pass",
+      "getMessageUpdates-sinceState": "pass",
+      "getMessages-htmlBody": "pass",
+      "previews": "pass"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "@cubby/dav",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CalDAV and CardDAV wire format: a bounded XML parser, typed request readers and the multistatus writer.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@cubby/result": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "fast-check": "^4.11.0",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

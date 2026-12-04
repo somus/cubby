@@ -1,0 +1,24 @@
+{
+  "name": "@cubby/calendar",
+  "version": "0.1.0",
+  "private": true,
+  "description": "JSCalendar events, IANA time zones, the recurrence engine and the iCalendar mapping, with no I/O.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "build:windows-zones": "bun scripts/build-windows-zones.ts"
+  },
+  "dependencies": {
+    "@cubby/model": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "fast-check": "^4.11.0",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

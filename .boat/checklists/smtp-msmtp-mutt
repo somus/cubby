@@ -1,0 +1,117 @@
+#!/bin/bash
+# docs/checklists/smtp-msmtp-mutt.md against the local bridge's submission port: msmtp, neomutt and
+# mutt send non-interactively, and each step checks the send stub's files (and Sent, over JMAP).
+set -euo pipefail
+. "$(dirname "$0")/lib.sh"
+
+start_result smtp-msmtp-mutt "msmtp $(msmtp --version | head -1 | awk '{print $3}'), neomutt $(neomutt -v | head -1 | awk '{print $2}'), mutt $(mutt -v | head -1 | awk '{print $2}')"
+home="$out/home"
+mkdir -p "$home"
+rc="$home/msmtprc"
+cat >"$rc" <<EOF
+account cubby
+host localhost
+port $CUBBY_SMTP_PORT
+tls on
+tls_starttls off
+tls_trust_file $CUBBY_CA
+auth on
+user $CUBBY_PRIMARY
+password $CUBBY_PRIMARY_PASSWORD
+from $CUBBY_PRIMARY
+
+account starttls : cubby
+tls_starttls on
+timeout 10
+EOF
+chmod 600 "$rc"
+
+message() { printf 'From: %s\nTo: %s\nSubject: %s\n\nHello.\n' "$1" "$2" "$3"; }
+stub_has() { until_true 30 sh -c "[ \"\$(bun '$here/cubby.ts' sent '$1' | jq length)\" -gt 0 ]" && echo "the send stub wrote \"$1\""; }
+
+send_plain() {
+  message "$CUBBY_PRIMARY" "$CUBBY_SECONDARY" "msmtp plain" | msmtp -C "$rc" -a cubby "$CUBBY_SECONDARY"
+  stub_has "msmtp plain"
+}
+check msmtp "A message to the secondary User exits 0 and the stub's file appears" send_plain
+
+send_debug() {
+  message "$CUBBY_PRIMARY" "$CUBBY_SECONDARY" "msmtp debug" |
+    msmtp -C "$rc" -a cubby --debug "$CUBBY_SECONDARY" >"$out/msmtp-debug.txt" 2>&1
+  grep -q '250 2.0.0 Ok: queued as' "$out/msmtp-debug.txt"
+  echo "mechanism $(grep -oE '^--> AUTH [A-Z0-9-]+' "$out/msmtp-debug.txt" | awk '{print $3}'), 250 2.0.0 Ok: queued as"
+}
+check msmtp "--debug shows the AUTH mechanism and 250 2.0.0 Ok: queued as" send_debug
+
+send_tagged() {
+  message "$CUBBY_PRIMARY" "$CUBBY_SECONDARY" "msmtp tagged" |
+    msmtp -C "$rc" -a cubby --from="primary+cli@conformance.test" "$CUBBY_SECONDARY"
+  stub_has "msmtp tagged"
+}
+check msmtp "MAIL FROM primary+cli@ with the header From unchanged is accepted and sent" send_tagged
+
+expect_refusal() { # <pattern> <msmtp args ...>: msmtp must fail with the pattern in its message
+  local pattern=$1 output
+  shift
+  if output=$("$@" 2>&1); then
+    echo "msmtp exited 0"
+    return 1
+  fi
+  echo "$output"
+  echo "$output" | grep -qE "$pattern" || return 1
+  echo "$output" | grep -E "$pattern" | tail -1
+}
+refuse_from() {
+  message "$CUBBY_SECONDARY" "$CUBBY_SECONDARY" "msmtp foreign from" |
+    expect_refusal '550 5\.7\.1' msmtp -C "$rc" -a cubby "$CUBBY_SECONDARY"
+}
+check msmtp "A From the User may not send as is refused with 550 5.7.1" refuse_from
+
+refuse_outside() {
+  message "$CUBBY_PRIMARY" someone@example.com "msmtp outside" |
+    expect_refusal '550 5\.7\.1 Recipient outside the outbound sandbox' msmtp -C "$rc" -a cubby someone@example.com
+}
+check msmtp "A recipient outside the sandbox is refused with 550 5.7.1 Recipient outside the outbound sandbox" refuse_outside
+
+starttls_fails() {
+  message "$CUBBY_PRIMARY" "$CUBBY_SECONDARY" "msmtp starttls" |
+    expect_refusal 'network|TLS|greeting' msmtp -C "$rc" -a starttls "$CUBBY_SECONDARY"
+}
+check msmtp "tls_starttls on against 1465 fails (record msmtp's message)" starttls_fails
+
+muttrc() { # <client>: an rc that sends over smtps with the CA trusted, no Sent copy
+  cat >"$home/$1.rc" <<EOF
+set from = "$CUBBY_PRIMARY"
+set smtp_url = "smtps://primary%40conformance.test@localhost:$CUBBY_SMTP_PORT/"
+set smtp_pass = "$CUBBY_PRIMARY_PASSWORD"
+set ssl_ca_certificates_file = "$CUBBY_CA"
+set record = ""
+EOF
+  chmod 600 "$home/$1.rc"
+}
+mutt_send() { # <client> <subject> [extra rc line]
+  muttrc "$1"
+  [ -n "${3:-}" ] && echo "$3" >>"$home/$1.rc"
+  echo "Hello from $1." | HOME=$home "$1" -n -F "$home/$1.rc" -s "$2" "$CUBBY_SECONDARY"
+  stub_has "$2"
+}
+check "mutt or neomutt" "neomutt sends over smtps:// and the stub's file appears" mutt_send neomutt "neomutt smtps"
+check "mutt or neomutt" "mutt sends over smtps:// and the stub's file appears" mutt_send mutt "mutt smtps"
+check "mutt or neomutt" "With sendmail = msmtp -a cubby, the same send works" \
+  mutt_send neomutt "neomutt via msmtp" "set sendmail = \"msmtp -C $rc -a cubby\""
+
+# Batch mode (-s) skips an Fcc to IMAP, so this records what each setting did rather than
+# expecting a copy.
+sent_copies() {
+  local none with
+  none=$(cubby email primary "neomutt smtps" | jq '[.[] | select(.mailboxes | index("Sent"))] | length')
+  mutt_send neomutt "neomutt with record" \
+    "set record = \"imaps://primary%40conformance.test@127.0.0.1:$CUBBY_IMAP_PORT/Sent\"
+set imap_pass = \"$CUBBY_PRIMARY_PASSWORD\"" >"$out/record.txt" 2>&1
+  cat "$out/record.txt"
+  with=$(cubby email primary "neomutt with record" | jq '[.[] | select(.mailboxes | index("Sent"))] | length')
+  local skipped=""
+  grep -q 'not supported in batch mode' "$out/record.txt" && skipped=" (neomutt: Fcc to an IMAP mailbox is not supported in batch mode)"
+  echo "record unset: $none copies in Sent; record = imaps://.../Sent: $with copies in Sent$skipped"
+}
+check "mutt or neomutt" "Where record (the Sent copy) went" sent_copies

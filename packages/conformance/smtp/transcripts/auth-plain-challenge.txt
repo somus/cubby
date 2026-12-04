@@ -1,0 +1,10 @@
+# AUTH PLAIN without an initial response: an empty 334 challenge, then the response (RFC 4954 §4).
+S: 220 *
+C: EHLO client.example
+S* 7 250*
+C: AUTH PLAIN
+S: 334 *
+C: {plain:primary}
+S: 235 2.7.0 *
+C: QUIT
+S: 221 2.0.0 *

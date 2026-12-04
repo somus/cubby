@@ -1,0 +1,113 @@
+#!/bin/bash
+# docs/checklists/smtp-thunderbird.md against the local bridge's submission port: Thunderbird
+# composes and sends through its compose window's Send command, driven through Marionette
+# (tb/ops.js), with its SMTP protocol log for what the server answered and the send stub
+# and JMAP for what went out and what Sent holds.
+set -euo pipefail
+. "$(dirname "$0")/lib.sh"
+
+start_result smtp-thunderbird "Thunderbird $(thunderbird --version | awk '{print $3}')"
+. "$here/thunderbird.sh"
+note "Thunderbird is driven through Marionette: each message is composed in a real compose window from its fields and sent with the window's Send command; the server's answers are read from its SMTP client's log (mailnews.smtp.loglevel All, written to the console)."
+trap tb_stop EXIT
+tb_start
+
+setup() {
+  tb setup PRIMARY Primary >/dev/null
+  echo "IMAP 127.0.0.1:$CUBBY_IMAP_PORT and SMTP 127.0.0.1:$CUBBY_SMTP_PORT, SSL/TLS, normal password"
+}
+check "Set up" "Add a mail account by hand with IMAP and SMTP over SSL/TLS, normal password" setup
+
+fields() { # <subject> <to> [extra jq object]
+  jq -cn --arg subject "$1" --arg to "$2" --argjson extra "${3:-{\}}" \
+    '{subject: $subject, to: $to, body: "Sent by the checklist run."} + $extra'
+}
+# send_expecting <sent: true|false> <subject> <to> [extra]: sends, checks the outcome, keeps the
+# server's answers from the SMTP client's log in <subject>.smtp.txt.
+send_expecting() {
+  local from_line result file
+  from_line=$(log_lines)
+  result=$(tb send "$(fields "$2" "$3" "${4:-}")")
+  file="$out/$(tr -cs 'A-Za-z0-9' '-' <<<"$2" | sed 's/-*$//').smtp.txt"
+  log_since "$from_line" | grep -F 'mailnews.smtp' >"$file" || true
+  if [ "$(jq .sent <<<"$result")" != "$1" ]; then
+    shot "$(basename "$file" .smtp.txt)" msgcompose || true
+    tb close-compose >/dev/null
+    echo "sent: $(jq .sent <<<"$result"), expected $1; the server said: $(grep -oE '[245][0-9]{2} [0-9.]+ [^\\"]*' "$file" | tail -1)"
+    return 1
+  fi
+  if [ "$1" = false ]; then
+    shot "$(basename "$file" .smtp.txt)" msgcompose || true
+    tb close-compose >/dev/null
+  fi
+}
+
+send_one() {
+  send_expecting true "Thunderbird send" "$CUBBY_SECONDARY"
+  cubby check-sent "Thunderbird send"
+  local copies
+  copies=$(cubby email primary "Thunderbird send" | jq '[.[] | select(.mailboxes | index("Sent"))] | length')
+  [ "$copies" = 1 ]
+  echo "no error, the stub's message is From the primary Address, and Sent holds $copies copy"
+}
+check Send "Send to the secondary User: no error, the stub's file appears From the primary Address; Sent holds it once" send_one
+
+auth_mechanism() {
+  local mechanism
+  # The client's own line, not the server's EHLO list (`250 AUTH PLAIN LOGIN`).
+  mechanism=$(grep -ohE 'Authentication via AUTH (PLAIN|LOGIN)' "$out"/*.smtp.txt | head -1 | sed 's/^Authentication via //')
+  [ -n "$mechanism" ]
+  echo "Thunderbird used $mechanism (account setting: Normal password)"
+}
+check "Set up" "Record whether Thunderbird uses AUTH PLAIN or LOGIN" auth_mechanism
+
+outside() {
+  send_expecting false "Thunderbird outside" "$CUBBY_SECONDARY, operator@conformance.test, someone@example.com"
+  grep -q '550 5.7.1 Recipient outside the outbound sandbox' "$out/Thunderbird-outside.smtp.txt"
+  [ "$(cubby sent 'Thunderbird outside' | jq length)" = 0 ]
+  echo "refused with 550 5.7.1 Recipient outside the outbound sandbox; nothing sent"
+}
+check Send "Three recipients, one someone@example.com: the outside recipient is refused and nothing is sent" outside
+
+oversize() {
+  head -c 6000000 /dev/urandom >"$out/six-megabytes.bin"
+  local outcome=sent
+  send_expecting true "Thunderbird oversize" "$CUBBY_SECONDARY" "{\"attachment\": \"$out/six-megabytes.bin\"}" || outcome=refused
+  rm -f "$out/six-megabytes.bin"
+  local mail answer
+  mail=$(grep -oE 'MAIL FROM:[^\\"]*' "$out/Thunderbird-oversize.smtp.txt" | head -1)
+  answer=$(grep -oE '552 5\.3\.4[^\\"]*' "$out/Thunderbird-oversize.smtp.txt" | head -1)
+  echo "a 6 MB attachment was $outcome; Thunderbird sent ${mail:-no MAIL FROM}${answer:+ and the server answered $answer}"
+  [ "$outcome" = refused ]
+}
+check Send "Attach a file of 6 MB: Thunderbird refuses before uploading or the server answers 552 5.3.4 (record which)" oversize
+
+foreign_identity() {
+  tb identity "$CUBBY_SECONDARY" >/dev/null
+  send_expecting false "Thunderbird foreign identity" "$CUBBY_SECONDARY" "{\"from\": \"$CUBBY_SECONDARY\"}"
+  grep -oE '550 5\.7\.1[^\\"]*' "$out/Thunderbird-foreign-identity.smtp.txt" | tail -1
+}
+check Send "A second identity with another User's Address as From: refused with 550 5.7.1" foreign_identity
+
+dsn() {
+  send_expecting true "Thunderbird DSN" "$CUBBY_SECONDARY" '{"dsn": true}'
+  grep -q 'NOTIFY=SUCCESS,FAILURE' "$out/Thunderbird-DSN.smtp.txt"
+  echo "sent with NOTIFY=SUCCESS,FAILURE; locally no DSN arrives (no Email Sending event)"
+}
+check "Delivery status and receipts" "Delivery Status Notification on: the send succeeds with NOTIFY=SUCCESS,FAILURE" dsn
+not_run "Delivery status and receipts" "A failure DSN from mailer-daemon@ for an unknown address" "public host only"
+
+receipt() {
+  send_expecting true "Thunderbird receipt" "$CUBBY_SECONDARY" '{"receipt": true}'
+  local file
+  # The Account's send job calls the stub a moment after the 250.
+  until_true 30 sh -c "bun '$here/cubby.ts' sent 'Thunderbird receipt' | grep -q eml"
+  file=$(cubby sent "Thunderbird receipt" | jq -r '.[0]')
+  grep -qi '^Disposition-Notification-To:' "$file"
+  echo "sent with Disposition-Notification-To"
+}
+check "Delivery status and receipts" "Return Receipt on: the message asks for a receipt" receipt
+not_run "Delivery status and receipts" "As the secondary User, send the receipt: MAIL FROM:<> is accepted" \
+  "not automated: needs the secondary account's receipt prompt answered in the message view"
+not_run Replies "A reply from the secondary User joins the Sent message's thread (E3)" \
+  "not automated: needs a reply composed as the secondary User"

@@ -1,0 +1,7 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "types": ["bun", "node"] },
+  // The footprint measurement imports @cubby/mime; html-to-text ships no types, and mime declares
+  // the subset it uses.
+  "include": ["src", "test", "../mime/src/html-to-text.d.ts"]
+}

@@ -1,0 +1,16 @@
+# RFC 5321 §4.5.3.1.8: "The minimum total number of recipients that MUST be buffered is 100
+# recipients." Cubby accepts 50 (recipient-cap); this transcript asks for 100 and is pinned as a
+# departure (docs/smtp-conformance.md).
+S: 220 *
+C: EHLO client.example
+S* 7 250*
+C: AUTH PLAIN {plain:primary}
+S: 235 2.7.0 *
+C: MAIL FROM:<{primary}>
+S: 250 2.1.0 *
+C* 100 RCPT TO:<many{n}@{domain}>
+S* 100 250 2.1.5 *
+C: RSET
+S: 250 2.0.0 *
+C: QUIT
+S: 221 2.0.0 *

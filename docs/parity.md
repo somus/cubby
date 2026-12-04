@@ -1,0 +1,371 @@
+# What each route can do, and what shared mailboxes lack
+
+This document compares the routes into Cubby: JMAP, IMAP with SMTP submission as its sending half, the `cubby` CLI,
+the MCP server (`cubby mcp`, [ADR 0055](adr/0055-agents-reach-cubby-through-a-local-mcp-server-over-jmap.md)) and, for
+calendars and contacts, CalDAV and CardDAV. It serves two project goals: every core function can be reached and
+performed over any route, and shared mailboxes are first class. It describes the code as it was read on 2026-12-03,
+not what is planned. The gaps it finds are the roadmap; nothing here is a decision.
+
+Part 1 is the matrix. Part 2 describes shared mailboxes as they work today and what keeps them from being first class.
+Part 3 lists the gaps, most blocking first. Update a cell in the same commit as a change to the behaviour it describes,
+as for the conformance documents.
+
+## How to read the matrix
+
+Each cell is one of:
+
+| Value | Meaning |
+|---|---|
+| yes | The route performs the function for an ordinary User with the rights for it. |
+| yes (J) | MCP only: no typed tool does it, but the generic `jmap_request` tool sends the JMAP methods that do, within its 40,000-byte result (200,000 when asked) ([ADR 0055](adr/0055-agents-reach-cubby-through-a-local-mcp-server-over-jmap.md)). |
+| partial (n) | The route does part of it; note n says what is missing. |
+| no | The route's protocol could carry it, and Cubby does not. |
+| n/a | The route's protocol cannot express it; a note says why where it is not obvious. |
+| unknown | The code read did not settle it; the note says what was read. |
+
+The CLI column counts what a User reaches with an app password. Most CLI commands call the admin API, which answers an
+Operator, and for Grants, Share links and some Account settings an admin of that Account (`authorize` in
+`packages/worker/src/admin/service.ts`); a note says when a command needs the Operator. IMAP and SMTP carry no
+contacts or calendars, so those tables leave that column out. The DAV column appears only where CalDAV or CardDAV could
+carry the function. Evidence names a file and symbol, or a conformance item (`jmap` M10 is
+[jmap-conformance.md](jmap-conformance.md) item M10; `imap`, `smtp`, `caldav` and `carddav` likewise).
+
+# Part 1. The capability matrix
+
+## Reading mail
+
+| Function | JMAP | IMAP/SMTP | CLI | MCP | Evidence |
+|---|---|---|---|---|---|
+| List Mailboxes, with roles and counts | yes | yes | no | yes | `Mailbox/get` (`packages/jmap/src/methods.ts`); IMAP LIST, LSUB, STATUS (`#handlers` in `packages/worker/src/imap/session.ts`); MCP `list_mailboxes`; no mailbox command in `packages/cli/src/commands.ts` (`account export --mailbox` takes paths) |
+| Query, filter and sort Emails | yes | yes | no | yes | `Email/query`; IMAP SEARCH, SORT, ESEARCH (`CAPABILITIES`); MCP `search_emails` (any FilterCondition) |
+| Full-text search | yes | yes | no | yes | `jmap` Q6; `imap` S1, S2, S6; `search_emails` passes the filter through |
+| Fetch a message (headers, body, raw) | yes | yes | partial (1) | partial (2) | `Email/get`, download route; IMAP FETCH, BINARY; `account export`; MCP `read_email`, `download_blob` |
+| Threads | yes | yes | no | yes (J) | `Thread/get`; IMAP THREAD=REFERENCES (`imap` T4); MCP `search_emails` has `collapseThreads` and `threadId`, Thread/get raw |
+| Search snippets and previews | yes | no (3) | no | yes | `SearchSnippet/get`; no PREVIEW (RFC 8970) in `CAPABILITIES`; `search_emails` returns `preview` |
+| Sync changes since a known state | yes | yes | no | yes (J) | `/changes`, `/queryChanges`; IMAP CONDSTORE, QRESYNC |
+
+1. `cubby account export` writes whole Mailboxes as mbox or Maildir; it cannot fetch one message or search.
+2. `read_email` cuts the body at `maxBodyBytes` (at most 100,000) and lists at most 50 attachments; the raw message
+   through `download_blob` is cut at 200,000 bytes of text.
+3. IMAP has a preview extension (RFC 8970 PREVIEW) that Cubby does not offer.
+
+## Changing mail
+
+| Function | JMAP | IMAP/SMTP | CLI | MCP | Evidence |
+|---|---|---|---|---|---|
+| Set and clear Keywords (`$seen`, `$flagged`, custom) | yes | yes | no | yes | `Email/set`; IMAP STORE; MCP `update_emails` |
+| Mark spam or not spam, training the Account's filter | yes | partial (4) | no | yes | [ADR 0019](adr/0019-bayes-trains-from-user-labels-in-a-job.md); [ADR 0020](adr/0020-imap-object-ids-threadid-and-tombstone-retention.md) ("only `jmap` trains") |
+| Move and copy within an Account | yes | yes | no | yes | `Email/set` `mailboxIds`; IMAP COPY, MOVE (`imap` W1 to W3); `update_emails` |
+| Copy and move between Accounts | yes | yes | no | yes (J) | `Email/copy`; `imap` W8 (`#copyAcross`, `#moveOut`) |
+| Delete and expunge | yes | yes | no | yes (J) | `Email/set` destroy (`jmap` E11); IMAP STORE `\Deleted`, EXPUNGE (`imap` W5) |
+| Create, rename, move and delete Mailboxes | yes | yes | no | yes (J) | `Mailbox/set` (`jmap` M3, M4); IMAP CREATE, RENAME, DELETE (`imap` N3 to N5) |
+| Subscribe and unsubscribe | yes | yes | no | yes (J) | `isSubscribed` (`jmap` M8); IMAP SUBSCRIBE (`imap` N6) |
+
+4. IMAP STORE and MOVE set `$Junk` and file into Junk, but an `imap` label trains nothing, so a client's own
+   classifier does not feed the model.
+
+## Sending
+
+| Function | JMAP | IMAP/SMTP | CLI | MCP | Evidence |
+|---|---|---|---|---|---|
+| Compose and submit | yes | yes | no (5) | yes (6) | `EmailSubmission/set`; SMTP submission (`smtp` E1); MCP `send_email` |
+| A Sent copy filed in the sending Account | yes | partial (7) | no | yes | `onSuccessUpdateEmail` (`jmap` S8); `smtp` E5; `send_email` moves the draft to Sent |
+| Held or scheduled send | yes | no (8) | no | yes (J) | `jmap` S3 (HOLDFOR, HOLDUNTIL); `smtp` "Extensions advertised" (no FUTURERELEASE); `send_email` takes no send time |
+| Undo a send within the undo window | yes | no (9) | no | yes (J) | `jmap` S2, S8; `undoWindowSeconds: 0` in `packages/worker/src/account/smtp.ts` |
+| Delivery status and bounces | yes | yes | no | yes (J) | `deliveryStatus` (`jmap` S9); DSNs filed in the Inbox (`smtp` R1 to R6) |
+| Large files sent as Share links | yes | no | partial (10) | partial (11) | `urn:cubby:ext:linkLargeAttachments` and Share (`jmap` X); SMTP `SIZE 5225472`, no rewrite |
+| Drafts: save, edit, resume | yes | yes | no | yes (J) | `Email/set` with `$draft`; IMAP APPEND to Drafts; `send_email` makes a draft only to submit it |
+| List Identities | yes | n/a | yes | yes (J) | `Identity/get`; `cubby identity list` (JMAP as the credential) |
+| Create, update and delete Identities | yes | n/a | partial (12) | yes (J) | `Identity/set`, admin only (`jmap` S7); `cubby identity create` |
+| Send an MDN (read receipt) | yes | yes (13) | no | yes (J) | `MDN/send`, `MDN/parse` (`jmap` MDN1 to MDN5); `smtp` E6 |
+
+5. `cubby account canary-headers` sends one fixed test message between the deployment's own Domains; there is no send
+   command.
+6. `send_email` sends plain text with attachments by blobId; HTML or a hand-built MIME message needs `jmap_request`.
+7. The server files no Sent copy for SMTP; the client APPENDs one over IMAP, into whichever Sent it was set up with.
+   For a Shared Account that is usually the User's own (see Part 2, N8).
+8. FUTURERELEASE (RFC 4865) is not offered; its parameters on MAIL are refused.
+9. An SMTP Submission is created with no undo window, so nothing can cancel it once DATA ends.
+10. `cubby share list` and `share delete` (Share links, `/admin/shares`); there is no create.
+11. `Share/set` through `jmap_request`, with a file of at most 144,000 bytes from `upload_blob`.
+12. Create only; no update or delete.
+13. The client builds the MDN and submits it; the server counts it against the hourly MDN cap. The one-per-Email rule
+    (`jmap` MDN4) is JMAP's.
+
+## Filtering, auto-reply and storage
+
+| Function | JMAP | IMAP/SMTP | CLI | MCP | Evidence |
+|---|---|---|---|---|---|
+| Sieve scripts | yes | no (14) | no | yes (J) | `SieveScript/*`, admin only (`jmap` V1); no ManageSieve listener |
+| Vacation response | yes | no (14) | no | yes (J) | `VacationResponse/set` (members may edit, CONTEXT.md Role); `jmap` V3 |
+| Quota usage | yes | yes | no | yes (J) | `Quota/get` (`jmap` U1); IMAP GETQUOTAROOT (`imap` Q1, none for a sharee) |
+| Download attachments and blobs | yes | yes | partial (1) | partial (15) | download route, `Blob/get`; IMAP FETCH BODY[part], BINARY; MCP `download_blob` |
+| Upload blobs | yes | n/a (16) | no | partial (15) | upload route, `Blob/upload` (`jmap` B2); MCP `upload_blob` |
+| Change notifications (push) | yes | partial (17) | no | no | EventSource, WebSocket, Web Push, Email Delivery Push (`jmap` P1 to P9); IDLE (`imap` D1, D2); no notification in `packages/cli/src/mcp.ts` |
+
+14. ManageSieve (RFC 5804) is the protocol mail clients use for both; Cubby has no listener for it.
+15. `download_blob` returns a binary of at most 144,000 bytes and text cut at 200,000; `upload_blob` takes at most
+    144,000 bytes ([ADR 0055](adr/0055-agents-reach-cubby-through-a-local-mcp-server-over-jmap.md)).
+16. IMAP uploads only whole messages, by APPEND.
+17. IDLE reports the selected Mailbox only; NOTIFY (RFC 5465) is not offered (`imap` X2), and iOS Mail gets no
+    background push (`imap` D2).
+
+## Import and export
+
+| Function | JMAP | IMAP/SMTP | CLI | MCP | DAV | Evidence |
+|---|---|---|---|---|---|---|
+| Import messages the client holds | yes | yes | yes | partial (15) | n/a | `Email/import` (`jmap` E2, E12); IMAP APPEND (`imap` W4); `push-mbox`, `push-maildir` |
+| Pull mail from another IMAP server | yes | n/a | partial (18) | yes (J) | n/a | `Import/set`, member Role (`packages/jmap/src/mail/import.ts`); `cubby account import start` |
+| Export mail | yes | yes | yes | partial (15) | n/a | download route; IMAP FETCH; `cubby account export` (JMAP as the credential) |
+| Import and export contacts | yes (19) | n/a | yes | yes (J) | yes | `ContactCard/set`; `cubby account import-contacts`, `account export --contacts`; CardDAV GET and PUT |
+| Import and export calendars | partial (20) | n/a | no | partial (20) | yes | `CalendarEvent/parse` (`jmap` CAL14); CalDAV GET and PUT of `.ics` |
+
+18. `POST /admin/accounts/<id>/import/start` needs the Operator; an Account member starts the same pull through
+    `Import/set`.
+19. As JSContact; the server converts no vCard over JMAP. The CLI converts (`packages/vcard`).
+20. `CalendarEvent/parse` reads iCalendar into JSCalendar, then `CalendarEvent/set` stores it; nothing writes iCalendar
+    out over JMAP. No CLI command touches calendars.
+
+## Contacts
+
+| Function | JMAP | CLI | MCP | CardDAV | Evidence |
+|---|---|---|---|---|---|
+| List Address books | yes | no | yes (J) | yes | `AddressBook/get`; CardDAV Depth 1 PROPFIND of the home |
+| Create, rename and delete Address books | yes | no | yes (J) | partial (21) | `AddressBook/set` (`jmap` K3); `carddav` M1, R5 |
+| Read and search cards | yes | partial (22) | yes (J) | yes | `ContactCard/query` (`jmap` K7); `carddav` P1 to P4 |
+| Create, update and delete cards | yes | partial (23) | yes (J) | yes | `ContactCard/set`; `import-contacts`; CardDAV PUT, DELETE (`carddav` M4, M9) |
+
+21. PROPPATCH renames a book; MKCOL and DELETE of a book are 403.
+22. `account export --contacts` writes every book; there is no search.
+23. `import-contacts` creates cards; a card whose `UID` the Account holds is left as it is, and nothing deletes one.
+
+## Calendars
+
+| Function | JMAP | CLI | MCP | CalDAV | Evidence |
+|---|---|---|---|---|---|
+| List Calendars | yes | no | yes (J) | yes | `Calendar/get`; `caldav` D3 |
+| Create, rename and delete Calendars | yes | no | yes (J) | partial (24) | `Calendar/set` (`jmap` CAL1); `caldav` M1, M2, R1 |
+| Read, query and expand events | yes | no | yes (J) | yes | `CalendarEvent/query` (`jmap` CAL11, CAL12); `caldav` P1 to P5 |
+| Create, update and delete events | yes | no | yes (J) | yes | `CalendarEvent/set`; `caldav` M4 to M9 (VEVENT only) |
+| Send invitations and replies (iTIP over iMIP) | yes | no | yes (J) | yes | `jmap` CAL5; `caldav` S4 to S6 (`scheduleRows` in `packages/store/src/calendars/event-dav-store.ts`) |
+| Notifications of others' changes | yes | no | yes (J) | no | `CalendarEventNotification/*` (`jmap` CAL7); the CalDAV Inbox is always empty (`caldav` S2) |
+| Read another User's free/busy | yes | no | yes (J) | yes | `Principal/getAvailability` (`jmap` FB1 to FB5); Outbox POST (`caldav` S7, `packages/worker/src/dav/outbox.ts`) |
+
+24. Cloudflare's edge answers MKCALENDAR with 501, so a Calendar cannot be made over CalDAV; PROPPATCH renames one and
+    DELETE removes it, though Apple's apps offer no Delete (`docs/checklists/caldav-apple.md`).
+
+## Sharing and access
+
+| Function | JMAP | IMAP/SMTP | CLI | MCP | DAV | Evidence |
+|---|---|---|---|---|---|---|
+| Give, change or revoke a Grant on an Account | no | n/a (25) | yes (26) | no | no | `cubby grant create`, `patch`, `delete` (`/admin/grants`); `shareWith` lists no Grant (`jmap` SH9) |
+| List who holds Grants on an Account | no | no | yes (26) | no | no | `cubby grant list`; GETACL never lists a Grant (`imap` A1) |
+| Share a Mailbox with a User, change or revoke it | yes | yes (27) | no | yes (J) | n/a | `Mailbox` `shareWith` (`jmap` M10, M12); SETACL, DELETEACL (`imap` A3) |
+| Share a Calendar or Address book | yes | n/a | no | yes (J) | no | `shareWith` (`jmap` K1, CAL1); `caldav` D3, `carddav` D5 |
+| See the shares on a collection | yes | yes (28) | no (29) | yes (J) | no | `shareWith`; GETACL, LISTRIGHTS (`imap` A1, A2); `GET /admin/object-shares` |
+| See what is shared with me, and be told of changes | yes | partial (30) | no | yes | no | Session accounts (`jmap` SH4, SH5), `ShareNotification/*` (`jmap` SH11); IMAP NAMESPACE (`imap` N1); MCP `session` |
+| Find Users to share with | yes | no (31) | partial (32) | yes (J) | no | `Principal/query` (`jmap` SH2, SH3); `carddav` R3 |
+| Work in a Shared Account reached by a Grant | yes | yes | partial (33) | yes | no | Session; `Shared Folders/<label>/` (`imap` N1); `accountId` on every MCP tool; `caldav` D3, `carddav` D5 |
+| Work in a Mailbox shared with me | yes | yes | partial (33) | yes | n/a | `jmap` M10, M11; `imap` A2, W8 |
+| Use a shared Calendar or Address book | yes | n/a | partial (33) | yes (J) | no | `jmap` K1, CAL1, SH6; `caldav` D3, `carddav` D5 |
+| Send as a Shared Account's Identity | yes | yes | no | yes | n/a | `jmap` S6, S7; `smtp` E1; `send_email` with `accountId` |
+| Send on behalf (From the shared address, Sender the User) | no | no | no | no | n/a | `jmap` S6 (Sender must be the same Identity); `smtp` E1 |
+| Own `$seen` and subscriptions in a shared Account | yes | yes | n/a | yes | n/a | `jmap` E9, M8, M9; IMAP `\Seen`, SUBSCRIBE ([ADR 0024](adr/0024-per-user-seen-overlay.md)) |
+
+25. An IMAP ACL names one Mailbox; a Grant is the whole Account and SETACL cannot change it
+    ([ADR 0038](adr/0038-imap-names-namespaces-labels-flattened-shares-and-slashes.md)).
+26. The Operator, or an admin of the Account by Grant; a scoped app password is refused the admin API.
+27. A share whose sharee the caller cannot see is not removed over IMAP (`imap` A3, [ADR
+    0057](adr/0057-mailbox-shares-write-through-their-letters.md) D12); JMAP removes it.
+28. Mailboxes only.
+29. `GET /admin/object-shares?accountId=` lists an Account's shares and `DELETE /admin/object-shares/<id>` revokes one,
+    for the Operator (`packages/worker/src/admin/object-shares.ts`); no CLI command calls either. `cubby share` is
+    about Share links, not Object shares.
+30. A shared Account appears as a namespace subtree; IMAP has no ShareNotification, so a change of rights shows only as
+    folders appearing or going.
+31. SETACL takes a User's Primary Address typed in full; nothing lists Users.
+32. `cubby user list` is the Operator's.
+33. Through `account export` and the imports, given the Account's id; the CLI has no command that reads or writes
+    single items.
+
+## Your own account
+
+| Function | JMAP | IMAP/SMTP | CLI | MCP | DAV | Evidence |
+|---|---|---|---|---|---|---|
+| Create, list and revoke your own app passwords | no | n/a | partial (34) | no | n/a | `/account/*` in `packages/worker/src/http/app.ts`; `packages/cli/README.md` |
+| Account settings: name, undo window, spam thresholds, invitation auto-add, time zone, share limit | partial (35) | n/a | yes (36) | partial (35) | no | `ACCOUNT_ADMIN_PATCHES` in `packages/worker/src/admin/service.ts`; `Principal/set` (`jmap` SH1) |
+
+34. `cubby app-password` calls the Operator routes with `--user-id`, so it works only for an Operator. Anyone else
+    reaches `/account/app-passwords` only with a session token from a Cloudflare Access login, which no Cubby route
+    besides that HTTP API uses.
+35. Only the User's own time zone, by `Principal/set` on their Principal.
+36. `cubby account patch` by the Operator, or by an admin of the Account for the listed keys.
+
+## Operator administration
+
+Protocols do not carry these; the admin HTTP API does, and the CLI wraps it. MCP speaks JMAP only, so its column is
+`no` unless a JMAP method does the same thing.
+
+| Function | CLI | Admin API | MCP | Evidence |
+|---|---|---|---|---|
+| Bootstrap the first Operator | yes | yes | no | `cubby setup`; `/admin/setup` with the bootstrap token |
+| Provision Cloudflare resources | yes | n/a (37) | no | `cubby setup infra` (`packages/cli/src/infra.ts`) |
+| Health check | yes | partial (38) | no | `cubby doctor` (`packages/cli/src/doctor.ts`) |
+| Domains: plan, apply, check, catch-all, remove | yes | yes | no | `cubby domain`; `/admin/domains` |
+| Users: create, read, patch, delete | yes | yes | no | `cubby user`; `/admin/users` |
+| Accounts: create, read, patch, delete, undelete | yes | yes | no | `cubby account`; `/admin/accounts` |
+| Addresses: create, move, delete | yes | yes | no | `cubby address`; `/admin/addresses` (list for Account admins too) |
+| Grants | yes | yes | no | `cubby grant`; `/admin/grants` (Account admins too) |
+| Object shares across the server: list, revoke | no | yes | no | `/admin/object-shares` (`packages/worker/src/admin/object-shares.ts`) |
+| Share links: list, delete | yes | yes | yes (J) | `cubby share`; `/admin/shares`; `Share/set` as a member |
+| App passwords of any User | yes | yes | no | `cubby app-password`; `/admin/app-passwords` |
+| Backups: take, list | yes | yes | no | `cubby account backup`, `backups`; `restoreRoute` |
+| Restores: from a backup, to a point in time, undo | yes | yes | no | `cubby account restore`; [docs/ops/](ops/) |
+| Moves | yes | yes | no | `cubby account move`; `placementRoute` |
+| Legal hold, unsuspend | yes | yes | no | `cubby account hold`, `unhold`, `unsuspend` |
+| Suspend an Account's sending by hand | no | no | no | `RESERVED_ACCOUNT_SETTINGS` in `packages/worker/src/directory/settings-schema.ts`; only `unsuspend` is an action |
+| Server-side IMAP pull import | yes | yes | yes (J) | `cubby account import`; `Import/set` as a member |
+| Directory status, restore, switch | yes | yes | no | `cubby directory`; [docs/ops/](ops/) |
+| Server settings | yes | yes | no | `cubby settings`; `/admin/settings` |
+| Metrics | yes | yes | no | `cubby metrics`; `metricsView` |
+| Audit log | yes | yes | no | `cubby audit list`; `/admin/audit` |
+| Message trace: switch on and off, download | partial (39) | yes | no | `cubby account trace on`, `off`; `GET /admin/accounts/:id/trace` in `packages/worker/src/http/app.ts` |
+| Placement report | partial (40) | yes | no | `GET /admin/placement` |
+| Record the deployed Worker version, roll back | yes | yes | no | `bun run deploy`; `/admin/worker-versions` |
+| Deploy the TLS relay | yes | n/a | no | `cubby relay deploy` |
+| Apple configuration profile | yes | n/a | no | `cubby address mobileconfig` |
+
+37. It calls Cloudflare's API, not Cubby's.
+38. The API answers the parts (`/admin/domains`, `/admin/placement`, `/admin/settings`); the checks are the CLI's.
+39. No command downloads a trace capture.
+40. Only inside `cubby doctor`.
+
+## Totals
+
+| Route | yes | partial | no | n/a | unknown |
+|---|---|---|---|---|---|
+| JMAP | 55 | 2 | 4 | 0 | 0 |
+| IMAP/SMTP | 26 | 4 | 9 | 11 | 0 |
+| CLI | 7 | 12 | 41 | 1 | 0 |
+| MCP | 48 | 8 | 5 | 0 | 0 |
+| CalDAV and CardDAV | 10 | 2 | 10 | 9 | 0 |
+
+The user-facing tables only, 61 rows; `yes (J)` counts as yes. Of MCP's 48, 14 are typed tools and 34 are
+`jmap_request`. In the Operator table the CLI has 22 yes, 2 partial and 2 no; the admin API 21 yes, 1 partial, 1 no
+and 3 n/a; MCP 2 yes (J), both through methods any Account member has.
+
+# Part 2. Shared mailboxes today
+
+## The model
+
+A shared mailbox is a **Shared Account**: an Account with no owning User, reached only through Grants (CONTEXT.md). A
+**Grant** gives one User one Role over a whole Account: reader, member (read, change, send) or admin (member plus
+Grants, Identities and Sieve). An **Object share** gives one User one Mailbox, Calendar or Address book of another
+Account, with that collection's rights; it comes on top of any Grant, and the User holds the union of both
+([ADR 0031](adr/0031-objects-are-shared-per-collection-on-top-of-account-grants.md)). A Mailbox share carries RFC 4314
+letters `l r s w i t e k x`, never `p` (submit) or `a` (share on) ([ADR
+0057](adr/0057-mailbox-shares-write-through-their-letters.md)). A Share link is unrelated: an expiring download link.
+
+Who sees what. A Grant holder sees every Mailbox of the Account. A sharee with shares alone sees an Email only while it
+is in a Mailbox they read, and a Thread only through those Emails; anything else answers as nonexistent (`jmap` M11,
+SH6). Every Keyword is shared but `$seen`, which each User keeps over the shared value, and `isSubscribed` is each
+User's own; a User other than a Personal Account's owner starts with every Mailbox unsubscribed (`jmap` E9, M8;
+[ADR 0015](adr/0015-per-user-mailbox-state-and-buffered-limits.md), [ADR 0024](adr/0024-per-user-seen-overlay.md)).
+Calendars keep per-User names, colors and alerts the same way (`jmap` CAL2).
+
+In JMAP the Session always lists an Account reached by a Grant, and one reached by shares alone only while the sharee
+is subscribed to something in it (`jmap` SH4, SH5). `myRights` is the union; `mail:share`, which shares Mailboxes,
+is advertised only where the caller is admin (`jmap` M12). A sharee is served only the shared types' methods, their
+states move with every change of the type in the Account (`jmap` SH7), and they get no Email Delivery Push ([ADR
+0033](adr/0033-mailbox-shares-see-an-email-through-its-memberships.md)).
+
+In IMAP another User's Personal Account appears under `Other Users/<their Primary Address>/` and a Shared Account under
+`Shared Folders/<label>/`, the label its oldest Address. A sharee sees only the shared Mailboxes, each whose parent they
+cannot read at the top of the Account's level. MYRIGHTS, GETACL, LISTRIGHTS and SETACL are views and writes of the
+same letters as `shareWith`. COPY and MOVE work across Accounts (`imap` N1, A1 to A3, W8).
+
+Sending. A member or admin of a Shared Account sends as its Identities over JMAP, SMTP (`smtp` E1) and MCP. From and
+Sender must both be that Identity, so there is no "on behalf of" (`jmap` S6). A sharee never sends or schedules as the
+owner: a share never carries `p`, and `sendSchedulingMessages` is `forbidden` for them (`jmap` SH14). SMTP DSNs go to
+the sending Account's Inbox (`smtp` R1).
+
+CalDAV and CardDAV serve only the caller's own Personal Account. Shared Calendars and Address books, and every Account
+reached by a Grant, are left out (`caldav` D3, `carddav` D5).
+
+Making one. The Operator creates the Shared Account (`cubby account create`) and its Address (`cubby address create`),
+and gives Grants (`cubby grant create`). An admin of it then adds an Identity (`Identity/set`, or `cubby identity create
+--account-id`) and gives further Grants through the CLI.
+
+## What stops them being first class
+
+1. **Only the Operator can create one, and only from the CLI or the admin API.** Account and Address creation need the
+   Operator (`authorize`): an Account admin may list Addresses but not add one, though CONTEXT.md's Role and ADR 0001
+   say admins manage Addresses. No JMAP, IMAP or MCP route creates an Account.
+2. **Grants live outside every mail protocol.** Who may use a Shared Account is set and listed only through
+   `/admin/grants`. A JMAP client such as Bulwark cannot show or change its members, `shareWith` lists no Grants
+   (`jmap` SH9), GETACL lists none (`imap` A1), and an MCP agent cannot see them.
+3. **A new Shared Account cannot send.** It starts with no Identity until an admin makes one (`jmap` S7); [ADR
+   0059](adr/0059-a-personal-account-starts-with-its-owners-identity.md) gives Personal Accounts theirs only.
+4. **IMAP clients cannot find a Shared Account's Sent, Drafts, Trash or Junk.** Special use is shown in the Personal
+   namespace only (`imap` N8), and SMTP files no Sent copy (`smtp` E5), so a reply sent from the shared address over
+   SMTP lands in the User's own Sent, where the rest of the team does not see it. JMAP and MCP file it in the shared
+   Sent.
+5. **Apple Calendar and Contacts see nothing shared.** A team's Calendar and Address book, and anything shared with a
+   User, are reachable over JMAP only (`caldav` D3, `carddav` D5).
+6. **Members start unsubscribed.** Every Mailbox of a Shared Account is unsubscribed for each Grant holder (`jmap` M8),
+   so a client that lists subscribed folders only (LSUB, or meli) shows an empty account.
+7. **A Shared Account is no Principal.** It cannot be offered free/busy (`jmap` FB2), and nothing can be shared with a
+   team, only with single Users (`jmap` SH2).
+8. **No send on behalf.** A member cannot send From the shared address with themselves as Sender (`jmap` S6, `smtp`
+   E1); the recipient cannot tell who on the team answered.
+9. **A sharee is a lesser member.** They get no Email Delivery Push, cannot Email/copy or Email/import into a shared
+   Mailbox (`jmap` SH12), cannot IMAP COPY into one from another Account even holding `i` (`imap` W8), see no quota
+   (`imap` Q1), and their states move with changes they cannot see (`jmap` SH7). Some of this is by design (no `p`);
+   the copy refusals are not.
+10. **Uneven per protocol.** IMAP removes no share whose sharee the caller cannot see (`imap` A3) and has no
+    ShareNotification; IMAP spam labels train nothing (Part 1, note 4); `cubby` has no command for Object shares,
+    though the admin API lists and revokes them (Part 1, note 29).
+11. **Manual checks lag the routes.** The IMAP checklists cover reading and marking read in shared folders
+    (`docs/checklists/imap-thunderbird.md`, `imap-apple-mail.md`) and Bulwark covers per-User `$seen`
+    (`docs/checklists/bulwark.md`), but none covers sending from a Shared Account over SMTP, a shared Sent folder, or a
+    Grant holder's first subscription state.
+
+# Part 3. Gaps
+
+Ordered by how much each blocks the two goals; the size is a guess (S a day or two, M a week or so, L more, or a new
+ADR first).
+
+1. Grants managed only through the admin API: no JMAP, IMAP or MCP way to see or change who reaches an Account (JMAP,
+   IMAP, MCP; M, needs an ADR for a JMAP type or a reading of `shareWith`).
+2. The CLI performs no single mail operation: no list, search, read, flag, move, delete, Mailbox change, draft or send
+   (CLI; L, though MCP's typed tools in `packages/cli/src/mcp.ts` show the shape).
+3. Shared Account creation, its Addresses and its first Identity are the Operator's alone, from the CLI or admin API;
+   Account admins cannot add Addresses, against CONTEXT.md (CLI, admin API, JMAP, MCP; M).
+4. CalDAV and CardDAV serve no shared Calendar or Address book and no Grant Account (DAV; L, ADR 0061 asks for its own
+   ADR).
+5. IMAP shows no special use outside the Personal namespace, and SMTP files no Sent copy, so team replies are not in
+   the shared Sent (IMAP/SMTP; M).
+6. A new Shared Account has no Identity, so its members cannot send until an admin adds one (all routes; S).
+7. App passwords: non-Operators manage their own only with an Access session token; not through the CLI, JMAP or MCP
+   (CLI, JMAP, MCP; M, since ADR 0001 deliberately keeps app passwords from minting others).
+8. Sieve and vacation unreachable from IMAP clients (no ManageSieve) and from the CLI (IMAP, CLI; L for ManageSieve
+   behind the relay, S for CLI commands over JMAP).
+9. Grant holders start with every Mailbox unsubscribed (JMAP, IMAP; S).
+10. Held send and undo absent over SMTP: no FUTURERELEASE, no undo window (SMTP; M).
+11. MCP has typed tools for mail only: calendars, contacts, Sieve, vacation, sharing, drafts and deletes go through raw
+    `jmap_request`, and blobs stop at 144,000 bytes (MCP; M).
+12. MCP's `send_email` description says a send cannot be undone, though a JMAP Submission keeps the Account's undo
+    window (MCP; S).
+13. Calendars cannot be exported as iCalendar over JMAP or handled by the CLI at all (JMAP, CLI; M).
+14. No CLI command for Object shares, though `/admin/object-shares` exists (CLI; S).
+15. Calendars and Address books cannot be created over DAV: MKCALENDAR stops at Cloudflare's edge, MKCOL is 403
+    (DAV; M).
+16. Push: IMAP has no NOTIFY, MCP has no notifications, the CLI none (IMAP, MCP, CLI; M).
+17. Shared Accounts are not Principals: no team free/busy, no sharing with a team (JMAP, DAV; L).
+18. Sharee limits beyond the design: no Email Delivery Push, no Email/copy or import into a shared Mailbox, no IMAP COPY
+    into one across Accounts (JMAP, IMAP; M).
+19. No send on behalf with a Sender field (JMAP, SMTP; M, needs a decision on DKIM and DMARC alignment).
+20. IMAP spam labels train nothing (IMAP; S, a decision more than code).
+21. No IMAP preview (RFC 8970) for snippets (IMAP; S).
+22. The Operator cannot suspend an Account's sending by hand; only `unsuspend` exists (admin API, CLI; S).
+23. No CLI command downloads a message trace capture (CLI; S).

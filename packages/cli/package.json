@@ -1,0 +1,30 @@
+{
+  "name": "@cubby/cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Operator's command-line tool: setup and administration through the admin API, and exports and imports over JMAP.",
+  "license": "MIT",
+  "bin": {
+    "cubby": "./src/index.ts"
+  },
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "deploy": "bun run scripts/deploy.ts",
+    "build": "bun build --compile src/index.ts --outfile dist/cubby"
+  },
+  "dependencies": {
+    "@cubby/model": "workspace:*",
+    "@cubby/result": "workspace:*",
+    "@cubby/vcard": "workspace:*",
+    "@modelcontextprotocol/sdk": "catalog:",
+    "citty": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "@types/node": "^26.6.11",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

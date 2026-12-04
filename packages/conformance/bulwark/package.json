@@ -1,0 +1,9 @@
+{
+  "name": "cubby-bulwark-driver",
+  "private": true,
+  "description": "The Bulwark run's browser driver dependencies (src/bulwark/driver.mjs), installed with npm ci into .conformance/bulwark/driver; not a workspace.",
+  "type": "module",
+  "dependencies": {
+    "playwright-core": "1.64.1"
+  }
+}

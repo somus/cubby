@@ -1,0 +1,31 @@
+{
+  "name": "@cubby/jmap",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The JMAP method layer for one Account over the synchronous Account store.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@cubby/calendar": "workspace:*",
+    "@cubby/mime": "workspace:*",
+    "@cubby/model": "workspace:*",
+    "@cubby/result": "workspace:*",
+    "@cubby/sieve": "workspace:*",
+    "@cubby/store": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@cubby/sql": "workspace:*",
+    "@types/node": "^26.6.11",
+    "fast-check": "^4.11.0",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

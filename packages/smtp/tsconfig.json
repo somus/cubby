@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.base.json",
+  // Only for the platform globals TextEncoder, atob and btoa; the package calls no Workers API.
+  "compilerOptions": { "types": ["@cloudflare/workers-types"] },
+  "include": ["src", "test"]
+}

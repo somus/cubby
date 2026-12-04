@@ -1,0 +1,10 @@
+node_modules/
+.wrangler/
+dist/
+*.log
+.DS_Store
+.conformance/
+.dev.vars
+
+# An Operator's own environments: overlays and the Wrangler configs rendered from them (docs/install.md)
+packages/worker/environments/

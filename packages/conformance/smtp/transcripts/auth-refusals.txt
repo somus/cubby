@@ -1,0 +1,24 @@
+# AUTH refusals (RFC 4954 §4, §6): a wrong password and an authzid naming another User are 535
+# 5.7.8, an unknown mechanism 504 5.5.4, a client's "*" 501 5.0.0, a response that is not base64
+# 501 5.5.2. The third failed AUTH ends the session (docs/smtp-conformance.md A2).
+S: 220 *
+C: EHLO client.example
+S* 7 250*
+C: AUTH CRAM-MD5
+S: 504 5.5.4 *
+C: AUTH PLAIN
+S: 334 *
+C: *
+S: 501 5.0.0 *
+C: AUTH LOGIN
+S: 334 VXNlcm5hbWU6
+C: not base64!
+S: 501 5.5.2 *
+C: AUTH PLAIN {plain:wrong}
+S: 535 5.7.8 *
+C: AUTH PLAIN {plain:authzid}
+S: 535 5.7.8 *
+C: AUTH PLAIN {plain:wrong}
+S: 535 5.7.8 *
+S: 421 4.7.0 *
+S: <closed>

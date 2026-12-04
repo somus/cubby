@@ -1,0 +1,21 @@
+{
+  "name": "@cubby/relay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TLS relay that terminates IMAP and SMTP submission and forwards each connection to the bridge Worker over a WebSocket.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/relay.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "bun build --compile src/main.ts --outfile dist/cubby-relay"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "@types/node": "^26.6.11",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

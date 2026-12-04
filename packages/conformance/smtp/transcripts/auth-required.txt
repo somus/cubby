@@ -1,0 +1,15 @@
+# No transaction without AUTH (RFC 6409 §4.3; docs/smtp-conformance.md A1): MAIL before AUTH is 530 5.7.0,
+# for the null reverse path too, and RCPT without MAIL is a bad sequence.
+S: 220 *
+C: EHLO client.example
+S* 7 250*
+C: MAIL FROM:<{primary}>
+S: 530 5.7.0 *
+C: MAIL FROM:<>
+S: 530 5.7.0 *
+C: RCPT TO:<{secondary}>
+S: 503 5.5.1 *
+C: DATA
+S: 503 5.5.1 *
+C: QUIT
+S: 221 2.0.0 *

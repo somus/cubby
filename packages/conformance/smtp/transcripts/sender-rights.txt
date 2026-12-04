@@ -1,0 +1,41 @@
+# Sender rights (RFC 6409 §6.1; ADR 0036; no open relay): MAIL FROM must be an
+# Address of an Account where the User is member or admin, else 550 5.7.1; the header From must be
+# one of such an Account's Identities, else 550 5.7.1 at the end of DATA; a From with two mailboxes
+# is refused too.
+S: 220 *
+C: EHLO client.example
+S* 7 250*
+C: AUTH PLAIN {plain:primary}
+S: 235 2.7.0 *
+C: MAIL FROM:<{secondary}>
+S: 550 5.7.1 *
+C: MAIL FROM:<stranger@{outsidedomain}>
+S: 550 5.7.1 *
+C: MAIL FROM:<{primary}>
+S: 250 2.1.0 *
+C: RCPT TO:<{secondary}>
+S: 250 2.1.5 *
+C: DATA
+S: 354 *
+C: From: Secondary <{secondary}>
+C: To: {secondary}
+C: Subject: {run} someone else's From
+C:
+C: Not mine to send.
+C: .
+S: 550 5.7.1 *
+C: MAIL FROM:<{primary}>
+S: 250 2.1.0 *
+C: RCPT TO:<{secondary}>
+S: 250 2.1.5 *
+C: DATA
+S: 354 *
+C: From: {primary}, {secondary}
+C: To: {secondary}
+C: Subject: {run} two From mailboxes
+C:
+C: Two authors.
+C: .
+S: 550 5.7.1 *
+C: QUIT
+S: 221 2.0.0 *

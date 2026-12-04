@@ -1,0 +1,28 @@
+# Commands outside a transaction (RFC 5321 §4.1.1, §4.2.4, §3.5.3): VRFY 252
+# 2.5.0, HELP 214, NOOP 250; EXPN, BDAT, STARTTLS and ETRN are not offered (502 5.5.1); an unknown
+# verb 500 5.5.2; a command line over 2 KiB 500 5.5.2; a bare CR in a command 500 5.5.2.
+S: 220 *
+C: EHLO client.example
+S* 7 250*
+C: VRFY {primary}
+S: 252 2.5.0 *
+C: EXPN staff
+S: 502 5.5.1 *
+C: HELP
+S: 214 2.0.0 *
+C: NOOP
+S: 250 2.0.0 *
+C: BDAT 10 LAST
+S: 502 5.5.1 *
+C: STARTTLS
+S: 502 5.5.1 *
+C: ETRN {domain}
+S: 502 5.5.1 *
+C: FROB
+S: 500 5.5.2 *
+C: NOOP {long}
+S: 500 5.5.2 Line too long
+C< NO\rOP\r\n
+S: 500 5.5.2 *
+C: QUIT
+S: 221 2.0.0 *

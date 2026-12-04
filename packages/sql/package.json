@@ -1,0 +1,25 @@
+{
+  "name": "@cubby/sql",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The synchronous SQL seam the Account store and the Directory run on, with node:sqlite and Durable Object SQLite adapters.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/db-node.ts",
+    "./durable-object": "./src/db-durable-object.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@cubby/result": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@types/node": "^26.6.11",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

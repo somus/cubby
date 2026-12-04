@@ -1,0 +1,37 @@
+# DSN parameters (RFC 3461 §4): RET and ENVID on MAIL, NOTIFY and ORCPT on RCPT, xtext-encoded, are
+# accepted; a bad NOTIFY is 501 5.5.4, a repeated parameter 501 5.5.4, and an unknown one (SMTPUTF8
+# is not offered) 555 5.5.4 (RFC 5321 §4.1.1.11). BODY=8BITMIME with 8-bit bytes is accepted
+# (RFC 6152).
+S: 220 *
+C: EHLO client.example
+S* 7 250*
+C: AUTH PLAIN {plain:primary}
+S: 235 2.7.0 *
+C: MAIL FROM:<{primary}> SMTPUTF8
+S: 555 5.5.4 *
+C: MAIL FROM:<{primary}> RET=HDRS RET=FULL
+S: 501 5.5.4 *
+C: MAIL FROM:<{primary}> RET=HDRS ENVID=QQ314159+2Bx BODY=8BITMIME SIZE=400
+S: 250 2.1.0 *
+C: RCPT TO:<{secondary}> NOTIFY=SOMETIMES
+S: 501 5.5.4 *
+C: RCPT TO:<{secondary}> NOTIFY=NEVER,SUCCESS
+S: 501 5.5.4 *
+C: RCPT TO:<{secondary}> NOTIFY=SUCCESS,FAILURE,DELAY ORCPT=rfc822;{secondary}
+S: 250 2.1.5 *
+C: RCPT TO:<{primary}> NOTIFY=NEVER
+S: 250 2.1.5 *
+C: DATA
+S: 354 *
+C: From: Primary <{primary}>
+C: To: {secondary}
+C: Subject: {run} DSN parameters
+C: MIME-Version: 1.0
+C: Content-Type: text/plain; charset=utf-8
+C: Content-Transfer-Encoding: 8bit
+C:
+C: Eight-bit text: grüße.
+C: .
+S: 250 2.0.0 Ok: queued as *
+C: QUIT
+S: 221 2.0.0 *

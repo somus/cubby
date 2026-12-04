@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.base.json",
+  // Only for the platform global TextEncoder its tests count octets with; the package calls no Workers API.
+  "compilerOptions": { "types": ["@cloudflare/workers-types"] },
+  "include": ["src", "test"]
+}

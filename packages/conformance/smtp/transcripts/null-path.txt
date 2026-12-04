@@ -1,0 +1,33 @@
+# MAIL FROM:<> once authenticated, for MDNs (RFC 8098 §3, RFC 5321 §4.5.5): the
+# Account and Identity come from From. NOTIFY on a null-path transaction is accepted and ignored.
+S: 220 *
+C: EHLO client.example
+S* 7 250*
+C: AUTH PLAIN {plain:primary}
+S: 235 2.7.0 *
+C: MAIL FROM:<>
+S: 250 2.1.0 *
+C: RCPT TO:<{secondary}> NOTIFY=FAILURE
+S: 250 2.1.5 *
+C: DATA
+S: 354 *
+C: From: Primary <{primary}>
+C: To: {secondary}
+C: Subject: {run} read receipt
+C: MIME-Version: 1.0
+C: Content-Type: multipart/report; report-type=disposition-notification; boundary="b"
+C:
+C: --b
+C: Content-Type: text/plain
+C:
+C: The message was displayed.
+C: --b
+C: Content-Type: message/disposition-notification
+C:
+C: Final-Recipient: rfc822;{primary}
+C: Disposition: manual-action/MDN-sent-manually; displayed
+C: --b--
+C: .
+S: 250 2.0.0 Ok: queued as *
+C: QUIT
+S: 221 2.0.0 *

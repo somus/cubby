@@ -1,0 +1,12 @@
+# AUTH LOGIN (draft-murchison-sasl-login): "Username:" and "Password:" challenges in base64.
+S: 220 *
+C: EHLO client.example
+S* 7 250*
+C: AUTH LOGIN
+S: 334 VXNlcm5hbWU6
+C: {login:user}
+S: 334 UGFzc3dvcmQ6
+C: {login:pass}
+S: 235 2.7.0 *
+C: QUIT
+S: 221 2.0.0 *

@@ -1,0 +1,16 @@
+{
+  "setup": {
+    "canonicalHost": "localhost:8787",
+    "accessAudience": "local-dev",
+    "accessCertsUrl": "https://example.cloudflareaccess.com/cdn-cgi/access/certs",
+    "domain": "example.test",
+    "address": "operator@example.test",
+    "externalIdentity": "operator@example.test",
+    "displayName": "Local Operator"
+  },
+  "users": [
+    { "address": "ada@example.test", "displayName": "Ada" },
+    { "address": "lin@example.test", "displayName": "Lin" }
+  ],
+  "account": { "name": "support", "displayName": "Support" }
+}

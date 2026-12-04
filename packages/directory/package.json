@@ -1,0 +1,27 @@
+{
+  "name": "@cubby/directory",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Directory store: Users, Accounts, Domains, Addresses, Grants and credentials, each operation one synchronous SQL transaction.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@cubby/model": "workspace:*",
+    "@cubby/result": "workspace:*",
+    "@cubby/sql": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.10.2",
+    "@cloudflare/workers-types": "catalog:",
+    "@types/node": "^26.6.11",
+    "fast-check": "^4.11.0",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

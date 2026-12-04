@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "types": ["@cloudflare/workers-types", "node"] },
+  // html-to-text ships no types; @cubby/mime declares the subset it uses.
+  "include": ["src", "test", "../mime/src/html-to-text.d.ts"]
+}

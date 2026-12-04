@@ -1,0 +1,19 @@
+# RFC 2920 §3.1's hazard: every RCPT refused, DATA pipelined after them is 554 5.5.1, and the
+# message the client sends anyway arrives as commands, each 500 5.5.2; after 10 such lines the
+# session ends. Nothing is sent.
+S: 220 *
+C: EHLO client.example
+S* 7 250*
+C: AUTH PLAIN {plain:primary}
+S: 235 2.7.0 *
+C: MAIL FROM:<{primary}>
+C: RCPT TO:<{outside}>
+C: DATA
+S: 250 2.1.0 *
+S: 550 5.7.1 *
+S: 554 5.5.1 *
+C* 12 junk line {n} of a message nobody accepted
+S* 9 500 5.5.2 *
+S: 500 5.5.2 *
+S: 421 4.7.0 *
+S: <closed>

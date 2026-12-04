@@ -1,0 +1,36 @@
+# Interop run for the conformance harness: drives Cubby through Stalwart's jmap-client library
+# (Apache-2.0 OR MIT, used from crates.io, never vendored). Built by `src/jmap-client.ts` into
+# `.conformance/interop-target`. See packages/conformance/README.md.
+[package]
+name = "cubby-jmap-client-interop"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "MIT"
+description = "Drives Cubby through Stalwart's jmap-client library for the conformance harness"
+
+[dependencies]
+# The pinned library under test. Its published source commit is the table's `commit`.
+jmap-client = { version = "=0.4.5", features = ["websockets"] }
+# The rest is only for what jmap-client cannot do: verifying the harness CA, raw RFC 8887 frames.
+# Versions match what jmap-client 0.4.5 resolves to, so nothing is built twice.
+futures-util = { version = "0.3", default-features = false, features = [
+  "sink",
+  "std",
+] }
+reqwest = { version = "=0.13.5", default-features = false, features = [
+  "rustls",
+] }
+rustls = { version = "0.23", default-features = false, features = [
+  "std",
+  "aws_lc_rs",
+] }
+rustls-pki-types = { version = "1", features = ["std"] }
+serde_json = "1"
+tokio = { version = "1", features = [
+  "macros",
+  "rt-multi-thread",
+  "sync",
+  "time",
+] }
+tokio-tungstenite = { version = "0.29", features = ["rustls-tls-native-roots"] }

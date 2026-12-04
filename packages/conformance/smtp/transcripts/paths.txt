@@ -1,0 +1,29 @@
+# Path syntax (RFC 5321 §4.1.2, RFC 6409 §4.2, RFC 6531 §3.7.4.1): a recipient outside the outbound
+# sandbox is 550 5.7.1; an unqualified domain, an address literal and a numeric top-level label are
+# 553 5.1.3 (Email Sending cannot deliver to them); a non-ASCII address 553 5.6.7; a bad MAIL path
+# 553 5.1.7. A source route is accepted and dropped. A space after the colon is tolerated.
+S: 220 *
+C: EHLO client.example
+S* 7 250*
+C: AUTH PLAIN {plain:primary}
+S: 235 2.7.0 *
+C: MAIL FROM:<not an address>
+S: 553 5.1.7 *
+C: MAIL FROM: <{primary}>
+S: 250 2.1.0 *
+C: RCPT TO:<{outside}>
+S: 550 5.7.1 Recipient outside the outbound sandbox
+C: RCPT TO:<someone@localhost>
+S: 553 5.1.3 *
+C: RCPT TO:<someone@[192.0.2.1]>
+S: 553 5.1.3 *
+C: RCPT TO:<someone@192.0.2.1>
+S: 553 5.1.3 *
+C: RCPT TO:<jörg@{domain}>
+S: 553 5.6.7 *
+C: RCPT TO:<@relay.example:{secondary}>
+S: 250 2.1.5 *
+C: RSET
+S: 250 2.0.0 *
+C: QUIT
+S: 221 2.0.0 *

@@ -1,0 +1,80 @@
+{
+  "suite": "https://github.com/jetmore/swaks",
+  "commit": "8968b12dfe839a5c9f31da49c23d738207f7cef2",
+  "modes": {
+    "basic": {
+      "flow/dsn-after-bounce": "pass",
+      "flow/dsn-after-delivery": "pass",
+      "flow/dsn-withheld": "pass",
+      "flow/duplicate-retry": "pass",
+      "flow/envelope-from-identity": "pass",
+      "smtplib/auth-login": "pass",
+      "smtplib/bad-password": "pass",
+      "smtplib/dsn-parameters": "pass",
+      "smtplib/null-path": "pass",
+      "smtplib/sandbox-refused": "pass",
+      "smtplib/send-message": "pass",
+      "smtplib/size-refused": "pass",
+      "swaks/auth-login": "pass",
+      "swaks/auth-plain": "pass",
+      "swaks/bad-password": "pass",
+      "swaks/null-path": "pass",
+      "swaks/pipeline": "pass",
+      "swaks/quit-after-rcpt": "pass",
+      "swaks/sandbox-refused": "pass",
+      "transcript/auth-login": "pass",
+      "transcript/auth-login-initial": "pass",
+      "transcript/auth-plain": "pass",
+      "transcript/auth-plain-challenge": "pass",
+      "transcript/auth-refusals": "pass",
+      "transcript/auth-required": "pass",
+      "transcript/commands": "pass",
+      "transcript/data-bytes": "pass",
+      "transcript/dsn-parameters": "pass",
+      "transcript/ehlo": "pass",
+      "transcript/helo": "pass",
+      "transcript/null-path": "pass",
+      "transcript/paths": "pass",
+      "transcript/pipelining": "pass",
+      "transcript/pipelining-refused": "pass",
+      "transcript/recipient-cap": "pass",
+      "transcript/rfc5321-100-recipients": {
+        "reason": "(d) RFC 5321 §4.5.3.1.8 asks a server to buffer at least 100 recipients; Cubby accepts 50, Email Sending's per-message limit and the store's, and answers the 51st 452 4.5.3 so the client sends the rest in another transaction (docs/smtp-conformance.md, P8).",
+        "result": "fail",
+        "failing": [
+          "line 12: expected \"250 2.1.5 *\", got \"452 4.5.3 Too many recipients\""
+        ]
+      },
+      "transcript/send": "pass",
+      "transcript/sender-rights": "pass",
+      "transcript/size": "pass",
+      "transcript/smuggling": "pass"
+    }
+  },
+  "targets": {
+    "staging": {
+      "basic": {
+        "flow/dsn-after-bounce": {
+          "reason": "(c) the flow reads what Miniflare's send_email stub received (its copies and their provider Message-IDs), which a deployed Worker has no counterpart of, and queues a forged Email Sending event through the local mail bridge's helper, where on staging only Email Sending itself posts events; it runs locally only (README, \"The staging target\").",
+          "result": "skip"
+        },
+        "flow/dsn-after-delivery": {
+          "reason": "(c) the flow reads what Miniflare's send_email stub received (its copies and their provider Message-IDs), which a deployed Worker has no counterpart of, and queues a forged Email Sending event through the local mail bridge's helper, where on staging only Email Sending itself posts events; it runs locally only (README, \"The staging target\").",
+          "result": "skip"
+        },
+        "flow/dsn-withheld": {
+          "reason": "(c) the flow reads what Miniflare's send_email stub received (its copies and their provider Message-IDs), which a deployed Worker has no counterpart of, and queues a forged Email Sending event through the local mail bridge's helper, where on staging only Email Sending itself posts events; it runs locally only (README, \"The staging target\").",
+          "result": "skip"
+        },
+        "flow/duplicate-retry": {
+          "reason": "(c) the flow reads what Miniflare's send_email stub received (its copies and their provider Message-IDs), which a deployed Worker has no counterpart of; it runs locally only (README, \"The staging target\").",
+          "result": "skip"
+        },
+        "flow/envelope-from-identity": {
+          "reason": "(c) the flow reads what Miniflare's send_email stub received (its copies and their provider Message-IDs), which a deployed Worker has no counterpart of; it runs locally only (README, \"The staging target\").",
+          "result": "skip"
+        }
+      }
+    }
+  }
+}

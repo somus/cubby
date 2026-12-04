@@ -1,0 +1,26 @@
+{
+  "name": "@cubby/mime",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MIME parsing and assembly: the inbound delivery record, body text for search and previews, and outgoing messages.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@cubby/model": "workspace:*",
+    "@cubby/result": "workspace:*",
+    "html-to-text": "catalog:",
+    "postal-mime": "catalog:"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.10.2",
+    "@cloudflare/workers-types": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

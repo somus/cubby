@@ -1,0 +1,50 @@
+#!/bin/bash
+# docs/checklists/bulwark.md: checks the server half of the scheduled-send item and records the
+# rest as not run, with why. The Bulwark conformance suite (.boat/test) drives Bulwark Lite for the
+# contacts-list, contacts-create and contacts-search checks; the checklist's UI flows (scheduling,
+# per-User read state across two browsers, contacts editing, invitations) are not scripted yet.
+set -euo pipefail
+. "$(dirname "$0")/lib.sh"
+
+version=$(sed -nE 's/^export const BULWARK_VERSION = "(.*)";/\1/p' "$repo/packages/conformance/src/bulwark/install.ts")
+start_result bulwark "Bulwark Lite $version"
+
+session_capability() {
+  local submission
+  submission=$(curl -fsS --cacert "$CUBBY_CA" -H "authorization: Bearer $CUBBY_PRIMARY_PASSWORD" \
+    "$CUBBY_ORIGIN/.well-known/jmap" | jq -c '.accounts[.primaryAccounts["urn:ietf:params:jmap:submission"]].accountCapabilities["urn:ietf:params:jmap:submission"]')
+  echo "$submission"
+  [ "$(jq .maxDelayedSend <<<"$submission")" = 2592000 ]
+  jq -e '.submissionExtensions.FUTURERELEASE' <<<"$submission" >/dev/null
+  echo "the Session's Submission capability has maxDelayedSend 2592000 and FUTURERELEASE; Bulwark's Send later was not driven"
+}
+check "Scheduled send" "The Session's Submission capability shows maxDelayedSend: 2592000 and a FUTURERELEASE entry (server half)" session_capability
+
+ui="not automated: needs a Bulwark UI flow this driver does not script yet"
+while IFS='|' read -r section title reason; do
+  not_run "$section" "$title" "${reason:-$ui}"
+done <<EOF
+Scheduled send|The composer offers Send later
+Scheduled send|Schedule a message ten minutes ahead; it appears under scheduled mail, Sent at once, undoStatus pending
+Scheduled send|It arrives at that time with Date the scheduled time; the submission turns final
+Scheduled send|Cancel another scheduled message: it returns to Drafts and never arrives
+Scheduled send|Reschedule one (1.17.0 or later): it arrives once, at the new time
+Scheduled send|A time past 30 days is refused; with maxDelayedSendSeconds 3600 a two-hour schedule is refused
+Scheduled send|With maxDelayedSendSeconds 0, Send later is gone after a reload
+Read state per User|A opens a message: read for A, unread for B
+Read state per User|B marks another read as a reader; B cannot flag or move it
+Read state per User|A flags a message: B sees the flag
+Read state per User|A's read changes never refresh B's list; a new message refreshes both
+Read state per User|Remove B's Grant and give it again: B's read marks are gone
+Contacts|The Contacts view lists the default book and every card, non-ASCII names as typed
+Contacts|Create, edit and delete a card, seen from a second browser
+Contacts|Upload a photo on a card
+Contacts|Search: the view's filter and the Pro search palette (angstrom finds Ångström)
+Contacts|Import and export a .vcf
+Contacts|A Shared Account's book for a member and a reader
+Calendar invitations|An invitation from alice reaches bob with a text/calendar REQUEST part|needs the test deployment: two Users on a ready Domain with real routing
+Calendar invitations|Bob's copy passed DMARC|needs the test deployment: DMARC needs real DNS and Email Routing
+Calendar invitations|Bob accepts: alice gets the REPLY|needs the test deployment
+Calendar invitations|Move and delete the event: bob gets the update and the cancel|needs the test deployment
+Calendar invitations|Gmail, Outlook.com and iCloud invitees|needs a deployment with the outbound sandbox off and outside mailboxes
+EOF

@@ -1,0 +1,55 @@
+#!/bin/bash
+# Starts the conformance harness's `--serve` (packages/conformance/README.md, "The smtp suite"):
+# wrangler dev on port 8443 seeded with an Operator, a `ready` Domain conformance.test, the Users
+# primary@ and secondary@ with app passwords and a Shared Account the primary holds a member Grant
+# on, IMAP on 127.0.0.1:1993 and submission on 127.0.0.1:1465 through the local mail bridge, all
+# behind a throwaway CA. Writes what it printed to $CUBBY_RUN/env (default ~/cubby-run/env) and
+# delivers the harness's four inbound messages to each User. Running it again starts over on fresh
+# state.
+set -euo pipefail
+
+run=${CUBBY_RUN:-$HOME/cubby-run}
+mkdir -p "$run"
+log="$run/serve.log"
+
+if [ -f "$run/serve.pid" ]; then
+  pid=$(cat "$run/serve.pid")
+  kill -TERM -- "-$pid" 2>/dev/null || true
+  for _ in $(seq 1 60); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+  rm -f "$run/serve.pid"
+fi
+
+# Its own process group, so the next start or `kill -- -<pid>` stops wrangler and the bridge too.
+CUBBY_CONFORMANCE_PORT=${CUBBY_CONFORMANCE_PORT:-8443} setsid bun packages/conformance/src/cli.ts --serve \
+  </dev/null >"$log" 2>&1 &
+echo $! >"$run/serve.pid"
+
+for _ in $(seq 1 240); do
+  grep -q 'Ctrl-C stops the server' "$log" && break
+  if ! kill -0 "$(cat "$run/serve.pid")" 2>/dev/null; then break; fi
+  sleep 0.5
+done
+if ! grep -q 'Ctrl-C stops the server' "$log"; then
+  tail -40 "$log"
+  exit 1
+fi
+
+field() { sed -nE "s/$1/\\1/p" "$log" | head -1; }
+user_password() { sed -nE "s/^  $1@conformance\\.test  app password (.*)$/\\1/p" "$log"; }
+{
+  printf 'CUBBY_ORIGIN=%q\n' "$(field '^JMAP and the admin API: (.*)$')"
+  printf 'CUBBY_CA=%q\n' "$(field '^Trust this CA .* for the run: (.*)$')"
+  printf 'CUBBY_WRANGLER_LOG=%q\n' "$(field '^\[serve\] wrangler dev at .* \(log: (.*)\)$')"
+  printf 'CUBBY_OPERATOR_PASSWORD=%q\n' "$(field "^The Operator's app password: (.*)$")"
+  printf 'CUBBY_PRIMARY=primary@conformance.test\nCUBBY_PRIMARY_PASSWORD=%q\n' "$(user_password primary)"
+  printf 'CUBBY_SECONDARY=secondary@conformance.test\nCUBBY_SECONDARY_PASSWORD=%q\n' "$(user_password secondary)"
+  printf 'CUBBY_IMAP_PORT=1993\nCUBBY_SMTP_PORT=1465\n'
+} >"$run/env"
+chmod 600 "$run/env"
+
+set -a
+# shellcheck source=/dev/null
+. "$run/env"
+set +a
+bun "$(dirname "$0")/checklists/cubby.ts" fixtures
+echo "Cubby is up at $CUBBY_ORIGIN; IMAP 127.0.0.1:1993, submission 127.0.0.1:1465. Credentials: $run/env"

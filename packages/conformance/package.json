@@ -1,0 +1,29 @@
+{
+  "name": "@cubby/conformance",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Conformance and interop harness: protocol test suites and real clients run against wrangler dev or a staging deploy, and the nightly run.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "import-measure": "bun src/import-measure.ts",
+    "footprint": "bun src/footprint.ts"
+  },
+  "dependencies": {
+    "@cubby/cli": "workspace:*",
+    "@cubby/directory": "workspace:*",
+    "@cubby/mime": "workspace:*",
+    "@cubby/relay": "workspace:*",
+    "@cubby/sql": "workspace:*",
+    "@cubby/store": "workspace:*"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "catalog:",
+    "@types/bun": "^1.4.5",
+    "@types/node": "^26.6.11",
+    "imapflow": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

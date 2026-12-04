@@ -1,0 +1,54 @@
+#!/bin/bash
+# docs/checklists/thunderbird.md: Thunderbird over JMAP. Runs only when a Thunderbird build has a
+# JMAP account type; until then it records each step as not run, with the evidence: the installed
+# release and the current beta and daily builds from Mozilla, none with "jmap" in its code or in
+# the names of its resources.
+set -euo pipefail
+. "$(dirname "$0")/lib.sh"
+
+version=$(thunderbird --version | awk '{print $3}')
+start_result thunderbird "Thunderbird $version"
+
+# jmap_hits <install dir>: "jmap" in libxul.so's strings and in omni.ja's file names.
+jmap_hits() { (strings "$1/libxul.so" && unzip -Z1 "$1/omni.ja") | grep -ci jmap || true; }
+# build <install dir>: its version and the comm-central revision it was built from.
+build() { echo "$("$1/thunderbird" --version | awk '{print $3}') ($(sed -nE 's/^SourceStamp=(.{12}).*/comm-central \1/p' "$1/application.ini"))"; }
+
+checked=()
+dir=$(dirname "$(readlink -f "$(command -v thunderbird)")")
+for channel in release beta nightly; do
+  if [ "$channel" != release ]; then
+    dir="$out/$channel"
+    mkdir -p "$dir"
+    curl -fsSL "https://download.mozilla.org/?product=thunderbird-$channel-latest-SSL&os=linux64&lang=en-US" |
+      tar -xJ -C "$dir" --strip-components 1
+  fi
+  hits=$(jmap_hits "$dir")
+  if [ "$hits" -gt 0 ]; then
+    note "Thunderbird $(build "$dir") ($channel) mentions JMAP $hits times: write this driver's steps against its account type."
+    exit 1
+  fi
+  checked+=("$(build "$dir"), $channel")
+  [ "$channel" = release ] || rm -rf "$dir"
+done
+reason="no Thunderbird build has JMAP support: no \"jmap\" in libxul.so or omni.ja's file names of $(printf '%s; ' "${checked[@]}" | sed 's/; $//')"
+note "Checked $(date -u +%F): $reason. The checklist needs a Thunderbird build with a JMAP account type."
+while IFS='|' read -r section title; do
+  not_run "$section" "$title" "no Thunderbird release, beta or daily build has JMAP (see the note)"
+done <<'EOF'
+Connect|Thunderbird signs in, given the Address or the canonical host
+Connect|Every URL in the Session points at the canonical host
+Connect|The Personal Account and the Shared Account both appear
+WebSocket|Record the Origin header the WebSocket upgrade sends
+WebSocket|Record whether Thunderbird calls POST /jmap/ws-ticket or sends Authorization on the upgrade
+WebSocket|The upgrade succeeds with subprotocol jmap
+WebSocket|A delivered message shows up without a manual refresh
+Mail|The Inbox lists messages; opening one shows its body and attachments
+Mail|Flag, mark read and unread, and move; the change shows in a second client
+Mail|Create, rename and delete a Mailbox
+Mail|Send a message from an Identity; it arrives, and a copy is in Sent
+Mail|Save a draft, edit it and send it
+Mail|Search finds a message by a word in its body
+Mail|Mail in the Shared Account can be read, and written as the Grant's Role allows
+Contacts|Record whether Thunderbird uses JMAP Contacts
+EOF

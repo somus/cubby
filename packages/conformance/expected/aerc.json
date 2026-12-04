@@ -1,0 +1,44 @@
+{
+  "suite": "https://git.sr.ht/~rjarry/aerc",
+  "commit": "c2f86b7abde3a70ad71aad57a3db185e7e48a1d1",
+  "modes": {
+    "basic": {
+      "all-mail-view": "pass",
+      "archive": "pass",
+      "connect": "pass",
+      "delete": "pass",
+      "flag-and-read": "pass",
+      "list-messages": "pass",
+      "live-update": "pass",
+      "mailbox-tree": "pass",
+      "mailbox-tree-labels": "pass",
+      "move": "pass",
+      "no-all-mail": "pass",
+      "read-attachment": "pass",
+      "read-html": "pass",
+      "read-non-ascii": "pass",
+      "read-plain": "pass",
+      "search": "pass",
+      "send": "pass"
+    },
+    "bearer": {
+      "all-mail-view": "pass",
+      "archive": "pass",
+      "connect": "pass",
+      "delete": "pass",
+      "flag-and-read": "pass",
+      "list-messages": "pass",
+      "live-update": "pass",
+      "mailbox-tree": "pass",
+      "mailbox-tree-labels": "pass",
+      "move": "pass",
+      "no-all-mail": "pass",
+      "read-attachment": "pass",
+      "read-html": "pass",
+      "read-non-ascii": "pass",
+      "read-plain": "pass",
+      "search": "pass",
+      "send": "pass"
+    }
+  }
+}

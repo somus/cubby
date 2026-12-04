@@ -1,0 +1,61 @@
+# A `v*` tag publishes a GitHub Release: the six checks on the tagged commit, then the binaries, the relay
+# tarball and SHA256SUMS from `bun run build:release`, with the tag's CHANGELOG.md section as the notes.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
+  release:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      # Build provenance (actions/attest): needs a public repository on GitHub's Free, Pro or Team plans.
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      # Fails unless the tag is v<root package.json version>.
+      - run: bun run build:release --tag "$GITHUB_REF_NAME"
+      - name: Smoke test the linux-x64 binary
+        run: |
+          mkdir -p "$RUNNER_TEMP/smoke"
+          tar -xzf "dist/release/cubby-${GITHUB_REF_NAME}-linux-x64.tar.gz" -C "$RUNNER_TEMP/smoke"
+          cubby="$RUNNER_TEMP/smoke/cubby-${GITHUB_REF_NAME}-linux-x64/cubby"
+          test "$("$cubby" --version)" = "${GITHUB_REF_NAME#v}"
+          "$cubby" --help > /dev/null
+      - name: Release notes from CHANGELOG.md
+        run: |
+          awk -v heading="## [${GITHUB_REF_NAME#v}]" '
+            index($0, heading) == 1 { on = 1; next }
+            on && (/^## \[/ || /^\[[^]]+\]: /) { exit }
+            on { print }
+          ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+            echo "CHANGELOG.md has no section for ${GITHUB_REF_NAME#v}" >&2
+            exit 1
+          fi
+      - uses: actions/attest@v4
+        with:
+          subject-path: dist/release/*.tar.gz
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=false
+          case "$GITHUB_REF_NAME" in v0.*) prerelease=true ;; esac
+          gh release create "$GITHUB_REF_NAME" --prerelease="$prerelease" --verify-tag --title "Cubby $GITHUB_REF_NAME" \
+            --notes-file "$RUNNER_TEMP/notes.md" dist/release/*.tar.gz dist/release/SHA256SUMS

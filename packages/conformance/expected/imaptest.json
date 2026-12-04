@@ -1,0 +1,639 @@
+{
+  "suite": "https://github.com/dovecot/imaptest",
+  "commit": "2163941e2ce68c3a46ad624541eea64e0185f5b3",
+  "modes": {
+    "rev1": {
+      "append": "pass",
+      "append-binary": {
+        "reason": "(d) The BINARY capability is not advertised (X1): IMAP4rev2's BINARY FETCH items are answered after ENABLE IMAP4rev2, but APPEND takes no literal8, so ImapTest skips it; the session's transcripts cover BINARY.",
+        "result": "skip"
+      },
+      "atoms": "pass",
+      "catenate": {
+        "reason": "(d) CATENATE is not advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      },
+      "catenate-multiappend": {
+        "reason": "(d) Neither CATENATE nor MULTIAPPEND is advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      },
+      "close": "pass",
+      "copy": {
+        "reason": "(d) No \\Recent (F1): the test expects \\Recent on the copies and RECENT counts at NOOP; the copies, their flags and COPYUID are right.",
+        "result": "fail",
+        "failing": [
+          "line 28: Missing 1 untagged replies (0 mismatches)",
+          "line 32: Missing 3 untagged replies (3 mismatches)",
+          "line 41: Missing 1 untagged replies (0 mismatches)",
+          "line 45: Missing 1 untagged replies (1 mismatches)"
+        ]
+      },
+      "esearch": "pass",
+      "esearch-condstore": "pass",
+      "esort": "pass",
+      "expunge": "pass",
+      "expunge2": "pass",
+      "fetch": "pass",
+      "fetch-binary-mime": {
+        "reason": "(d) The BINARY capability is not advertised (X1): IMAP4rev2's BINARY FETCH items are answered after ENABLE IMAP4rev2, but APPEND takes no literal8, so ImapTest skips it; the session's transcripts cover BINARY.",
+        "result": "skip"
+      },
+      "fetch-binary-mime-base64": {
+        "reason": "(d) The BINARY capability is not advertised (X1): IMAP4rev2's BINARY FETCH items are answered after ENABLE IMAP4rev2, but APPEND takes no literal8, so ImapTest skips it; the session's transcripts cover BINARY.",
+        "result": "skip"
+      },
+      "fetch-binary-mime-qp": {
+        "reason": "(d) The BINARY capability is not advertised (X1): IMAP4rev2's BINARY FETCH items are answered after ENABLE IMAP4rev2, but APPEND takes no literal8, so ImapTest skips it; the session's transcripts cover BINARY.",
+        "result": "skip"
+      },
+      "fetch-body": "pass",
+      "fetch-body-message-rfc822": "pass",
+      "fetch-body-message-rfc822-mime": "pass",
+      "fetch-body-message-rfc822-x2": "pass",
+      "fetch-body-mime": "pass",
+      "fetch-bodystructure": "pass",
+      "fetch-envelope": "pass",
+      "id": "pass",
+      "list": "pass",
+      "listext": {
+        "reason": "(d) CREATE subscribes, and a subscription belongs to its Mailbox (N6): test6 was deleted, so LIST (SUBSCRIBED) cannot list it \\NonExistent (line 56); test2 and test7, made by CREATE, are subscribed themselves, so RECURSIVEMATCH and RETURN (SUBSCRIBED) list them \\Subscribed rather than with CHILDINFO (lines 63, 69, 77, 85).",
+        "result": "fail",
+        "failing": [
+          "line 56: Missing 1 untagged replies (8 mismatches)",
+          "line 63: Missing 1 untagged replies (0 mismatches)",
+          "line 63: Unexpected untagged match:",
+          "line 69: Missing 5 untagged replies (5 mismatches)",
+          "line 77: Unexpected untagged match:",
+          "line 85: Missing 1 untagged replies (1 mismatches)"
+        ]
+      },
+      "logout": "pass",
+      "move": {
+        "reason": "(d) A Mailbox that already holds the Email gains nothing (W3): MOVE of a message to its own Mailbox keeps it and its UID, so there is no new UID in COPYUID, no EXPUNGE and no EXISTS (line 44). The moves to another Mailbox before it pass.",
+        "result": "fail",
+        "failing": ["line 44: Missing 3 untagged replies (1 mismatches)"]
+      },
+      "multiappend": {
+        "reason": "(d) MULTIAPPEND is not advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      },
+      "mutf7": "pass",
+      "nil": "pass",
+      "notify": {
+        "reason": "(d) NOTIFY is not advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      },
+      "pipeline": "pass",
+      "pipeline-connections": "pass",
+      "search-addresses": {
+        "reason": "(d) Address keys match addresses and display names, not group names (S5): TO groupname and TO groupname2 find nothing.",
+        "result": "fail",
+        "failing": [
+          "line 60: Missing 1 untagged replies (1 mismatches)",
+          "line 62: Missing 1 untagged replies (1 mismatches)"
+        ]
+      },
+      "search-body": {
+        "reason": "(d) BODY and TEXT match whole words from the full-text index, not substrings (S1): sdfghjk, xcvbn and wertyuio are inside words (lines 19 to 30); TEXT reads no X-Header (S2), so message 3 is missing from TEXT qwertyuiop (line 8).",
+        "result": "fail",
+        "failing": [
+          "line 19: Missing 1 untagged replies (1 mismatches)",
+          "line 21: Missing 1 untagged replies (1 mismatches)",
+          "line 23: Missing 1 untagged replies (1 mismatches)",
+          "line 26: Missing 1 untagged replies (1 mismatches)",
+          "line 28: Missing 1 untagged replies (1 mismatches)",
+          "line 30: Missing 1 untagged replies (1 mismatches)",
+          "line 8: Missing 1 untagged replies (1 mismatches)"
+        ]
+      },
+      "search-context-update": {
+        "reason": "(d) CONTEXT=SEARCH is not advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      },
+      "search-context-update2": {
+        "reason": "(d) CONTEXT=SEARCH is not advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      },
+      "search-context-update3": {
+        "reason": "(d) CONTEXT=SEARCH is not advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      },
+      "search-date": {
+        "reason": "(d) SENTBEFORE, SENTON and SENTSINCE compare the Date header's day in UTC (S3): every failing check is a Date within hours of midnight in +0200 or +0300, across two DST changes.",
+        "result": "fail",
+        "failing": [
+          "line 17: Missing 1 untagged replies (1 mismatches)",
+          "line 19: Missing 1 untagged replies (1 mismatches)",
+          "line 21: Missing 1 untagged replies (1 mismatches)",
+          "line 27: Missing 1 untagged replies (1 mismatches)",
+          "line 29: Missing 1 untagged replies (1 mismatches)",
+          "line 38: Missing 1 untagged replies (1 mismatches)",
+          "line 40: Missing 1 untagged replies (1 mismatches)",
+          "line 48: Missing 1 untagged replies (1 mismatches)",
+          "line 50: Missing 1 untagged replies (1 mismatches)",
+          "line 52: Missing 1 untagged replies (1 mismatches)",
+          "line 58: Missing 1 untagged replies (1 mismatches)",
+          "line 60: Missing 1 untagged replies (1 mismatches)",
+          "line 66: Missing 1 untagged replies (1 mismatches)",
+          "line 68: Missing 1 untagged replies (1 mismatches)",
+          "line 70: Missing 1 untagged replies (1 mismatches)",
+          "line 72: Missing 1 untagged replies (1 mismatches)",
+          "line 7: Missing 1 untagged replies (1 mismatches)",
+          "line 9: Missing 1 untagged replies (1 mismatches)"
+        ]
+      },
+      "search-flags": {
+        "reason": "(d) No \\Recent (F1): NEW and RECENT match nothing and OLD matches every message.",
+        "result": "fail",
+        "failing": [
+          "line 39: Missing 1 untagged replies (1 mismatches)",
+          "line 42: Missing 1 untagged replies (1 mismatches)",
+          "line 45: Missing 1 untagged replies (1 mismatches)"
+        ]
+      },
+      "search-header": "pass",
+      "search-partial": {
+        "reason": "(d) CONTEXT=SEARCH is not advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      },
+      "search-sets": "pass",
+      "search-size": "pass",
+      "select": {
+        "reason": "(d) No \\Recent (F1): SELECT, EXAMINE and STATUS answer RECENT 0 where the test expects 2.",
+        "result": "fail",
+        "failing": [
+          "line 18: Missing 1 untagged replies (1 mismatches)",
+          "line 22: Missing 2 untagged replies (5 mismatches)",
+          "line 7: Missing 2 untagged replies (5 mismatches)"
+        ]
+      },
+      "sort-addresses": {
+        "reason": "(d) Address sort keys read the stored address lists, which hold a group's members and not its name (T2): message 2's Cc opens with the group user2:, so CC sorts it by blah where ImapTest expects user2 (lines 8, 15, 22).",
+        "result": "fail",
+        "failing": [
+          "line 15: Missing 1 untagged replies (1 mismatches)",
+          "line 22: Missing 1 untagged replies (1 mismatches)",
+          "line 8: Missing 1 untagged replies (1 mismatches)"
+        ]
+      },
+      "sort-arrival": "pass",
+      "sort-date": "pass",
+      "sort-display-from": "pass",
+      "sort-display-to": {
+        "reason": "(d) Address sort keys read the stored address lists, which hold a group's members and not its name (T2): messages 6, 7 and 8 open their To with the groups a:, z: and empty:;, so DISPLAYTO sorts them by xx@xx.org, aa@aa.org and the empty string where ImapTest expects a, z and empty (lines 4, 7).",
+        "result": "fail",
+        "failing": [
+          "line 4: Missing 1 untagged replies (1 mismatches)",
+          "line 7: Missing 1 untagged replies (1 mismatches)"
+        ]
+      },
+      "sort-partial": {
+        "reason": "(d) CONTEXT=SORT is not advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      },
+      "sort-size": "pass",
+      "sort-subject": "pass",
+      "store": "pass",
+      "stress": "pass",
+      "subscribe": {
+        "reason": "(d) CREATE subscribes (N6): test2 and test3 are subscribed themselves, so LSUB % lists them without \\Noselect (line 26), and test3 is still listed after test3/test3 is unsubscribed (line 48).",
+        "result": "fail",
+        "failing": [
+          "line 26: Missing 2 untagged replies (2 mismatches)",
+          "line 48: Unexpected untagged match:"
+        ]
+      },
+      "thread": "pass",
+      "thread-orderedsubject": "pass",
+      "thread-orderedsubject2": "pass",
+      "thread2": "pass",
+      "thread3": "pass",
+      "thread4": "pass",
+      "thread5": "pass",
+      "thread6": "pass",
+      "thread7": "pass",
+      "thread8": "pass",
+      "uidbatches": {
+        "reason": "(d) UIDBATCHES is not advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      },
+      "uidbatches-empty": {
+        "reason": "(d) UIDBATCHES is not advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      },
+      "uidplus": "pass",
+      "uidvalidity": "pass",
+      "uidvalidity-rename": "pass",
+      "urlauth": {
+        "reason": "(d) URLAUTH is not advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      },
+      "urlauth-binary": {
+        "reason": "(d) URLAUTH=BINARY is not advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      },
+      "urlauth2": {
+        "reason": "(d) URLAUTH is not advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      }
+    },
+    "rev2": {
+      "append": "pass",
+      "append-binary": {
+        "reason": "(d) The BINARY capability is not advertised (X1): IMAP4rev2's BINARY FETCH items are answered after ENABLE IMAP4rev2, but APPEND takes no literal8, so ImapTest skips it; the session's transcripts cover BINARY.",
+        "result": "skip"
+      },
+      "atoms": "pass",
+      "catenate": {
+        "reason": "(d) CATENATE is not advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      },
+      "catenate-multiappend": {
+        "reason": "(d) Neither CATENATE nor MULTIAPPEND is advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      },
+      "close": {
+        "reason": "(c) The script expects IMAP4rev1's responses: the imap4rev2 option also enables QRESYNC, under which removals are `* VANISHED` (RFC 7162 §3.2.10), where the script expects `* n EXPUNGE` (line 7).",
+        "result": "fail",
+        "failing": ["line 7: Missing 2 untagged replies (1 mismatches)"]
+      },
+      "copy": {
+        "reason": "(d) No \\Recent (F1): the test expects \\Recent on the copies and RECENT counts at NOOP; the copies, their flags and COPYUID are right. Under IMAP4rev2 the same lines fail.",
+        "result": "fail",
+        "failing": [
+          "line 28: Missing 1 untagged replies (0 mismatches)",
+          "line 32: Missing 3 untagged replies (3 mismatches)",
+          "line 41: Missing 1 untagged replies (0 mismatches)",
+          "line 45: Missing 1 untagged replies (1 mismatches)"
+        ]
+      },
+      "esearch": "pass",
+      "esearch-condstore": {
+        "reason": "(c) The script expects IMAP4rev1's responses: the imap4rev2 option enables QRESYNC at login, and with it CONDSTORE, so the test's FETCH MODSEQ is not the first CONDSTORE-enabling command and answers no `* OK [HIGHESTMODSEQ]` (RFC 7162 §3.1, F7).",
+        "result": "fail",
+        "failing": ["line 7: Missing 1 untagged replies (1 mismatches)"]
+      },
+      "esort": "pass",
+      "expunge": {
+        "reason": "(c) The script expects IMAP4rev1's responses: the imap4rev2 option also enables QRESYNC, under which removals are `* VANISHED` (RFC 7162 §3.2.10), where the script expects `* n EXPUNGE` at every line that fails.",
+        "result": "fail",
+        "failing": [
+          "line 18: Missing 2 untagged replies (1 mismatches)",
+          "line 28: Missing 2 untagged replies (3 mismatches)",
+          "line 43: Missing 1 untagged replies (1 mismatches)",
+          "line 50: Missing 3 untagged replies (2 mismatches)",
+          "line 59: Missing 1 untagged replies (1 mismatches)",
+          "line 61: Missing 1 untagged replies (1 mismatches)"
+        ]
+      },
+      "expunge2": {
+        "reason": "(c) The script expects IMAP4rev1's responses: the imap4rev2 option also enables QRESYNC, under which removals are `* VANISHED` (RFC 7162 §3.2.10), where the script expects `* n EXPUNGE` at every line that fails.",
+        "result": "fail",
+        "failing": [
+          "line 10: Missing 2 untagged replies (1 mismatches)",
+          "line 21: Missing 1 untagged replies (1 mismatches)",
+          "line 30: Missing 1 untagged replies (1 mismatches)",
+          "line 32: Missing 1 untagged replies (1 mismatches)"
+        ]
+      },
+      "fetch": {
+        "reason": "(c) The script expects IMAP4rev1's responses: the imap4rev2 option also enables QRESYNC, under which removals are `* VANISHED` (RFC 7162 §3.2.10), where the script expects `* n EXPUNGE` (line 33).",
+        "result": "fail",
+        "failing": ["line 33: Missing 1 untagged replies (1 mismatches)"]
+      },
+      "fetch-binary-mime": {
+        "reason": "(d) The BINARY capability is not advertised (X1): IMAP4rev2's BINARY FETCH items are answered after ENABLE IMAP4rev2, but APPEND takes no literal8, so ImapTest skips it; the session's transcripts cover BINARY.",
+        "result": "skip"
+      },
+      "fetch-binary-mime-base64": {
+        "reason": "(d) The BINARY capability is not advertised (X1): IMAP4rev2's BINARY FETCH items are answered after ENABLE IMAP4rev2, but APPEND takes no literal8, so ImapTest skips it; the session's transcripts cover BINARY.",
+        "result": "skip"
+      },
+      "fetch-binary-mime-qp": {
+        "reason": "(d) The BINARY capability is not advertised (X1): IMAP4rev2's BINARY FETCH items are answered after ENABLE IMAP4rev2, but APPEND takes no literal8, so ImapTest skips it; the session's transcripts cover BINARY.",
+        "result": "skip"
+      },
+      "fetch-body": "pass",
+      "fetch-body-message-rfc822": "pass",
+      "fetch-body-message-rfc822-mime": "pass",
+      "fetch-body-message-rfc822-x2": "pass",
+      "fetch-body-mime": "pass",
+      "fetch-bodystructure": "pass",
+      "fetch-envelope": "pass",
+      "id": "pass",
+      "list": "pass",
+      "listext": {
+        "reason": "(d) CREATE subscribes, and a subscription belongs to its Mailbox (N6): test6 was deleted, so LIST (SUBSCRIBED) cannot list it \\NonExistent (line 56); test2 and test7, made by CREATE, are subscribed themselves, so RECURSIVEMATCH and RETURN (SUBSCRIBED) list them \\Subscribed rather than with CHILDINFO (lines 63, 69, 77, 85).",
+        "result": "fail",
+        "failing": [
+          "line 56: Missing 1 untagged replies (8 mismatches)",
+          "line 63: Missing 1 untagged replies (0 mismatches)",
+          "line 63: Unexpected untagged match:",
+          "line 69: Missing 5 untagged replies (5 mismatches)",
+          "line 77: Unexpected untagged match:",
+          "line 85: Missing 1 untagged replies (1 mismatches)"
+        ]
+      },
+      "logout": "pass",
+      "move": {
+        "reason": "(d) A Mailbox that already holds the Email gains nothing (W3): MOVE of a message to its own Mailbox keeps it and its UID, so there is no new UID in COPYUID, no EXPUNGE and no EXISTS (line 44). The moves to another Mailbox before it pass. Under IMAP4rev2 the same line fails, and lines 25 and 39 also because the imap4rev2 option also enables QRESYNC, under which removals are `* VANISHED` (RFC 7162 §3.2.10), where the script expects `* n EXPUNGE`.",
+        "result": "fail",
+        "failing": [
+          "line 25: Missing 1 untagged replies (1 mismatches)",
+          "line 39: Missing 1 untagged replies (1 mismatches)",
+          "line 44: Missing 3 untagged replies (1 mismatches)"
+        ]
+      },
+      "multiappend": {
+        "reason": "(d) MULTIAPPEND is not advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      },
+      "mutf7": "pass",
+      "nil": {
+        "reason": "(c) The script expects IMAP4rev1's responses: SEARCH answers ESEARCH under IMAP4rev2 (RFC 9051 §6.4.4), where the script expects `* SEARCH`.",
+        "result": "fail",
+        "failing": [
+          "line 3: Missing 1 untagged replies (1 mismatches)",
+          "line 6: Missing 1 untagged replies (1 mismatches)"
+        ]
+      },
+      "notify": {
+        "reason": "(d) NOTIFY is not advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      },
+      "pipeline": "pass",
+      "pipeline-connections": "pass",
+      "search-addresses": {
+        "reason": "(d) Address keys match addresses and display names, not group names (S5): TO groupname and TO groupname2 find nothing. Under IMAP4rev2 every line fails because SEARCH answers ESEARCH under IMAP4rev2 (RFC 9051 §6.4.4), where the script expects `* SEARCH`.",
+        "result": "fail",
+        "failing": [
+          "line 10: Missing 1 untagged replies (1 mismatches)",
+          "line 14: Missing 1 untagged replies (1 mismatches)",
+          "line 16: Missing 1 untagged replies (1 mismatches)",
+          "line 18: Missing 1 untagged replies (1 mismatches)",
+          "line 20: Missing 1 untagged replies (1 mismatches)",
+          "line 24: Missing 1 untagged replies (1 mismatches)",
+          "line 26: Missing 1 untagged replies (1 mismatches)",
+          "line 28: Missing 1 untagged replies (1 mismatches)",
+          "line 30: Missing 1 untagged replies (1 mismatches)",
+          "line 34: Missing 1 untagged replies (1 mismatches)",
+          "line 36: Missing 1 untagged replies (1 mismatches)",
+          "line 38: Missing 1 untagged replies (1 mismatches)",
+          "line 40: Missing 1 untagged replies (1 mismatches)",
+          "line 44: Missing 1 untagged replies (1 mismatches)",
+          "line 46: Missing 1 untagged replies (1 mismatches)",
+          "line 48: Missing 1 untagged replies (1 mismatches)",
+          "line 4: Missing 1 untagged replies (1 mismatches)",
+          "line 50: Missing 1 untagged replies (1 mismatches)",
+          "line 54: Missing 1 untagged replies (1 mismatches)",
+          "line 56: Missing 1 untagged replies (1 mismatches)",
+          "line 60: Missing 1 untagged replies (1 mismatches)",
+          "line 62: Missing 1 untagged replies (1 mismatches)",
+          "line 64: Missing 1 untagged replies (1 mismatches)",
+          "line 66: Missing 1 untagged replies (1 mismatches)",
+          "line 68: Missing 1 untagged replies (1 mismatches)",
+          "line 6: Missing 1 untagged replies (1 mismatches)",
+          "line 70: Missing 1 untagged replies (1 mismatches)",
+          "line 8: Missing 1 untagged replies (1 mismatches)"
+        ]
+      },
+      "search-body": {
+        "reason": "(d) BODY and TEXT match whole words from the full-text index, not substrings (S1): sdfghjk, xcvbn and wertyuio are inside words (lines 19 to 30); TEXT reads no X-Header (S2), so message 3 is missing from TEXT qwertyuiop (line 8). Under IMAP4rev2 every line fails because SEARCH answers ESEARCH under IMAP4rev2 (RFC 9051 §6.4.4), where the script expects `* SEARCH`.",
+        "result": "fail",
+        "failing": [
+          "line 11: Missing 1 untagged replies (1 mismatches)",
+          "line 13: Missing 1 untagged replies (1 mismatches)",
+          "line 15: Missing 1 untagged replies (1 mismatches)",
+          "line 19: Missing 1 untagged replies (1 mismatches)",
+          "line 21: Missing 1 untagged replies (1 mismatches)",
+          "line 23: Missing 1 untagged replies (1 mismatches)",
+          "line 26: Missing 1 untagged replies (1 mismatches)",
+          "line 28: Missing 1 untagged replies (1 mismatches)",
+          "line 30: Missing 1 untagged replies (1 mismatches)",
+          "line 4: Missing 1 untagged replies (1 mismatches)",
+          "line 6: Missing 1 untagged replies (1 mismatches)",
+          "line 8: Missing 1 untagged replies (1 mismatches)"
+        ]
+      },
+      "search-context-update": {
+        "reason": "(d) CONTEXT=SEARCH is not advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      },
+      "search-context-update2": {
+        "reason": "(d) CONTEXT=SEARCH is not advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      },
+      "search-context-update3": {
+        "reason": "(d) CONTEXT=SEARCH is not advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      },
+      "search-date": {
+        "reason": "(d) SENTBEFORE, SENTON and SENTSINCE compare the Date header's day in UTC (S3): every failing check is a Date within hours of midnight in +0200 or +0300, across two DST changes. Under IMAP4rev2 every line fails because SEARCH answers ESEARCH under IMAP4rev2 (RFC 9051 §6.4.4), where the script expects `* SEARCH`.",
+        "result": "fail",
+        "failing": [
+          "line 11: Missing 1 untagged replies (1 mismatches)",
+          "line 15: Missing 1 untagged replies (1 mismatches)",
+          "line 17: Missing 1 untagged replies (1 mismatches)",
+          "line 19: Missing 1 untagged replies (1 mismatches)",
+          "line 21: Missing 1 untagged replies (1 mismatches)",
+          "line 25: Missing 1 untagged replies (1 mismatches)",
+          "line 27: Missing 1 untagged replies (1 mismatches)",
+          "line 29: Missing 1 untagged replies (1 mismatches)",
+          "line 31: Missing 1 untagged replies (1 mismatches)",
+          "line 36: Missing 1 untagged replies (1 mismatches)",
+          "line 38: Missing 1 untagged replies (1 mismatches)",
+          "line 40: Missing 1 untagged replies (1 mismatches)",
+          "line 42: Missing 1 untagged replies (1 mismatches)",
+          "line 46: Missing 1 untagged replies (1 mismatches)",
+          "line 48: Missing 1 untagged replies (1 mismatches)",
+          "line 50: Missing 1 untagged replies (1 mismatches)",
+          "line 52: Missing 1 untagged replies (1 mismatches)",
+          "line 56: Missing 1 untagged replies (1 mismatches)",
+          "line 58: Missing 1 untagged replies (1 mismatches)",
+          "line 5: Missing 1 untagged replies (1 mismatches)",
+          "line 60: Missing 1 untagged replies (1 mismatches)",
+          "line 62: Missing 1 untagged replies (1 mismatches)",
+          "line 66: Missing 1 untagged replies (1 mismatches)",
+          "line 68: Missing 1 untagged replies (1 mismatches)",
+          "line 70: Missing 1 untagged replies (1 mismatches)",
+          "line 72: Missing 1 untagged replies (1 mismatches)",
+          "line 7: Missing 1 untagged replies (1 mismatches)",
+          "line 9: Missing 1 untagged replies (1 mismatches)"
+        ]
+      },
+      "search-flags": {
+        "reason": "(d) No \\Recent (F1): NEW and RECENT match nothing and OLD matches every message. Under IMAP4rev2 every line fails because SEARCH answers ESEARCH under IMAP4rev2 (RFC 9051 §6.4.4), where the script expects `* SEARCH`.",
+        "result": "fail",
+        "failing": [
+          "line 11: Missing 1 untagged replies (1 mismatches)",
+          "line 14: Missing 1 untagged replies (1 mismatches)",
+          "line 16: Missing 1 untagged replies (1 mismatches)",
+          "line 19: Missing 1 untagged replies (1 mismatches)",
+          "line 21: Missing 1 untagged replies (1 mismatches)",
+          "line 24: Missing 1 untagged replies (1 mismatches)",
+          "line 26: Missing 1 untagged replies (1 mismatches)",
+          "line 29: Missing 1 untagged replies (1 mismatches)",
+          "line 31: Missing 1 untagged replies (1 mismatches)",
+          "line 34: Missing 1 untagged replies (1 mismatches)",
+          "line 36: Missing 1 untagged replies (1 mismatches)",
+          "line 39: Missing 1 untagged replies (1 mismatches)",
+          "line 42: Missing 1 untagged replies (1 mismatches)",
+          "line 45: Missing 1 untagged replies (1 mismatches)",
+          "line 50: Missing 1 untagged replies (1 mismatches)",
+          "line 52: Missing 1 untagged replies (1 mismatches)",
+          "line 54: Missing 1 untagged replies (1 mismatches)",
+          "line 56: Missing 1 untagged replies (1 mismatches)",
+          "line 61: Missing 1 untagged replies (1 mismatches)",
+          "line 63: Missing 1 untagged replies (1 mismatches)",
+          "line 65: Missing 1 untagged replies (1 mismatches)",
+          "line 67: Missing 1 untagged replies (1 mismatches)",
+          "line 72: Missing 1 untagged replies (1 mismatches)",
+          "line 74: Missing 1 untagged replies (1 mismatches)",
+          "line 76: Missing 1 untagged replies (1 mismatches)",
+          "line 78: Missing 1 untagged replies (1 mismatches)",
+          "line 80: Missing 1 untagged replies (1 mismatches)",
+          "line 82: Missing 1 untagged replies (1 mismatches)",
+          "line 84: Missing 1 untagged replies (1 mismatches)",
+          "line 86: Missing 1 untagged replies (1 mismatches)",
+          "line 88: Missing 1 untagged replies (1 mismatches)",
+          "line 90: Missing 1 untagged replies (1 mismatches)",
+          "line 92: Missing 1 untagged replies (1 mismatches)",
+          "line 94: Missing 1 untagged replies (1 mismatches)",
+          "line 9: Missing 1 untagged replies (1 mismatches)"
+        ]
+      },
+      "search-header": {
+        "reason": "(c) The script expects IMAP4rev1's responses: SEARCH answers ESEARCH under IMAP4rev2 (RFC 9051 §6.4.4), where the script expects `* SEARCH`.",
+        "result": "fail",
+        "failing": [
+          "line 10: Missing 1 untagged replies (1 mismatches)",
+          "line 12: Missing 1 untagged replies (1 mismatches)",
+          "line 14: Missing 1 untagged replies (1 mismatches)",
+          "line 16: Missing 1 untagged replies (1 mismatches)",
+          "line 18: Missing 1 untagged replies (1 mismatches)",
+          "line 22: Missing 1 untagged replies (1 mismatches)",
+          "line 24: Missing 1 untagged replies (1 mismatches)",
+          "line 26: Missing 1 untagged replies (1 mismatches)",
+          "line 28: Missing 1 untagged replies (1 mismatches)",
+          "line 30: Missing 1 untagged replies (1 mismatches)",
+          "line 32: Missing 1 untagged replies (1 mismatches)",
+          "line 34: Missing 1 untagged replies (1 mismatches)",
+          "line 36: Missing 1 untagged replies (1 mismatches)",
+          "line 8: Missing 1 untagged replies (1 mismatches)"
+        ]
+      },
+      "search-partial": {
+        "reason": "(d) CONTEXT=SEARCH is not advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      },
+      "search-sets": {
+        "reason": "(c) The script expects IMAP4rev1's responses: SEARCH answers ESEARCH under IMAP4rev2 (RFC 9051 §6.4.4), where the script expects `* SEARCH`; line 22 then expands UIDs it never matched into `UID SEARCH :`, which is BAD, and the test stops.",
+        "result": "fail",
+        "failing": [
+          "Error: BAD reply for command: search uid : 1.24 BAD Expected sequence set",
+          "line 10: Missing 1 untagged replies (1 mismatches)",
+          "line 13: Missing 1 untagged replies (1 mismatches)",
+          "line 15: Missing 1 untagged replies (1 mismatches)",
+          "line 18: Missing 1 untagged replies (1 mismatches)",
+          "line 20: Missing 1 untagged replies (1 mismatches)",
+          "line 22: Expected tagged reply 'ok', got 'BAD Expected sequence set'",
+          "line 22: Missing 1 untagged replies (0 mismatches)",
+          "line 22: Uninitialized variable: uid1",
+          "line 24: Unexpected disconnection",
+          "line 24: Uninitialized variable: uid4",
+          "line 3: Missing 1 untagged replies (1 mismatches)"
+        ]
+      },
+      "search-size": {
+        "reason": "(c) The script expects IMAP4rev1's responses: SEARCH answers ESEARCH under IMAP4rev2 (RFC 9051 §6.4.4), where the script expects `* SEARCH`.",
+        "result": "fail",
+        "failing": [
+          "line 10: Missing 1 untagged replies (1 mismatches)",
+          "line 12: Missing 1 untagged replies (1 mismatches)",
+          "line 14: Missing 1 untagged replies (1 mismatches)",
+          "line 16: Missing 1 untagged replies (1 mismatches)",
+          "line 19: Missing 1 untagged replies (1 mismatches)",
+          "line 21: Missing 1 untagged replies (1 mismatches)"
+        ]
+      },
+      "select": {
+        "reason": "(d) No \\Recent (F1): SELECT, EXAMINE and STATUS answer RECENT 0 where the test expects 2. Under IMAP4rev2 SELECT and EXAMINE answer no RECENT, so the same lines fail.",
+        "result": "fail",
+        "failing": [
+          "line 18: Missing 1 untagged replies (1 mismatches)",
+          "line 22: Missing 2 untagged replies (5 mismatches)",
+          "line 7: Missing 2 untagged replies (5 mismatches)"
+        ]
+      },
+      "sort-addresses": {
+        "reason": "(d) Address sort keys read the stored address lists, which hold a group's members and not its name (T2): message 2's Cc opens with the group user2:, so CC sorts it by blah where ImapTest expects user2 (lines 8, 15, 22).",
+        "result": "fail",
+        "failing": [
+          "line 15: Missing 1 untagged replies (1 mismatches)",
+          "line 22: Missing 1 untagged replies (1 mismatches)",
+          "line 8: Missing 1 untagged replies (1 mismatches)"
+        ]
+      },
+      "sort-arrival": "pass",
+      "sort-date": "pass",
+      "sort-display-from": "pass",
+      "sort-display-to": {
+        "reason": "(d) Address sort keys read the stored address lists, which hold a group's members and not its name (T2): messages 6, 7 and 8 open their To with the groups a:, z: and empty:;, so DISPLAYTO sorts them by xx@xx.org, aa@aa.org and the empty string where ImapTest expects a, z and empty (lines 4, 7).",
+        "result": "fail",
+        "failing": [
+          "line 4: Missing 1 untagged replies (1 mismatches)",
+          "line 7: Missing 1 untagged replies (1 mismatches)"
+        ]
+      },
+      "sort-partial": {
+        "reason": "(d) CONTEXT=SORT is not advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      },
+      "sort-size": "pass",
+      "sort-subject": "pass",
+      "store": "pass",
+      "stress": "pass",
+      "subscribe": {
+        "reason": "(d) CREATE subscribes (N6): test2 and test3 are subscribed themselves, so LSUB % lists them without \\Noselect (line 26), and test3 is still listed after test3/test3 is unsubscribed (line 48).",
+        "result": "fail",
+        "failing": [
+          "line 26: Missing 2 untagged replies (2 mismatches)",
+          "line 48: Unexpected untagged match:"
+        ]
+      },
+      "thread": "pass",
+      "thread-orderedsubject": "pass",
+      "thread-orderedsubject2": "pass",
+      "thread2": "pass",
+      "thread3": "pass",
+      "thread4": "pass",
+      "thread5": "pass",
+      "thread6": "pass",
+      "thread7": "pass",
+      "thread8": "pass",
+      "uidbatches": {
+        "reason": "(d) UIDBATCHES is not advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      },
+      "uidbatches-empty": {
+        "reason": "(d) UIDBATCHES is not advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      },
+      "uidplus": "pass",
+      "uidvalidity": "pass",
+      "uidvalidity-rename": "pass",
+      "urlauth": {
+        "reason": "(d) URLAUTH is not advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      },
+      "urlauth-binary": {
+        "reason": "(d) URLAUTH=BINARY is not advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      },
+      "urlauth2": {
+        "reason": "(d) URLAUTH is not advertised (X2), so ImapTest skips it.",
+        "result": "skip"
+      }
+    }
+  }
+}

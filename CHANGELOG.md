@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to Cubby are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+Before 1.0, a minor version may break compatibility.
+
+## [0.1.0] - 2026-12-04
+
+The first public release, in alpha: a self-hosted, multi-user, multi-domain mail server that one Operator deploys
+into their own Cloudflare account. Each Account's mail state is one Durable Object, sized for about 250k Emails; raw
+messages live in R2; mail arrives through Email Routing and leaves through Email Sending.
+
+### Added
+
+- JMAP: Core, Mail, Submission, MDN, VacationResponse, Sieve, Quotas, Blob, Contacts, Calendars, Principals, push
+  and Email Delivery Push. Departures from the RFCs are listed in `docs/jmap-conformance.md`.
+- IMAP4rev1 and IMAP4rev2, and SMTP submission, served from the same store. Public clients reach them on ports 993
+  and 465 through the TLS relay (`packages/relay`), which `cubby relay deploy` puts on any SSH host running Docker
+  Compose. Departures: `docs/imap-conformance.md` and `docs/smtp-conformance.md`.
+- CardDAV and CalDAV for each User's Personal Account: its own Address books and Calendars under `/dav/`, with
+  RFC 6638 scheduling for CalDAV writes. Departures: `docs/carddav-conformance.md` and `docs/caldav-conformance.md`.
+- Spam scoring of inbound mail that files to Junk, trained only by User actions.
+- The `cubby` CLI for the Operator: setup, Domains, Users, Accounts, app passwords, Grants, doctor, deploy and
+  rollback, Directory restore and switch, and Account moves.
+- Import and export: `push-mbox`, `push-maildir` and `import-contacts` from local files, a pull import from another
+  provider (`account import start`), and `account export`, contacts included.
+- `cubby mcp`, a local MCP server that lets an agent reach Cubby over JMAP with a scoped app password.
+- Release artifacts: `cubby` binaries for macOS and Linux (arm64 and x64), the relay as `relay.js` with its
+  `compose.yaml`, and `SHA256SUMS`.
+
+[0.1.0]: https://github.com/somus/cubby/releases/tag/v0.1.0

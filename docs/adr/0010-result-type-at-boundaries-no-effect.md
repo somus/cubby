@@ -1,0 +1,5 @@
+# Protocol errors are Results at the boundaries; platform faults throw; no Effect
+
+Status: Accepted
+
+Functions that can fail in a way the JMAP protocol names (SetErrors, method errors, Sieve outcomes, per-recipient send status) return a `Result` from `better-result` with tagged error classes defined once in the shared package, while functions that can only fail by platform fault (R2, SQLite, a Durable Object call) throw, and no function does both. We chose this over Effect because every store mutation runs inside `transactionSync`, which forbids the async fiber runtime Effect needs, and because Effect would wrap the Workers bindings without making the Durable Object constraints expressible; `better-result` gives the useful parts (tagged errors, generator composition, retry with backoff, codecs across RPC and Queue boundaries) with zero dependencies and stays synchronous where the store needs it. It is a young single-maintainer library, so only one module imports it directly and vendoring is the fallback.

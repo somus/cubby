@@ -1,0 +1,6 @@
+// Minimal Worker config for running the mime tests inside workerd. No bindings and no main:
+// the tests import src directly.
+{
+  "name": "cubby-mime-test",
+  "compatibility_date": "2026-10-01",
+}

@@ -1,0 +1,13 @@
+// The WebSocket bridge for IMAP and SMTP submission (src/imap/bridge.ts): a front Worker for the dev
+// harness and a TLS-terminating relay, beside the Cubby Worker in `wrangler dev -c wrangler.jsonc
+// -c wrangler.bridge.jsonc`. Secrets (`IMAP_BRIDGE_SECRET`, and `IMAP_PREAMBLE_SECRET` equal to
+// Cubby's) come from `.dev.vars` or `wrangler secret put`, never here (docs/ops/imap.md). A deployed
+// bridge is rendered beside its environment's Cubby Worker by `bun run wrangler:config --env <env>`.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cubby-imap-bridge",
+  "main": "src/imap/bridge.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "services": [{ "binding": "IMAP", "service": "cubby" }],
+}

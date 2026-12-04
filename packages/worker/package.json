@@ -1,0 +1,46 @@
+{
+  "name": "@cubby/worker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Cubby Worker: the fetch, email, queue and scheduled handlers and the Directory, Account and PushHub Durable Objects.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "bench:contacts": "vitest run --config vitest.bench.config.ts contact-scoring",
+    "bench:mailbox": "vitest run --config vitest.bench.config.ts mailbox-query",
+    "bench:query-changes": "vitest run --config vitest.bench.config.ts query-changes",
+    "typecheck": "tsc -p tsconfig.json",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@cubby/calendar": "workspace:*",
+    "@cubby/dav": "workspace:*",
+    "@cubby/directory": "workspace:*",
+    "@cubby/imap": "workspace:*",
+    "@cubby/jmap": "workspace:*",
+    "@cubby/mime": "workspace:*",
+    "@cubby/model": "workspace:*",
+    "@cubby/result": "workspace:*",
+    "@cubby/sieve": "workspace:*",
+    "@cubby/smtp": "workspace:*",
+    "@cubby/spam": "workspace:*",
+    "@cubby/sql": "workspace:*",
+    "@cubby/store": "workspace:*",
+    "@cubby/vcard": "workspace:*",
+    "hono": "catalog:",
+    "imapflow": "catalog:",
+    "jose": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "catalog:",
+    "@cloudflare/workers-types": "catalog:",
+    "@types/node": "^26.6.11",
+    "fast-check": "^4.11.0",
+    "fflate": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "wrangler": "catalog:"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "@cubby/vcard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "vCard to and from JSContact Cards (RFC 9553), shared by the CLI and CardDAV.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@cubby/result": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "fast-check": "^4.11.0",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

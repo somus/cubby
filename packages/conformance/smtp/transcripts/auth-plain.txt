@@ -1,0 +1,12 @@
+# AUTH PLAIN with an initial response (RFC 4954 §4, RFC 4616), then a second AUTH is a bad
+# sequence (RFC 4954 §4: "After a successful AUTH command completes, a server MUST reject any
+# further AUTH commands with a 503 reply").
+S: 220 *
+C: EHLO client.example
+S* 7 250*
+C: AUTH PLAIN {plain:primary}
+S: 235 2.7.0 *
+C: AUTH PLAIN {plain:primary}
+S: 503 5.5.1 *
+C: QUIT
+S: 221 2.0.0 *

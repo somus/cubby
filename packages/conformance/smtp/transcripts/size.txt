@@ -1,0 +1,31 @@
+# SIZE (RFC 1870 §6): a declared size over the advertised 5,225,472 is refused at MAIL with 552
+# 5.3.4; the advertised size itself is accepted. A message whose bytes pass SIZE without a
+# declared size is refused at the end of DATA with 552 5.3.4, and the session goes on.
+S: 220 *
+C: EHLO client.example
+S* 7 250*
+C: AUTH PLAIN {plain:primary}
+S: 235 2.7.0 *
+C: MAIL FROM:<{primary}> SIZE=5225473
+S: 552 5.3.4 *
+C: MAIL FROM:<{primary}> SIZE=5225472
+S: 250 2.1.0 *
+C: RSET
+S: 250 2.0.0 *
+C: MAIL FROM:<{primary}>
+S: 250 2.1.0 *
+C: RCPT TO:<{secondary}>
+S: 250 2.1.5 *
+C: DATA
+S: 354 *
+C: From: Primary <{primary}>
+C: To: {secondary}
+C: Subject: {run} too big
+C:
+C* 70000 0123456789012345678901234567890123456789012345678901234567890123456789012
+C: .
+S: 552 5.3.4 *
+C: NOOP
+S: 250 2.0.0 *
+C: QUIT
+S: 221 2.0.0 *

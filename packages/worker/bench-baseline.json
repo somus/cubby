@@ -1,0 +1,1788 @@
+{
+  "emails": "250000",
+  "results": {
+    "deliver merge 1 Threads of 50000, 250000 Emails": {
+      "ms": 3,
+      "rowsRead": 25,
+      "statements": 35
+    },
+    "deliver merge 2 Threads of 3, 250000 Emails": {
+      "ms": 3,
+      "rowsRead": 82,
+      "statements": 51
+    },
+    "deliver merge 10 Threads of 3, 250000 Emails": {
+      "ms": 5,
+      "rowsRead": 426,
+      "statements": 115
+    },
+    "deliver merge 50 Threads of 3, 250000 Emails": {
+      "ms": 26,
+      "rowsRead": 2146,
+      "statements": 438
+    },
+    "deliver merge 2 Threads of 5000, 250000 Emails": {
+      "ms": 29,
+      "rowsRead": 50052,
+      "statements": 51
+    },
+    "deliver merge 2 Threads of 25000, 250000 Emails": {
+      "ms": 3,
+      "rowsRead": 40035,
+      "statements": 36
+    },
+    "deliver merge 10 Threads of 5000, 250000 Emails": {
+      "ms": 5,
+      "rowsRead": 100091,
+      "statements": 36
+    },
+    "IMAP UID EXPUNGE call given 2000 UIDs, 250000 Emails": {
+      "ms": 71,
+      "rowsRead": 32022,
+      "statements": 8074
+    },
+    "Email/set destroy of 500, 250000 Emails": {
+      "ms": 60,
+      "rowsRead": 11012,
+      "statements": 8071
+    },
+    "fts purge job slice, 250000 Emails": {
+      "ms": 4,
+      "rowsRead": 13000,
+      "statements": 4
+    },
+    "IMAP UID EXPUNGE call given 2000 UIDs, Emails also in the Inbox, 250000 Emails": {
+      "ms": 70,
+      "rowsRead": 42018,
+      "statements": 10143
+    },
+    "Email/set destroy of 500, Emails also in the Inbox, 250000 Emails": {
+      "ms": 71,
+      "rowsRead": 14014,
+      "statements": 10073
+    },
+    "fts purge job slice, Emails also in the Inbox, 250000 Emails": {
+      "ms": 2,
+      "rowsRead": 6500,
+      "statements": 4
+    },
+    "IMAP UID EXPUNGE call given 2000 UIDs, 256 KiB bodies, 250000 Emails": {
+      "ms": 70,
+      "rowsRead": 32022,
+      "statements": 8074
+    },
+    "Email/set destroy of 500, 256 KiB bodies, 250000 Emails": {
+      "ms": 59,
+      "rowsRead": 11012,
+      "statements": 8071
+    },
+    "fts purge job slice, 256 KiB bodies, 250000 Emails": {
+      "ms": 83,
+      "rowsRead": 2044,
+      "statements": 4
+    },
+    "IMAP UID EXPUNGE call given 2000 UIDs, 256 KiB of addresses and file names, 250000 Emails": {
+      "ms": 68,
+      "rowsRead": 32022,
+      "statements": 8074
+    },
+    "Email/set destroy of 500, 256 KiB of addresses and file names, 250000 Emails": {
+      "ms": 56,
+      "rowsRead": 11012,
+      "statements": 8071
+    },
+    "fts purge job slice, 256 KiB of addresses and file names, 250000 Emails": {
+      "ms": 52,
+      "rowsRead": 2044,
+      "statements": 4
+    },
+    "subject fallback first, 250000 Threads": {
+      "ms": 3,
+      "rowsRead": 22,
+      "statements": 43
+    },
+    "subject fallback miss, 250000 Threads": {
+      "ms": 4,
+      "rowsRead": 3524,
+      "statements": 49
+    },
+    "subject fallback tie, 250000 Threads": {
+      "ms": 88,
+      "rowsRead": 500019,
+      "statements": 43
+    },
+    "subject fallback into a 100-Email Thread, 250000 Emails": {
+      "ms": 1,
+      "rowsRead": 22,
+      "statements": 46
+    },
+    "subject fallback into a 1000-Email Thread, 250000 Emails": {
+      "ms": 1,
+      "rowsRead": 22,
+      "statements": 46
+    },
+    "subject fallback into a 10000-Email Thread, 250000 Emails": {
+      "ms": 1,
+      "rowsRead": 22,
+      "statements": 46
+    },
+    "subject fallback into a 50000-Email Thread, 250000 Emails": {
+      "ms": 2,
+      "rowsRead": 22,
+      "statements": 46
+    },
+    "store migration v5, 250000 Emails": {
+      "ms": 4756,
+      "rowsRead": 500076,
+      "rowsWritten": 1250010,
+      "statements": 250514
+    },
+    "store migration v6, 250000 Emails": {
+      "ms": 3,
+      "rowsRead": 418,
+      "rowsWritten": 38,
+      "statements": 8
+    },
+    "store migration v7, 250000 Emails": {
+      "ms": 1,
+      "rowsRead": 137,
+      "rowsWritten": 1,
+      "statements": 4
+    },
+    "store migration v8, 250000 Emails": {
+      "ms": 3409,
+      "rowsRead": 5625092,
+      "rowsWritten": 2400014,
+      "statements": 28
+    },
+    "store migration v9, 250000 Emails": {
+      "ms": 1,
+      "rowsRead": 72,
+      "rowsWritten": 4,
+      "statements": 5
+    },
+    "store migration v10, 250000 Emails": {
+      "ms": 2,
+      "rowsRead": 216,
+      "rowsWritten": 4,
+      "statements": 6
+    },
+    "store migration v11, 250000 Emails": {
+      "ms": 1,
+      "rowsRead": 73,
+      "rowsWritten": 3,
+      "statements": 4
+    },
+    "store migration v12, 250000 Emails": {
+      "ms": 1,
+      "rowsRead": 75,
+      "rowsWritten": 2,
+      "statements": 4
+    },
+    "store migration v13, 250000 Emails": {
+      "ms": 1,
+      "rowsRead": 224,
+      "rowsWritten": 3,
+      "statements": 6
+    },
+    "store migration v14, 250000 Emails": {
+      "ms": 3,
+      "rowsRead": 533,
+      "rowsWritten": 48,
+      "statements": 15
+    },
+    "store migration v15, 250000 Emails": {
+      "ms": 1,
+      "rowsRead": 78,
+      "rowsWritten": 4,
+      "statements": 5
+    },
+    "store migration v16, 250000 Emails": {
+      "ms": 1,
+      "rowsRead": 85,
+      "rowsWritten": 11,
+      "statements": 9
+    },
+    "store migration v17, 250000 Emails": {
+      "ms": 2,
+      "rowsRead": 112,
+      "rowsWritten": 27,
+      "statements": 18
+    },
+    "store migration v18, 250000 Emails": {
+      "ms": 1,
+      "rowsRead": 102,
+      "rowsWritten": 7,
+      "statements": 7
+    },
+    "store migration v19, 250000 Emails": {
+      "ms": 675,
+      "rowsRead": 50300,
+      "rowsWritten": 25002,
+      "statements": 6
+    },
+    "store migration v20, 250000 Emails": {
+      "ms": 2,
+      "rowsRead": 130,
+      "rowsWritten": 25,
+      "statements": 16
+    },
+    "store migration v21, 250000 Emails": {
+      "ms": 1196,
+      "rowsRead": 150111,
+      "rowsWritten": 75004,
+      "statements": 75006
+    },
+    "store migration v22, 250000 Emails": {
+      "ms": 168,
+      "rowsRead": 502952,
+      "rowsWritten": 250002,
+      "statements": 5
+    },
+    "store migration v23, 250000 Emails": {
+      "ms": 760,
+      "rowsRead": 3307615,
+      "rowsWritten": 295008,
+      "statements": 10
+    },
+    "store migration v24, 250000 Emails": {
+      "ms": 22,
+      "rowsRead": 150556,
+      "rowsWritten": 75004,
+      "statements": 6
+    },
+    "store migration v25, 250000 Emails": {
+      "ms": 2,
+      "rowsRead": 126,
+      "rowsWritten": 11,
+      "statements": 9
+    },
+    "store migration v26, 250000 Emails": {
+      "ms": 1,
+      "rowsRead": 125,
+      "rowsWritten": 3,
+      "statements": 4
+    },
+    "store migration v27, 250000 Emails": {
+      "ms": 2,
+      "rowsRead": 140,
+      "rowsWritten": 19,
+      "statements": 14
+    },
+    "store migration v28, 250000 Emails": {
+      "ms": 2,
+      "rowsRead": 695,
+      "rowsWritten": 11,
+      "statements": 11
+    },
+    "store migration v29, 250000 Emails": {
+      "ms": 1,
+      "rowsRead": 140,
+      "rowsWritten": 3,
+      "statements": 4
+    },
+    "store migration v30, 250000 Emails": {
+      "ms": 17,
+      "rowsRead": 500738,
+      "rowsWritten": 9,
+      "statements": 13
+    },
+    "store migration v31, 250000 Emails": {
+      "ms": 10,
+      "rowsRead": 250587,
+      "rowsWritten": 4,
+      "statements": 8
+    },
+    "store migration v32, 250000 Emails": {
+      "ms": 2,
+      "rowsRead": 435,
+      "rowsWritten": 2,
+      "statements": 5
+    },
+    "store migration v33, 250000 Emails": {
+      "ms": 2,
+      "rowsRead": 744,
+      "rowsWritten": 10,
+      "statements": 12
+    },
+    "store migration v34, 250000 Emails": {
+      "ms": 76,
+      "rowsRead": 250602,
+      "rowsWritten": 4,
+      "statements": 7
+    },
+    "store migration v35, 250000 Emails": {
+      "ms": 1,
+      "rowsRead": 152,
+      "rowsWritten": 3,
+      "statements": 4
+    },
+    "store migration v36, 250000 Emails": {
+      "ms": 2,
+      "rowsRead": 771,
+      "rowsWritten": 6,
+      "statements": 9
+    },
+    "store migration v37, 250000 Emails": {
+      "ms": 28,
+      "rowsRead": 226268,
+      "rowsWritten": 75007,
+      "statements": 12
+    },
+    "Mailbox destroy request, 250000 Emails": {
+      "ms": 39,
+      "rowsRead": 6283,
+      "statements": 4549
+    },
+    "Mailbox destroy job slice, 250000 Emails": {
+      "ms": 33,
+      "rowsRead": 6261,
+      "statements": 4540
+    },
+    "Mailbox destroy request, Emails also in the Inbox, 250000 Emails": {
+      "ms": 13,
+      "rowsRead": 5778,
+      "statements": 2035
+    },
+    "Mailbox destroy job slice, Emails also in the Inbox, 250000 Emails": {
+      "ms": 13,
+      "rowsRead": 5755,
+      "statements": 2026
+    },
+    "Mailbox destroy request, 256 KiB bodies, 250000 Emails": {
+      "ms": 38,
+      "rowsRead": 6283,
+      "statements": 4549
+    },
+    "Mailbox destroy job slice, 256 KiB bodies, 250000 Emails": {
+      "ms": 33,
+      "rowsRead": 6261,
+      "statements": 4540
+    },
+    "500 Email updates, one-10k-thread, individual": {
+      "ms": 88,
+      "rowsRead": 11000,
+      "statements": 9500
+    },
+    "500 Email updates, one-10k-thread, batch": {
+      "ms": 26,
+      "rowsRead": 9005,
+      "statements": 3543
+    },
+    "500 Email updates, 500-short-threads, individual": {
+      "ms": 86,
+      "rowsRead": 11000,
+      "statements": 9500
+    },
+    "500 Email updates, 500-short-threads, batch": {
+      "ms": 31,
+      "rowsRead": 9504,
+      "statements": 4541
+    },
+    "500 Email updates, mixed-valid-invalid, individual": {
+      "ms": 75,
+      "rowsRead": 9600,
+      "statements": 8400
+    },
+    "500 Email updates, mixed-valid-invalid, batch": {
+      "ms": 21,
+      "rowsRead": 7906,
+      "statements": 3538
+    },
+    "deliver merging 50 Threads, 250000 Emails": {
+      "ms": 18,
+      "rowsRead": 500369,
+      "statements": 37
+    },
+    "IMAP SELECT, filling the stored state, 100000 Emails": {
+      "ms": 57,
+      "rowsRead": 300012,
+      "statements": 3
+    },
+    "IMAP SELECT, 100000 Emails": {
+      "ms": 32,
+      "rowsRead": 100006,
+      "statements": 2
+    },
+    "IMAP UID FETCH 1:* (FLAGS MODSEQ) by pages, 100000 Emails": {
+      "ms": 262,
+      "rowsRead": 500300,
+      "statements": 150
+    },
+    "IMAP delta after 500 flag changes, 100000 Emails": {
+      "ms": 1,
+      "rowsRead": 2512,
+      "statements": 4
+    },
+    "IMAP delta below the retained Changes, 100000 Emails": {
+      "ms": 28,
+      "rowsRead": 200011,
+      "statements": 5
+    },
+    "IMAP SEARCH FROM substring, 100000 Emails": {
+      "ms": 134,
+      "rowsRead": 200006,
+      "statements": 2
+    },
+    "move copy, 250000 Emails": {
+      "ms": 36919,
+      "r2Ops": 0,
+      "rowsRead": 5895936,
+      "rowsWritten": 3333346,
+      "statements": 341062
+    },
+    "move copy dearest alarm, 250000 Emails": {
+      "ms": 270
+    },
+    "restore build, 250000 Emails": {
+      "ms": 57480,
+      "r2Ops": 1481,
+      "rowsRead": 27617372,
+      "rowsWritten": 4397718,
+      "statements": 211851
+    },
+    "restore build dearest alarm, 250000 Emails": {
+      "ms": 2118
+    },
+    "restore finish, 250000 Emails": {
+      "ms": 6215,
+      "r2Ops": 0,
+      "rowsRead": 26740429,
+      "rowsWritten": 181482,
+      "statements": 3399
+    },
+    "restore finish dearest alarm, 250000 Emails": {
+      "ms": 2118,
+      "r2Ops": 0,
+      "rowsRead": 1351602,
+      "rowsWritten": 53352,
+      "statements": 168
+    },
+    "Email/import: 1 attachment of 24576 KiB (24 MiB)": {
+      "ms": 501
+    },
+    "Email/parse: 1 attachment of 24576 KiB (24 MiB)": {
+      "ms": 175
+    },
+    "Email/import: 1 dashes of 24576 KiB (24 MiB)": {
+      "ms": 596
+    },
+    "Email/parse: 1 dashes of 24576 KiB (24 MiB)": {
+      "ms": 253
+    },
+    "Email/import: 1 qp of 24576 KiB (24 MiB)": {
+      "ms": 565
+    },
+    "Email/parse: 1 qp of 24576 KiB (24 MiB)": {
+      "ms": 227
+    },
+    "Email/import: 1 urls of 24576 KiB (24 MiB)": {
+      "ms": 489
+    },
+    "Email/parse: 1 urls of 24576 KiB (24 MiB)": {
+      "ms": 141
+    },
+    "Email/import: 1 parts of 24576 KiB (24 MiB)": {
+      "ms": 107
+    },
+    "Email/parse: 1 parts of 24576 KiB (24 MiB)": {
+      "ms": 61
+    },
+    "Email/import: 12 html of 2048 KiB (24 MiB), 10 refused": {
+      "ms": 226
+    },
+    "Email/parse: 12 html of 2048 KiB (24 MiB), 12 refused": {
+      "ms": 3
+    },
+    "Email/import: 12 anchors of 2048 KiB (24 MiB), 10 refused": {
+      "ms": 187
+    },
+    "Email/parse: 12 anchors of 2048 KiB (24 MiB), 12 refused": {
+      "ms": 3
+    },
+    "Email/import: 4 html of 5120 KiB (24 MiB), 3 refused": {
+      "ms": 155
+    },
+    "Email/parse: 4 html of 5120 KiB (24 MiB), 4 refused": {
+      "ms": 2
+    },
+    "Email/import: 96 words of 256 KiB (24 MiB), 92 refused": {
+      "ms": 97
+    },
+    "Email/parse: 96 words of 256 KiB (24 MiB), 96 refused": {
+      "ms": 15
+    },
+    "Email/import: 768 words of 32 KiB (24 MiB), 733 refused": {
+      "ms": 212
+    },
+    "Email/parse: 500 words of 32 KiB (24 MiB), 500 refused": {
+      "ms": 75
+    },
+    "Email/import: 800 tiny of 2 KiB (24 MiB), 651 refused": {
+      "ms": 281
+    },
+    "Email/parse: 500 tiny of 2 KiB (24 MiB), 500 refused": {
+      "ms": 72
+    },
+    "Email/import: 96 htmlparts of 256 KiB (24 MiB), 94 refused": {
+      "ms": 127
+    },
+    "Email/parse: 96 htmlparts of 256 KiB (24 MiB), 96 refused": {
+      "ms": 16
+    },
+    "Email/import: 48 htmlparts of 512 KiB (24 MiB), 47 refused": {
+      "ms": 104
+    },
+    "Email/parse: 48 htmlparts of 512 KiB (24 MiB), 48 refused": {
+      "ms": 8
+    },
+    "Email/import: 24 attparts of 1024 KiB (24 MiB), 23 refused": {
+      "ms": 91
+    },
+    "Email/parse: 24 attparts of 1024 KiB (24 MiB), 24 refused": {
+      "ms": 5
+    },
+    "Email/import: 1 attachment of 16384 KiB (24 MiB)": {
+      "ms": 332
+    },
+    "Email/parse: 1 attachment of 16384 KiB (24 MiB)": {
+      "ms": 116
+    },
+    "Email/import: 1 worst of 25600 KiB (24 MiB)": {
+      "ms": 667
+    },
+    "Email/parse: 1 worst of 25600 KiB (24 MiB)": {
+      "ms": 263
+    },
+    "Email/set create: 1 drafts of 11926 KiB": {
+      "ms": 259
+    },
+    "Email/set create: 12 drafts of 1024 KiB, 8 refused": {
+      "ms": 112
+    },
+    "Email/set create: 200 drafts of 64 KiB, 153 refused": {
+      "ms": 241
+    },
+    "pull-import dearest slice, 1000 new tiny of 2 KiB (7 slices), 250000 Emails": {
+      "ms": 186
+    },
+    "pull-import dearest slice, 1000 held tiny of 2 KiB (1 slices), 250000 Emails": {
+      "ms": 17
+    },
+    "pull-import dearest slice, 200 new words of 32 KiB (6 slices), 250000 Emails": {
+      "ms": 145
+    },
+    "pull-import dearest slice, 200 held words of 32 KiB (1 slices), 250000 Emails": {
+      "ms": 4
+    },
+    "pull-import dearest slice, 40 new words of 256 KiB (10 slices), 250000 Emails": {
+      "ms": 153
+    },
+    "pull-import dearest slice, 40 held words of 256 KiB (1 slices), 250000 Emails": {
+      "ms": 1
+    },
+    "pull-import dearest slice, 24 new html of 2048 KiB (12 slices), 250000 Emails": {
+      "ms": 245
+    },
+    "pull-import dearest slice, 24 held html of 2048 KiB (1 slices), 250000 Emails": {
+      "ms": 1
+    },
+    "pull-import dearest slice, 8 new attachment of 5120 KiB (8 slices), 250000 Emails": {
+      "ms": 84
+    },
+    "pull-import dearest slice, 8 held attachment of 5120 KiB (1 slices), 250000 Emails": {
+      "ms": 1
+    },
+    "pull-import dearest slice, 2 new attachment of 24576 KiB (2 slices), 250000 Emails": {
+      "ms": 1157
+    },
+    "pull-import dearest slice, 2 held attachment of 24576 KiB (1 slices), 250000 Emails": {
+      "ms": 1
+    },
+    "backup dearest slice (36 slices), 250000 Emails": {
+      "ms": 295
+    },
+    "a move's export page among 2,000 full-text rows of 768 KiB": {
+      "ms": 13
+    },
+    "backup dearest slice with 200 full-text rows of 768 KiB, 250000 Emails": {
+      "ms": 351
+    },
+    "a move's export page of full-text rows of 768 KiB, 250000 Emails": {
+      "ms": 10
+    },
+    "periodic jobs' dearest alarm (37 alarms), 250000 Emails": {
+      "ms": 303
+    },
+    "IMAP SEARCH SUBJECT of every Email, 250000 Emails": {
+      "ms": 182
+    },
+    "IMAP SEARCH HEADER of every Email, 250000 Emails": {
+      "ms": 16
+    },
+    "Email/query header of every Email, 250000 Emails": {
+      "ms": 17
+    },
+    "IMAP SEARCH HEADER Message-ID of every Email, 250000 Emails": {
+      "ms": 0
+    },
+    "Email/query header Message-ID of every Email, 250000 Emails": {
+      "ms": 0
+    },
+    "IMAP SEARCH SUBJECT of empty, the most that fit, 250000 Emails": {
+      "ms": 17
+    },
+    "IMAP SEARCH FROM of empty, the most that fit, 250000 Emails": {
+      "ms": 18
+    },
+    "IMAP SEARCH 4 FROM of empty, the most that fit, 250000 Emails": {
+      "ms": 23
+    },
+    "IMAP SEARCH HEADER X of empty, the most that fit, 250000 Emails": {
+      "ms": 17
+    },
+    "IMAP SEARCH HEADER Y of empty, the most that fit, 250000 Emails": {
+      "ms": 17
+    },
+    "IMAP SEARCH 32 HEADER X of empty, the most that fit, 250000 Emails": {
+      "ms": 14
+    },
+    "Email/query header X of empty, the most that fit, 250000 Emails": {
+      "ms": 32
+    },
+    "IMAP SEARCH SUBJECT of empty fields, the most that fit, 250000 Emails": {
+      "ms": 18
+    },
+    "IMAP SEARCH FROM of empty fields, the most that fit, 250000 Emails": {
+      "ms": 22
+    },
+    "IMAP SEARCH 4 FROM of empty fields, the most that fit, 250000 Emails": {
+      "ms": 36
+    },
+    "IMAP SEARCH HEADER X of empty fields, the most that fit, 250000 Emails": {
+      "ms": 198
+    },
+    "IMAP SEARCH HEADER Y of empty fields, the most that fit, 250000 Emails": {
+      "ms": 115
+    },
+    "IMAP SEARCH 32 HEADER X of empty fields, the most that fit, 250000 Emails": {
+      "ms": 181
+    },
+    "Email/query header X of empty fields, the most that fit, 250000 Emails": {
+      "ms": 186
+    },
+    "IMAP SEARCH SUBJECT of empty fields with bare LF, the most that fit, 250000 Emails": {
+      "ms": 19
+    },
+    "IMAP SEARCH FROM of empty fields with bare LF, the most that fit, 250000 Emails": {
+      "ms": 22
+    },
+    "IMAP SEARCH 4 FROM of empty fields with bare LF, the most that fit, 250000 Emails": {
+      "ms": 37
+    },
+    "IMAP SEARCH HEADER X of empty fields with bare LF, the most that fit, 250000 Emails": {
+      "ms": 248
+    },
+    "IMAP SEARCH HEADER Y of empty fields with bare LF, the most that fit, 250000 Emails": {
+      "ms": 144
+    },
+    "IMAP SEARCH 32 HEADER X of empty fields with bare LF, the most that fit, 250000 Emails": {
+      "ms": 231
+    },
+    "Email/query header X of empty fields with bare LF, the most that fit, 250000 Emails": {
+      "ms": 237
+    },
+    "IMAP SEARCH SUBJECT of empty fields with bare LF and no colon, the most that fit, 250000 Emails": {
+      "ms": 18
+    },
+    "IMAP SEARCH FROM of empty fields with bare LF and no colon, the most that fit, 250000 Emails": {
+      "ms": 21
+    },
+    "IMAP SEARCH 4 FROM of empty fields with bare LF and no colon, the most that fit, 250000 Emails": {
+      "ms": 36
+    },
+    "IMAP SEARCH HEADER X of empty fields with bare LF and no colon, the most that fit, 250000 Emails": {
+      "ms": 78
+    },
+    "IMAP SEARCH HEADER Y of empty fields with bare LF and no colon, the most that fit, 250000 Emails": {
+      "ms": 78
+    },
+    "IMAP SEARCH 32 HEADER X of empty fields with bare LF and no colon, the most that fit, 250000 Emails": {
+      "ms": 67
+    },
+    "Email/query header X of empty fields with bare LF and no colon, the most that fit, 250000 Emails": {
+      "ms": 75
+    },
+    "IMAP SEARCH SUBJECT of encoded words, the most that fit, 250000 Emails": {
+      "ms": 20
+    },
+    "IMAP SEARCH FROM of encoded words, the most that fit, 250000 Emails": {
+      "ms": 23
+    },
+    "IMAP SEARCH 4 FROM of encoded words, the most that fit, 250000 Emails": {
+      "ms": 37
+    },
+    "IMAP SEARCH HEADER X of encoded words, the most that fit, 250000 Emails": {
+      "ms": 179
+    },
+    "IMAP SEARCH HEADER Y of encoded words, the most that fit, 250000 Emails": {
+      "ms": 29
+    },
+    "IMAP SEARCH 32 HEADER X of encoded words, the most that fit, 250000 Emails": {
+      "ms": 162
+    },
+    "Email/query header X of encoded words, the most that fit, 250000 Emails": {
+      "ms": 157
+    },
+    "IMAP SEARCH SUBJECT of encoded words alternating CJK charsets, the most that fit, 250000 Emails": {
+      "ms": 19
+    },
+    "IMAP SEARCH FROM of encoded words alternating CJK charsets, the most that fit, 250000 Emails": {
+      "ms": 23
+    },
+    "IMAP SEARCH 4 FROM of encoded words alternating CJK charsets, the most that fit, 250000 Emails": {
+      "ms": 36
+    },
+    "IMAP SEARCH HEADER X of encoded words alternating CJK charsets, the most that fit, 250000 Emails": {
+      "ms": 142
+    },
+    "IMAP SEARCH HEADER Y of encoded words alternating CJK charsets, the most that fit, 250000 Emails": {
+      "ms": 16
+    },
+    "IMAP SEARCH 32 HEADER X of encoded words alternating CJK charsets, the most that fit, 250000 Emails": {
+      "ms": 125
+    },
+    "Email/query header X of encoded words alternating CJK charsets, the most that fit, 250000 Emails": {
+      "ms": 134
+    },
+    "IMAP SEARCH SUBJECT of encoded words alternating CJK charsets, short fields, the most that fit, 250000 Emails": {
+      "ms": 18
+    },
+    "IMAP SEARCH FROM of encoded words alternating CJK charsets, short fields, the most that fit, 250000 Emails": {
+      "ms": 22
+    },
+    "IMAP SEARCH 4 FROM of encoded words alternating CJK charsets, short fields, the most that fit, 250000 Emails": {
+      "ms": 37
+    },
+    "IMAP SEARCH HEADER X of encoded words alternating CJK charsets, short fields, the most that fit, 250000 Emails": {
+      "ms": 181
+    },
+    "IMAP SEARCH HEADER Y of encoded words alternating CJK charsets, short fields, the most that fit, 250000 Emails": {
+      "ms": 33
+    },
+    "IMAP SEARCH 32 HEADER X of encoded words alternating CJK charsets, short fields, the most that fit, 250000 Emails": {
+      "ms": 168
+    },
+    "Email/query header X of encoded words alternating CJK charsets, short fields, the most that fit, 250000 Emails": {
+      "ms": 173
+    },
+    "IMAP SEARCH SUBJECT of encoded words folded, the most that fit, 250000 Emails": {
+      "ms": 18
+    },
+    "IMAP SEARCH FROM of encoded words folded, the most that fit, 250000 Emails": {
+      "ms": 22
+    },
+    "IMAP SEARCH 4 FROM of encoded words folded, the most that fit, 250000 Emails": {
+      "ms": 37
+    },
+    "IMAP SEARCH HEADER X of encoded words folded, the most that fit, 250000 Emails": {
+      "ms": 53
+    },
+    "IMAP SEARCH HEADER Y of encoded words folded, the most that fit, 250000 Emails": {
+      "ms": 12
+    },
+    "IMAP SEARCH 32 HEADER X of encoded words folded, the most that fit, 250000 Emails": {
+      "ms": 48
+    },
+    "Email/query header X of encoded words folded, the most that fit, 250000 Emails": {
+      "ms": 19
+    },
+    "IMAP SEARCH SUBJECT of encoded words in Latin-2, the most that fit, 250000 Emails": {
+      "ms": 19
+    },
+    "IMAP SEARCH FROM of encoded words in Latin-2, the most that fit, 250000 Emails": {
+      "ms": 22
+    },
+    "IMAP SEARCH 4 FROM of encoded words in Latin-2, the most that fit, 250000 Emails": {
+      "ms": 37
+    },
+    "IMAP SEARCH HEADER X of encoded words in Latin-2, the most that fit, 250000 Emails": {
+      "ms": 151
+    },
+    "IMAP SEARCH HEADER Y of encoded words in Latin-2, the most that fit, 250000 Emails": {
+      "ms": 28
+    },
+    "IMAP SEARCH 32 HEADER X of encoded words in Latin-2, the most that fit, 250000 Emails": {
+      "ms": 137
+    },
+    "Email/query header X of encoded words in Latin-2, the most that fit, 250000 Emails": {
+      "ms": 142
+    },
+    "IMAP SEARCH SUBJECT of encoded words in an unknown charset, the most that fit, 250000 Emails": {
+      "ms": 18
+    },
+    "IMAP SEARCH FROM of encoded words in an unknown charset, the most that fit, 250000 Emails": {
+      "ms": 22
+    },
+    "IMAP SEARCH 4 FROM of encoded words in an unknown charset, the most that fit, 250000 Emails": {
+      "ms": 37
+    },
+    "IMAP SEARCH HEADER X of encoded words in an unknown charset, the most that fit, 250000 Emails": {
+      "ms": 231
+    },
+    "IMAP SEARCH HEADER Y of encoded words in an unknown charset, the most that fit, 250000 Emails": {
+      "ms": 43
+    },
+    "IMAP SEARCH 32 HEADER X of encoded words in an unknown charset, the most that fit, 250000 Emails": {
+      "ms": 211
+    },
+    "Email/query header X of encoded words in an unknown charset, the most that fit, 250000 Emails": {
+      "ms": 220
+    },
+    "IMAP SEARCH SUBJECT of encoded words in an unknown charset on one line, the most that fit, 250000 Emails": {
+      "ms": 19
+    },
+    "IMAP SEARCH FROM of encoded words in an unknown charset on one line, the most that fit, 250000 Emails": {
+      "ms": 22
+    },
+    "IMAP SEARCH 4 FROM of encoded words in an unknown charset on one line, the most that fit, 250000 Emails": {
+      "ms": 37
+    },
+    "IMAP SEARCH HEADER X of encoded words in an unknown charset on one line, the most that fit, 250000 Emails": {
+      "ms": 96
+    },
+    "IMAP SEARCH HEADER Y of encoded words in an unknown charset on one line, the most that fit, 250000 Emails": {
+      "ms": 8
+    },
+    "IMAP SEARCH 32 HEADER X of encoded words in an unknown charset on one line, the most that fit, 250000 Emails": {
+      "ms": 84
+    },
+    "Email/query header X of encoded words in an unknown charset on one line, the most that fit, 250000 Emails": {
+      "ms": 93
+    },
+    "IMAP SEARCH SUBJECT of long NFKD expansions, the most that fit, 250000 Emails": {
+      "ms": 146
+    },
+    "IMAP SEARCH FROM of long NFKD expansions, the most that fit, 250000 Emails": {
+      "ms": 94
+    },
+    "IMAP SEARCH 4 FROM of long NFKD expansions, the most that fit, 250000 Emails": {
+      "ms": 74
+    },
+    "IMAP SEARCH HEADER X of long NFKD expansions, the most that fit, 250000 Emails": {
+      "ms": 152
+    },
+    "IMAP SEARCH HEADER Y of long NFKD expansions, the most that fit, 250000 Emails": {
+      "ms": 50
+    },
+    "IMAP SEARCH 32 HEADER X of long NFKD expansions, the most that fit, 250000 Emails": {
+      "ms": 102
+    },
+    "Email/query header X of long NFKD expansions, the most that fit, 250000 Emails": {
+      "ms": 51
+    },
+    "IMAP SEARCH SUBJECT of long non-ASCII, the most that fit, 250000 Emails": {
+      "ms": 79
+    },
+    "IMAP SEARCH FROM of long non-ASCII, the most that fit, 250000 Emails": {
+      "ms": 50
+    },
+    "IMAP SEARCH 4 FROM of long non-ASCII, the most that fit, 250000 Emails": {
+      "ms": 36
+    },
+    "IMAP SEARCH HEADER X of long non-ASCII, the most that fit, 250000 Emails": {
+      "ms": 73
+    },
+    "IMAP SEARCH HEADER Y of long non-ASCII, the most that fit, 250000 Emails": {
+      "ms": 21
+    },
+    "IMAP SEARCH 32 HEADER X of long non-ASCII, the most that fit, 250000 Emails": {
+      "ms": 50
+    },
+    "Email/query header X of long non-ASCII, the most that fit, 250000 Emails": {
+      "ms": 17
+    },
+    "IMAP SEARCH SUBJECT of many short addresses, the most that fit, 250000 Emails": {
+      "ms": 21
+    },
+    "IMAP SEARCH FROM of many short addresses, the most that fit, 250000 Emails": {
+      "ms": 148
+    },
+    "IMAP SEARCH 4 FROM of many short addresses, the most that fit, 250000 Emails": {
+      "ms": 125
+    },
+    "IMAP SEARCH HEADER X of many short addresses, the most that fit, 250000 Emails": {
+      "ms": 17
+    },
+    "IMAP SEARCH HEADER Y of many short addresses, the most that fit, 250000 Emails": {
+      "ms": 17
+    },
+    "IMAP SEARCH 32 HEADER X of many short addresses, the most that fit, 250000 Emails": {
+      "ms": 8
+    },
+    "Email/query header X of many short addresses, the most that fit, 250000 Emails": {
+      "ms": 14
+    },
+    "IMAP SEARCH SUBJECT of short ASCII fields, the most that fit, 250000 Emails": {
+      "ms": 18
+    },
+    "IMAP SEARCH FROM of short ASCII fields, the most that fit, 250000 Emails": {
+      "ms": 22
+    },
+    "IMAP SEARCH 4 FROM of short ASCII fields, the most that fit, 250000 Emails": {
+      "ms": 37
+    },
+    "IMAP SEARCH HEADER X of short ASCII fields, the most that fit, 250000 Emails": {
+      "ms": 151
+    },
+    "IMAP SEARCH HEADER Y of short ASCII fields, the most that fit, 250000 Emails": {
+      "ms": 88
+    },
+    "IMAP SEARCH 32 HEADER X of short ASCII fields, the most that fit, 250000 Emails": {
+      "ms": 137
+    },
+    "Email/query header X of short ASCII fields, the most that fit, 250000 Emails": {
+      "ms": 136
+    },
+    "IMAP SEARCH SUBJECT of short non-ASCII fields, the most that fit, 250000 Emails": {
+      "ms": 19
+    },
+    "IMAP SEARCH FROM of short non-ASCII fields, the most that fit, 250000 Emails": {
+      "ms": 22
+    },
+    "IMAP SEARCH 4 FROM of short non-ASCII fields, the most that fit, 250000 Emails": {
+      "ms": 37
+    },
+    "IMAP SEARCH HEADER X of short non-ASCII fields, the most that fit, 250000 Emails": {
+      "ms": 207
+    },
+    "IMAP SEARCH HEADER Y of short non-ASCII fields, the most that fit, 250000 Emails": {
+      "ms": 90
+    },
+    "IMAP SEARCH 32 HEADER X of short non-ASCII fields, the most that fit, 250000 Emails": {
+      "ms": 183
+    },
+    "Email/query header X of short non-ASCII fields, the most that fit, 250000 Emails": {
+      "ms": 150
+    },
+    "IMAP SEARCH SUBJECT of typical, the most that fit, 250000 Emails": {
+      "ms": 260
+    },
+    "IMAP SEARCH FROM of typical, the most that fit, 250000 Emails": {
+      "ms": 276
+    },
+    "IMAP SEARCH 4 FROM of typical, the most that fit, 250000 Emails": {
+      "ms": 111
+    },
+    "IMAP SEARCH HEADER X of typical, the most that fit, 250000 Emails": {
+      "ms": 17
+    },
+    "IMAP SEARCH HEADER Y of typical, the most that fit, 250000 Emails": {
+      "ms": 17
+    },
+    "IMAP SEARCH 32 HEADER X of typical, the most that fit, 250000 Emails": {
+      "ms": 8
+    },
+    "Email/query header X of typical, the most that fit, 250000 Emails": {
+      "ms": 14
+    },
+    "IMAP SEARCH ALL, 250000 Emails": {
+      "ms": 94
+    },
+    "IMAP SEARCH UNSEEN, 250000 Emails": {
+      "ms": 129
+    },
+    "IMAP SEARCH FLAGGED, 250000 Emails": {
+      "ms": 78
+    },
+    "IMAP SEARCH UNSEEN UNDELETED, 250000 Emails": {
+      "ms": 134
+    },
+    "IMAP SEARCH UID 1:1000 UNSEEN, 250000 Emails": {
+      "ms": 1
+    },
+    "Email/query notKeyword $seen, 250000 Emails": {
+      "ms": 48
+    },
+    "Email/query inMailbox and notKeyword $seen, 250000 Emails": {
+      "ms": 68
+    },
+    "IMAP SEARCH 4 NOT KEYWORD, 250000 Emails": {
+      "ms": 0
+    },
+    "IMAP SEARCH 31 NOT KEYWORD, 250000 Emails": {
+      "ms": 0
+    },
+    "IMAP SEARCH OR of 63 KEYWORD, 250000 Emails": {
+      "ms": 0
+    },
+    "Email/query 8 hasKeyword ORed, 250000 Emails": {
+      "ms": 0
+    },
+    "Email/query 63 hasKeyword ORed, 250000 Emails": {
+      "ms": 0
+    },
+    "Email/query 16 someInThreadHaveKeyword ORed, 250000 Emails": {
+      "ms": 0
+    },
+    "Email/query 16 inMailbox ORed, 250000 Emails": {
+      "ms": 0
+    },
+    "IMAP SEARCH 3 NOT KEYWORD, 250000 Emails": {
+      "ms": 247
+    },
+    "IMAP SEARCH UID 1:14162 OR of 61 KEYWORD, 250000 Emails": {
+      "ms": 203
+    },
+    "Email/query 3 hasKeyword ORed, the oldest Email matching, 250000 Emails": {
+      "ms": 239
+    },
+    "Email/query someInThreadHaveKeyword, the oldest Thread matching, 250000 Emails": {
+      "ms": 0
+    },
+    "Email/query someInThreadHaveKeyword and hasKeyword ORed, 250000 Emails": {
+      "ms": 101
+    },
+    "IMAP SEARCH OR of 63 LARGER, 250000 Emails": {
+      "ms": 169
+    },
+    "IMAP SEARCH OR of 63 DELETED, 250000 Emails": {
+      "ms": 131
+    },
+    "Email/query sorted by 16 hasKeyword, unbudgeted, 250000 Emails": {
+      "ms": 711
+    },
+    "Email/query sorted by 8 someInThreadHaveKeyword, unbudgeted, 250000 Emails": {
+      "ms": 130
+    },
+    "Email/query sorted by 1 someInThreadHaveKeyword, 250000 Emails": {
+      "ms": 55
+    },
+    "Email/query a Mailbox of 2,000 and 3 notKeyword, 250000 Emails": {
+      "ms": 2
+    },
+    "Email/query someInThreadHaveKeyword $seen, a Thread of 20000, 250000 Emails": {
+      "ms": 100
+    },
+    "Email/query allInThreadHaveKeyword $seen, a Thread of 20000, 250000 Emails": {
+      "ms": 165
+    },
+    "Email/query allInThreadHaveKeyword $seen and hasKeyword ORed, a Thread of 20000, 250000 Emails": {
+      "ms": 250
+    },
+    "Email/query allInThreadHaveKeyword of 4 Keywords ORed, a Thread of 20000, unbudgeted, 250000 Emails": {
+      "ms": 650
+    },
+    "Email/query noneInThreadHaveKeyword $flagged, a Thread of 20000, 250000 Emails": {
+      "ms": 55
+    },
+    "Email/query someInThreadHaveKeyword $seen as a User, 250000 Emails": {
+      "ms": 207
+    },
+    "Email/query someInThreadHaveKeyword $seen and hasKeyword ORed as a User, 250000 Emails": {
+      "ms": 202
+    },
+    "Email/query allInThreadHaveKeyword $seen as a User, 250000 Emails": {
+      "ms": 196
+    },
+    "Email/query allInThreadHaveKeyword $seen and hasKeyword ORed as a User, 250000 Emails": {
+      "ms": 232
+    },
+    "Email/query noneInThreadHaveKeyword $seen as a User, 250000 Emails": {
+      "ms": 230
+    },
+    "Email/query noneInThreadHaveKeyword $seen and hasKeyword ORed as a User, 250000 Emails": {
+      "ms": 313
+    },
+    "Email/query sorted by allInThreadHaveKeyword $seen as a User, 250000 Emails": {
+      "ms": 126
+    },
+    "Email/query noneInThreadHaveKeyword $flagged from an anchor as a User, 250000 Emails": {
+      "ms": 178
+    },
+    "Email/query someInThreadHaveKeyword $seen as a sharee, 250000 Emails": {
+      "ms": 326
+    },
+    "Email/query someInThreadHaveKeyword $seen and hasKeyword ORed as a sharee, 250000 Emails": {
+      "ms": 331
+    },
+    "Email/query allInThreadHaveKeyword $seen as a sharee, 250000 Emails": {
+      "ms": 318
+    },
+    "Email/query allInThreadHaveKeyword $seen and hasKeyword ORed as a sharee, 250000 Emails": {
+      "ms": 353
+    },
+    "Email/query noneInThreadHaveKeyword $seen as a sharee, 250000 Emails": {
+      "ms": 318
+    },
+    "Email/query noneInThreadHaveKeyword $seen and hasKeyword ORed as a sharee, 250000 Emails": {
+      "ms": 356
+    },
+    "Email/query sorted by allInThreadHaveKeyword $seen as a sharee, 250000 Emails": {
+      "ms": 221
+    },
+    "Email/query noneInThreadHaveKeyword $flagged from an anchor as a sharee, 250000 Emails": {
+      "ms": 456
+    },
+    "directory switch snapshot dearest slice, 233012 rows": {
+      "ms": 248,
+      "r2Ops": 2,
+      "rowsRead": 30728,
+      "rowsWritten": 0,
+      "statements": 332
+    },
+    "directory switch snapshot all slices, 233012 rows": {
+      "ms": 2294,
+      "r2Ops": 17,
+      "rowsRead": 472925,
+      "rowsWritten": 0,
+      "statements": 5071
+    },
+    "directory replay dearest step, 233012 rows": {
+      "ms": 179,
+      "r2Ops": 3,
+      "rowsRead": 77182,
+      "rowsWritten": 33130,
+      "statements": 7828
+    },
+    "directory replay all steps, 233012 rows": {
+      "ms": 7424,
+      "r2Ops": 215,
+      "rowsRead": 750550,
+      "rowsWritten": 888022,
+      "statements": 241247
+    },
+    "directory switch live digest dearest slice, 233012 rows": {
+      "ms": 175,
+      "r2Ops": 0,
+      "rowsRead": 30728,
+      "rowsWritten": 0,
+      "statements": 332
+    },
+    "directory switch live digest all slices, 233012 rows": {
+      "ms": 1465,
+      "r2Ops": 0,
+      "rowsRead": 472925,
+      "rowsWritten": 0,
+      "statements": 5071
+    },
+    "directory facts and report, 233012 rows": {
+      "ms": 65,
+      "r2Ops": 0,
+      "rowsRead": 61000,
+      "rowsWritten": 0,
+      "statements": 5
+    },
+    "directory backup dearest slice, 233012 rows": {
+      "ms": 225,
+      "r2Ops": 2,
+      "rowsRead": 30728,
+      "rowsWritten": 0,
+      "statements": 332
+    },
+    "directory backup all slices, 233012 rows": {
+      "ms": 2274,
+      "r2Ops": 17,
+      "rowsRead": 472925,
+      "rowsWritten": 0,
+      "statements": 5071
+    },
+    "directory migration v6, 10000 app passwords": {
+      "ms": 0,
+      "rowsRead": 167,
+      "rowsWritten": 3,
+      "statements": 5
+    },
+    "directory dearest alarm, every job due": {
+      "ms": 271,
+      "r2Ops": 2,
+      "rowsRead": 53963,
+      "rowsWritten": 797,
+      "statements": 2204
+    },
+    "directory alarm all runs, every job due": {
+      "ms": 2336,
+      "r2Ops": 18,
+      "rowsRead": 495421,
+      "rowsWritten": 797,
+      "statements": 7192
+    },
+    "ContactCard/get of 500 cards near 256 KiB": {
+      "ms": 9,
+      "rowsRead": 4001,
+      "statements": 4
+    },
+    "Email/queryChanges all, 0 changed, collapse false, 250000 Emails": {
+      "ms": 0,
+      "rowsRead": 6,
+      "statements": 3
+    },
+    "Email/queryChanges all, 0 changed, collapse true, 250000 Emails": {
+      "ms": 0,
+      "rowsRead": 10,
+      "statements": 4
+    },
+    "Email/queryChanges all, 1 changed, collapse false, 250000 Emails": {
+      "ms": 94,
+      "rowsRead": 9,
+      "statements": 4
+    },
+    "Email/queryChanges all, 1 changed, collapse true, 250000 Emails": {
+      "ms": 110,
+      "rowsRead": 19,
+      "statements": 8
+    },
+    "Email/queryChanges all, 50 changed, collapse false, 250000 Emails": {
+      "ms": 72,
+      "rowsRead": 58,
+      "statements": 4
+    },
+    "Email/queryChanges all, 50 changed, collapse true, 250000 Emails": {
+      "ms": 88,
+      "rowsRead": 248,
+      "statements": 8
+    },
+    "Email/queryChanges inbox, 0 changed, collapse false, 250000 Emails": {
+      "ms": 0,
+      "rowsRead": 7,
+      "statements": 4
+    },
+    "Email/queryChanges inbox, 0 changed, collapse true, 250000 Emails": {
+      "ms": 0,
+      "rowsRead": 11,
+      "statements": 5
+    },
+    "Email/queryChanges inbox, 1 changed, collapse false, 250000 Emails": {
+      "ms": 1,
+      "rowsRead": 10,
+      "statements": 5
+    },
+    "Email/queryChanges inbox, 1 changed, collapse true, 250000 Emails": {
+      "ms": 0,
+      "rowsRead": 19,
+      "statements": 8
+    },
+    "Email/queryChanges inbox, 50 changed, collapse false, 250000 Emails": {
+      "ms": 1,
+      "rowsRead": 59,
+      "statements": 5
+    },
+    "Email/queryChanges inbox, 50 changed, collapse true, 250000 Emails": {
+      "ms": 1,
+      "rowsRead": 248,
+      "statements": 8
+    },
+    "Email/queryChanges archive, 0 changed, collapse false, 250000 Emails": {
+      "ms": 0,
+      "rowsRead": 7,
+      "statements": 4
+    },
+    "Email/queryChanges archive, 0 changed, collapse true, 250000 Emails": {
+      "ms": 0,
+      "rowsRead": 11,
+      "statements": 5
+    },
+    "Email/queryChanges archive, 1 changed, collapse false, 250000 Emails": {
+      "ms": 85,
+      "rowsRead": 10,
+      "statements": 5
+    },
+    "Email/queryChanges archive, 1 changed, collapse true, 250000 Emails": {
+      "ms": 118,
+      "rowsRead": 20,
+      "statements": 9
+    },
+    "Email/queryChanges archive, 50 changed, collapse false, 250000 Emails": {
+      "ms": 177,
+      "rowsRead": 59,
+      "statements": 5
+    },
+    "Email/queryChanges archive, 50 changed, collapse true, 250000 Emails": {
+      "ms": 125,
+      "rowsRead": 249,
+      "statements": 9
+    },
+    "Email/query unread Archive as a User with 0 own rows, 250000 Emails": {
+      "ms": 64,
+      "rowsRead": 475117,
+      "statements": 5
+    },
+    "Email/query unread Archive as a User with 50000 own rows, 250000 Emails": {
+      "ms": 96,
+      "rowsRead": 500119,
+      "statements": 5
+    },
+    "Email/query unread Archive as a User with 250000 own rows, 250000 Emails": {
+      "ms": 76,
+      "rowsRead": 600362,
+      "statements": 5
+    },
+    "forget a User with 250000 own rows, 250000 Emails": {
+      "ms": 1,
+      "rowsRead": 26,
+      "statements": 18
+    },
+    "seen gc: one slice, 250000 Emails": {
+      "ms": 7,
+      "rowsRead": 25004,
+      "statements": 5
+    },
+    "restore repair of 1000000 own rows, dearest window, 250000 Emails": {
+      "ms": 38,
+      "rowsRead": 2000006,
+      "statements": 2
+    },
+    "Bulwark label counts, 250000 Emails": {
+      "ms": 108,
+      "rowsRead": 285505,
+      "statements": 48
+    },
+    "Bulwark Mailbox page with a total: inbox, 250000 Emails": {
+      "ms": 1,
+      "rowsRead": 2704,
+      "statements": 3
+    },
+    "Bulwark Mailbox page Thread/get: inbox, 250000 Emails": {
+      "ms": 0,
+      "rowsRead": 173,
+      "statements": 2
+    },
+    "Bulwark Mailbox page with a total: archive, 250000 Emails": {
+      "ms": 1,
+      "rowsRead": 109,
+      "statements": 3
+    },
+    "Bulwark Mailbox page Thread/get: archive, 250000 Emails": {
+      "ms": 1,
+      "rowsRead": 170,
+      "statements": 2
+    },
+    "contact domains job, dearest run, 10000 contacts": {
+      "ms": 25,
+      "rowsRead": 1500,
+      "rowsWritten": 3000,
+      "statements": 3001
+    },
+    "deliver from a@brand1.com, 10000 contacts": {
+      "ms": 3,
+      "rowsRead": 35,
+      "statements": 60
+    },
+    "deliver from unknown@unrelated.net, 10000 contacts": {
+      "ms": 2,
+      "rowsRead": 41,
+      "statements": 59
+    },
+    "contact domains job, dearest run, 100000 contacts": {
+      "ms": 29,
+      "rowsRead": 1500,
+      "rowsWritten": 3000,
+      "statements": 3001
+    },
+    "deliver from a@brand1.com, 100000 contacts": {
+      "ms": 3,
+      "rowsRead": 35,
+      "statements": 60
+    },
+    "deliver from unknown@unrelated.net, 100000 contacts": {
+      "ms": 2,
+      "rowsRead": 41,
+      "statements": 59
+    },
+    "contact domains job, dearest run, 500000 contacts": {
+      "ms": 199,
+      "rowsRead": 1500,
+      "rowsWritten": 3000,
+      "statements": 3001
+    },
+    "deliver from a@brand1.com, 500000 contacts": {
+      "ms": 2,
+      "rowsRead": 35,
+      "statements": 60
+    },
+    "deliver from unknown@unrelated.net, 500000 contacts": {
+      "ms": 2,
+      "rowsRead": 41,
+      "statements": 59
+    },
+    "Email/query text common prefix, 250000 Emails": {
+      "ms": 31,
+      "rowsRead": 150979,
+      "statements": 6
+    },
+    "Email/query text phrase, 250000 Emails": {
+      "ms": 5,
+      "rowsRead": 17335,
+      "statements": 5
+    },
+    "Email/query text rare word, 250000 Emails": {
+      "ms": 1,
+      "rowsRead": 563,
+      "statements": 5
+    },
+    "Email/query text common prefix with total, 250000 Emails": {
+      "ms": 32,
+      "rowsRead": 293660,
+      "statements": 6
+    },
+    "Email/query text common prefix and from with total, 250000 Emails": {
+      "ms": 52,
+      "rowsRead": 440481,
+      "statements": 6
+    },
+    "Email/query text common prefix in Archive with total, 250000 Emails": {
+      "ms": 59,
+      "rowsRead": 419837,
+      "statements": 5
+    },
+    "Email/query text common prefix in Inbox with total, 250000 Emails": {
+      "ms": 63,
+      "rowsRead": 295942,
+      "statements": 5
+    },
+    "Email/query text common prefix outside Trash and Junk with total, 250000 Emails": {
+      "ms": 172,
+      "rowsRead": 567428,
+      "statements": 5
+    },
+    "Email/query text rare word with total, 250000 Emails": {
+      "ms": 1,
+      "rowsRead": 1063,
+      "statements": 6
+    },
+    "Email/queryChanges stream, 1 changed, collapse false, 250000 Emails": {
+      "ms": 91,
+      "rowsRead": 125010,
+      "statements": 5
+    },
+    "Email/queryChanges stream, 1 changed, collapse true, 250000 Emails": {
+      "ms": 92,
+      "rowsRead": 250019,
+      "statements": 9
+    },
+    "Email/queryChanges stream, 50 changed, collapse false, 250000 Emails": {
+      "ms": 74,
+      "rowsRead": 125059,
+      "statements": 5
+    },
+    "Email/queryChanges stream, 50 changed, collapse true, 250000 Emails": {
+      "ms": 89,
+      "rowsRead": 250248,
+      "statements": 9
+    },
+    "Account Email/queryChanges, 250000 Emails": {
+      "ms": 2,
+      "rowsRead": 13,
+      "statements": 10
+    },
+    "Account Mailbox/set, 250000 Emails": {
+      "ms": 2,
+      "rowsRead": 47,
+      "statements": 22
+    },
+    "Account Email/queryChanges, 250000 Emails, 500 extra Mailboxes and Shares": {
+      "ms": 1,
+      "rowsRead": 13,
+      "statements": 10
+    },
+    "Account Mailbox/set, 250000 Emails, 500 extra Mailboxes and Shares": {
+      "ms": 7,
+      "rowsRead": 1047,
+      "statements": 22
+    },
+    "IMAP SEARCH NOT HEADER, 100000 Emails": {
+      "ms": 878,
+      "rowsRead": 200006,
+      "statements": 2
+    },
+    "calendar month view: get, 500 events": {
+      "ms": 11,
+      "rowsRead": 164,
+      "statements": 6
+    },
+    "calendar month view: hydrate, 500 events": {
+      "ms": 2,
+      "rowsRead": 108,
+      "statements": 6
+    },
+    "calendar month view: query, 500 events": {
+      "ms": 10,
+      "rowsRead": 415,
+      "statements": 2
+    },
+    "calendar month view scrolled 240 days on: get, 500 events": {
+      "ms": 42,
+      "rowsRead": 428,
+      "statements": 12
+    },
+    "calendar month view scrolled 240 days on: hydrate, 500 events": {
+      "ms": 3,
+      "rowsRead": 152,
+      "statements": 6
+    },
+    "calendar month view scrolled 240 days on: query, 500 events": {
+      "ms": 9,
+      "rowsRead": 479,
+      "statements": 2
+    },
+    "calendar month view scrolled to the cap: get, 500 events": {
+      "ms": 64,
+      "rowsRead": 932,
+      "statements": 30
+    },
+    "calendar month view scrolled to the cap: hydrate, 500 events": {
+      "ms": 2,
+      "rowsRead": 240,
+      "statements": 6
+    },
+    "calendar month view scrolled to the cap: query, 500 events": {
+      "ms": 42,
+      "rowsRead": 1506,
+      "statements": 6
+    },
+    "calendar upcoming year, first 500: get, 500 events": {
+      "ms": 14,
+      "rowsRead": 256,
+      "statements": 6
+    },
+    "calendar upcoming year, first 500: hydrate, 500 events": {
+      "ms": 2,
+      "rowsRead": 124,
+      "statements": 6
+    },
+    "calendar upcoming year, first 500: query, 500 events": {
+      "ms": 9,
+      "rowsRead": 502,
+      "statements": 2
+    },
+    "calendar search 'room 12', newest first, 50, 500 events": {
+      "ms": 4,
+      "rowsRead": 502,
+      "statements": 2
+    },
+    "calendar month view: get, 2000 events": {
+      "ms": 26,
+      "rowsRead": 688,
+      "statements": 12
+    },
+    "calendar month view: hydrate, 2000 events": {
+      "ms": 4,
+      "rowsRead": 388,
+      "statements": 6
+    },
+    "calendar month view: query, 2000 events": {
+      "ms": 11,
+      "rowsRead": 1665,
+      "statements": 2
+    },
+    "calendar month view scrolled 240 days on: get, 2000 events": {
+      "ms": 96,
+      "rowsRead": 1700,
+      "statements": 48
+    },
+    "calendar month view scrolled 240 days on: hydrate, 2000 events": {
+      "ms": 2,
+      "rowsRead": 592,
+      "statements": 6
+    },
+    "calendar month view scrolled 240 days on: query, 2000 events": {
+      "ms": 86,
+      "rowsRead": 7592,
+      "statements": 8
+    },
+    "calendar month view scrolled to the cap: fallback, 2000 events": {
+      "ms": 14,
+      "rowsRead": 2002,
+      "statements": 2
+    },
+    "calendar month view scrolled to the cap: get, 2000 events": {
+      "ms": 13,
+      "rowsRead": 3668,
+      "statements": 12
+    },
+    "calendar month view scrolled to the cap: query, 2000 events": {
+      "ms": 46,
+      "rowsRead": 1969,
+      "statements": 2
+    },
+    "calendar upcoming year, first 500: get, 2000 events": {
+      "ms": 12,
+      "rowsRead": 508,
+      "statements": 6
+    },
+    "calendar upcoming year, first 500: hydrate, 2000 events": {
+      "ms": 2,
+      "rowsRead": 344,
+      "statements": 6
+    },
+    "calendar upcoming year, first 500: query, 2000 events": {
+      "ms": 27,
+      "rowsRead": 2002,
+      "statements": 2
+    },
+    "calendar search 'room 12', newest first, 50, 2000 events": {
+      "ms": 6,
+      "rowsRead": 2002,
+      "statements": 2
+    },
+    "calendar month view: get, 10000 events": {
+      "ms": 123,
+      "rowsRead": 3284,
+      "statements": 60
+    },
+    "calendar month view: hydrate, 10000 events": {
+      "ms": 4,
+      "rowsRead": 1804,
+      "statements": 6
+    },
+    "calendar month view: query, 10000 events": {
+      "ms": 213,
+      "rowsRead": 41705,
+      "statements": 10
+    },
+    "calendar month view scrolled 240 days on: fallback, 10000 events": {
+      "ms": 82,
+      "rowsRead": 18952,
+      "statements": 4
+    },
+    "calendar month view scrolled 240 days on: get, 10000 events": {
+      "ms": 30,
+      "rowsRead": 7932,
+      "statements": 24
+    },
+    "calendar month view scrolled 240 days on: query, 10000 events": {
+      "ms": 54,
+      "rowsRead": 7731,
+      "statements": 2
+    },
+    "calendar month view scrolled to the cap: fallback, 10000 events": {
+      "ms": 324,
+      "rowsRead": 50010,
+      "statements": 10
+    },
+    "calendar month view scrolled to the cap: get, 10000 events": {
+      "ms": 65,
+      "rowsRead": 18128,
+      "statements": 60
+    },
+    "calendar month view scrolled to the cap: query, 10000 events": {
+      "ms": 44,
+      "rowsRead": 3593,
+      "statements": 2
+    },
+    "calendar upcoming year, first 500: fallback, 10000 events": {
+      "ms": 41,
+      "rowsRead": 10002,
+      "statements": 2
+    },
+    "calendar upcoming year, first 500: get, 10000 events": {
+      "ms": 8,
+      "rowsRead": 2004,
+      "statements": 6
+    },
+    "calendar upcoming year, first 500: query, 10000 events": {
+      "ms": 46,
+      "rowsRead": 7139,
+      "statements": 2
+    },
+    "calendar search 'room 12', newest first, 50, 10000 events": {
+      "ms": 16,
+      "rowsRead": 10002,
+      "statements": 2
+    },
+    "calendar counted series: month query, 3 events": {
+      "ms": 8,
+      "rowsRead": 5,
+      "statements": 2
+    },
+    "calendar counted series: get of the month's ids, 3 events": {
+      "ms": 7,
+      "rowsRead": 16,
+      "statements": 6
+    },
+    "IMAP full session through SELECT, 100000 Emails": {
+      "ms": 77,
+      "outputBytes": 1227,
+      "outputWrites": 3,
+      "rowsRead": 300036,
+      "statements": 18
+    },
+    "IMAP FETCH 1:* (FLAGS), 100000 Emails": {
+      "ms": 612,
+      "outputBytes": 2588917,
+      "outputWrites": 151,
+      "rowsRead": 500750,
+      "statements": 500
+    },
+    "IMAP UID FETCH 1:* (BODYSTRUCTURE), internally paged, 100000 Emails": {
+      "ms": 1447,
+      "outputBytes": 11277812,
+      "outputWrites": 201,
+      "rowsRead": 1000850,
+      "statements": 500
+    },
+    "Email/query inMailbox inbox, 250000 Emails": {
+      "ms": 0,
+      "rowsRead": 3004
+    },
+    "Email/query inMailbox drafts, 250000 Emails": {
+      "ms": 5,
+      "rowsRead": 30004
+    },
+    "Email/query inMailbox archive, 250000 Emails": {
+      "ms": 0,
+      "rowsRead": 109
+    },
+    "SMTP session: 50 pipelined recipients": {
+      "ms": 20,
+      "outputBytes": 1285,
+      "outputWrites": 53,
+      "rowsRead": 64,
+      "statements": 101
+    },
+    "SMTP session: accepted DATA at the SIZE limit": {
+      "ms": 156,
+      "outputBytes": 109,
+      "outputWrites": 4,
+      "rowsRead": 64,
+      "statements": 52
+    },
+    "SMTP session: refused and drained oversized 23 MiB DATA": {
+      "ms": 318,
+      "outputBytes": 109,
+      "outputWrites": 4,
+      "rowsRead": 12,
+      "statements": 11
+    },
+    "reconcile first page, 250000 roots": {
+      "ms": 2,
+      "rowsRead": 2004,
+      "statements": 1
+    },
+    "reconcile middle page, 250000 roots": {
+      "ms": 2,
+      "rowsRead": 2004,
+      "statements": 1
+    },
+    "reconcile last page, 250000 roots": {
+      "ms": 1,
+      "rowsRead": 2000,
+      "statements": 1
+    },
+    "reconcile last-tail page, 250000 roots": {
+      "ms": 0,
+      "rowsRead": 11,
+      "statements": 4
+    },
+    "reconcile empty-tail page, 250000 roots": {
+      "ms": 2,
+      "rowsRead": 3009,
+      "statements": 4
+    },
+    "reconcile sql-only-tail page, 250000 roots": {
+      "ms": 2,
+      "rowsRead": 3009,
+      "statements": 4
+    }
+  }
+}

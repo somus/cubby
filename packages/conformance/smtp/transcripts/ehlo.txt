@@ -1,0 +1,15 @@
+# EHLO lists exactly the extensions Cubby offers (RFC 6409 §7; ADR 0036): AUTH only over TLS,
+# SIZE at MAX_SEND_SIZE less 1 KiB, and no STARTTLS, SMTPUTF8, CHUNKING or FUTURERELEASE.
+# The greeting names the canonical host and no version.
+S: 220 {host} ESMTP
+C: EHLO client.example
+S: 250-{host}
+S: 250-PIPELINING
+S: 250-SIZE 5225472
+S: 250-8BITMIME
+S: 250-ENHANCEDSTATUSCODES
+S: 250-DSN
+S: 250 AUTH PLAIN LOGIN
+C: QUIT
+S: 221 2.0.0 *
+S: <closed>

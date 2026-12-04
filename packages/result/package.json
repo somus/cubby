@@ -1,0 +1,20 @@
+{
+  "name": "@cubby/result",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tagged protocol errors and Result helpers over better-result, shared by every package.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "better-result": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  }
+}

@@ -1,0 +1,191 @@
+{
+  "suite": "https://github.com/python-caldav/caldav-server-tester",
+  "commit": "2ff089cf209812693ca95c5a7f8160cdf44aa6e9",
+  "modes": {
+    "basic": {
+      "(exit)": {
+        "reason": "(c) caldav-server-tester 1.8.0 aborts: PrepareCalendar stores a VTODO first, Cubby refuses it 403 supported-calendar-component (M7) and makes no calendar over CalDAV (M1), and the tool's fallback make_calendar raises MkcalendarError uncaught (its journal fallback catches it), so no fixture is written; CheckDuplicateEvent then finds no csc_simple_event1, records nothing, and the tool's own assert ends the run. Unfixed on the tool's master on 2026-12-02",
+        "result": "fail",
+        "failing": ["exit 1"]
+      },
+      "calendar-color": "pass",
+      "calendar-color.name": "pass",
+      "calendar-order": "pass",
+      "create-calendar": {
+        "reason": "(d) MKCALENDAR is 403 in the Worker and 501 at Cloudflare's edge (M1); Calendars are made in Bulwark or over JMAP",
+        "result": "fail",
+        "failing": ["support: unsupported"]
+      },
+      "create-calendar.auto": {
+        "reason": "(d) MKCALENDAR is 403 in the Worker and 501 at Cloudflare's edge (M1), so a PUT to a missing Calendar makes none",
+        "result": "fail",
+        "failing": ["support: unsupported"]
+      },
+      "delete-calendar": {
+        "reason": "(d) not probed: the tool deletes only a calendar it made, and none is made over CalDAV (M1)",
+        "result": "skip"
+      },
+      "delete-calendar.free-namespace": {
+        "reason": "(d) not probed: the tool deletes only a calendar it made, and none is made over CalDAV (M1)",
+        "result": "skip"
+      },
+      "delete.if-match": "pass",
+      "delete.missing": "pass",
+      "delete.missing.if-match": "pass",
+      "get-current-user-principal": "pass",
+      "get-current-user-principal.has-calendar": "pass",
+      "propfind.displayname": "pass",
+      "save-load.event": {
+        "reason": "(c) not reached: PrepareCalendar ends before it writes its fixtures (see (exit))",
+        "result": "skip"
+      },
+      "save-load.event.recurrences": {
+        "reason": "(c) not reached: PrepareCalendar ends before it writes its fixtures (see (exit))",
+        "result": "skip"
+      },
+      "save-load.event.recurrences.count": {
+        "reason": "(c) not reached: PrepareCalendar ends before it writes its fixtures (see (exit))",
+        "result": "skip"
+      },
+      "save-load.event.recurrences.exception": {
+        "reason": "(c) not reached: PrepareCalendar ends before it writes its fixtures (see (exit))",
+        "result": "skip"
+      },
+      "save-load.event.recurrences.exception.cancelled": {
+        "reason": "(c) not reached: PrepareCalendar ends before it writes its fixtures (see (exit))",
+        "result": "skip"
+      },
+      "save-load.get-by-url": {
+        "reason": "(c) not reached: PrepareCalendar ends before it writes its fixtures (see (exit))",
+        "result": "skip"
+      },
+      "save-load.icalendar.attendee-params": "pass",
+      "save-load.journal": {
+        "reason": "(c) not reached: PrepareCalendar ends before it writes its fixtures (see (exit))",
+        "result": "skip"
+      },
+      "save-load.journal.mixed-calendar": {
+        "reason": "(c) not reached: PrepareCalendar ends before it writes its fixtures (see (exit))",
+        "result": "skip"
+      },
+      "save-load.mutable.attendee-partstat": "pass",
+      "save-load.stable-url": {
+        "reason": "(c) not reached: PrepareCalendar ends before it writes its fixtures (see (exit))",
+        "result": "skip"
+      },
+      "save-load.todo": {
+        "reason": "(c) not reached: PrepareCalendar ends before it writes its fixtures (see (exit))",
+        "result": "skip"
+      },
+      "save-load.todo.mixed-calendar": {
+        "reason": "(c) not reached: PrepareCalendar ends before it writes its fixtures (see (exit))",
+        "result": "skip"
+      },
+      "save-load.todo.recurrences": {
+        "reason": "(c) not reached: PrepareCalendar ends before it writes its fixtures (see (exit))",
+        "result": "skip"
+      },
+      "save-load.todo.recurrences.count": {
+        "reason": "(c) not reached: PrepareCalendar ends before it writes its fixtures (see (exit))",
+        "result": "skip"
+      },
+      "search.combined-is-logical-and": {
+        "reason": "(c) not reached: PrepareCalendar ends before it writes its fixtures (see (exit))",
+        "result": "skip"
+      },
+      "search.comp-type": {
+        "reason": "(c) not reached: PrepareCalendar ends before it writes its fixtures (see (exit))",
+        "result": "skip"
+      },
+      "search.comp-type.optional": {
+        "reason": "(c) the tool's fixture events were never written (see (exit)), so the search finds nothing; with PrepareCalendar's calendar creation guarded, a local run passes it (docs/caldav-conformance.md Part 2)",
+        "result": "fail",
+        "failing": ["support: unsupported"]
+      },
+      "search.text.case-insensitive": {
+        "reason": "(c) the tool's fixture events were never written (see (exit)), so the search finds nothing; with PrepareCalendar's calendar creation guarded, a local run passes it (docs/caldav-conformance.md Part 2)",
+        "result": "fail",
+        "failing": ["support: unsupported"]
+      },
+      "search.text.case-sensitive": {
+        "reason": "(c) the tool's fixture events were never written (see (exit)), so the search finds nothing; with PrepareCalendar's calendar creation guarded, a local run passes it (docs/caldav-conformance.md Part 2)",
+        "result": "fail",
+        "failing": ["support: unsupported"]
+      },
+      "search.text.category": {
+        "reason": "(c) the tool's fixture events were never written (see (exit)), so the search finds nothing; with PrepareCalendar's calendar creation guarded, a local run passes it (docs/caldav-conformance.md Part 2)",
+        "result": "fail",
+        "failing": ["support: unsupported"]
+      },
+      "search.text.comp-type-optional": {
+        "reason": "(c) skipped since the text searches failed for want of fixtures (see (exit)); with them it is unsupported, a prop-filter on VCALENDAR being 403 supported-filter (P3)",
+        "result": "skip"
+      },
+      "search.text.uid": {
+        "reason": "(c) the tool's fixture events were never written (see (exit)), so the search finds nothing; with PrepareCalendar's calendar creation guarded, a local run passes it (docs/caldav-conformance.md Part 2)",
+        "result": "fail",
+        "failing": ["support: broken"]
+      },
+      "search.time-range.alarm": {
+        "reason": "(d) a VALARM comp-filter is 403 supported-filter (P3): Cubby runs no server-side alarms; with the fixtures written (see (exit)) the tool grades the 403 ungraceful",
+        "result": "fail",
+        "failing": ["support: unsupported"]
+      },
+      "search.time-range.comp-type-optional": {
+        "reason": "(d) a time-range on VCALENDAR is 403 supported-filter (P3); the tool itself calls this RFC 4791 §9.7 compliant",
+        "result": "fail",
+        "failing": ["support: unsupported"]
+      },
+      "search.time-range.event": "pass",
+      "search.time-range.event.old-dates": {
+        "reason": "(c) the tool's fixture events were never written (see (exit)), so the search finds nothing; with PrepareCalendar's calendar creation guarded, a local run passes it (docs/caldav-conformance.md Part 2)",
+        "result": "fail",
+        "failing": ["support: unsupported"]
+      },
+      "search.time-range.todo": {
+        "reason": "(d) only VEVENT is stored: the tool's VTODO PUT is 403 supported-calendar-component (M7), which it grades ungraceful",
+        "result": "fail",
+        "failing": ["support: ungraceful"]
+      },
+      "search.unlimited-time-range": {
+        "reason": "(c) the tool's fixture events were never written (see (exit)), so the search finds nothing; with PrepareCalendar's calendar creation guarded, a local run passes it (docs/caldav-conformance.md Part 2)",
+        "result": "fail",
+        "failing": ["support: unsupported"]
+      },
+      "synchronous-write.create-calendar": {
+        "reason": "(d) not probed: no calendar is made over CalDAV (M1)",
+        "result": "skip"
+      },
+      "synchronous-write.delete-calendar": {
+        "reason": "(d) not probed: no calendar is made over CalDAV (M1)",
+        "result": "skip"
+      },
+      "synchronous-write.proppatch": "pass",
+      "url.encode-at.encoded": {
+        "reason": "(c) not reached: PrepareCalendar ends before it writes its fixtures (see (exit))",
+        "result": "skip"
+      },
+      "url.encode-at.identity": {
+        "reason": "(c) not reached: PrepareCalendar ends before it writes its fixtures (see (exit))",
+        "result": "skip"
+      },
+      "url.encode-at.literal.collection": {
+        "reason": "(c) not reached: PrepareCalendar ends before it writes its fixtures (see (exit))",
+        "result": "skip"
+      },
+      "url.encode-at.literal.object": {
+        "reason": "(c) not reached: PrepareCalendar ends before it writes its fixtures (see (exit))",
+        "result": "skip"
+      },
+      "url.encode-at.literal.principal": {
+        "reason": "(c) not reached: PrepareCalendar ends before it writes its fixtures (see (exit))",
+        "result": "skip"
+      }
+    }
+  },
+  "targets": {
+    "staging": {
+      "basic": {}
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "@cubby/smtp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SMTP submission wire format: the command parser, ESMTP and DSN parameters, SASL decoding, the DATA reader and the reply serializer.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "fast-check": "^4.11.0",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

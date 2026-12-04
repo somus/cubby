@@ -1,0 +1,229 @@
+#!/bin/bash
+# docs/checklists/imap-thunderbird.md against the local bridge's IMAP port: Thunderbird on the
+# sandbox's X display, driven through Marionette with its own mail APIs (tb/ops.js) rather
+# than by clicking, with a screenshot after the steps that change what it shows, its IMAP protocol
+# log, and each change checked on the server over JMAP. CUBBY_SYNC_COUNT (default 10000) sets the
+# size of the sync step.
+set -euo pipefail
+. "$(dirname "$0")/lib.sh"
+
+start_result imap-thunderbird "Thunderbird $(thunderbird --version | awk '{print $3}')"
+own_messages tbird
+. "$here/thunderbird.sh"
+note "Thunderbird is driven through Marionette in its chrome context, calling the mail APIs its UI commands call (tb/ops.js): the account is created as the manual setup fills it in, moves use the copy service rather than a drag, and the password is held in memory as if typed at the first prompt."
+trap tb_stop EXIT
+tb_start
+
+connect() {
+  tb setup PRIMARY Primary | tee "$out/folders.json"
+  shot connect
+  echo "the account connected and listed its folders, with the run's CA trusted and no exception dialog"
+}
+check Connect "Add the account by hand (IMAP 127.0.0.1:1993, SSL/TLS, normal password): accepted without a certificate warning" connect
+
+special_use() {
+  local roles
+  roles=$(jq -r '[.[] | select(.roles | length > 0) | "\(.name)=\(.roles[0])"] | join(", ")' "$out/folders.json")
+  echo "$roles"
+  for role in Inbox Drafts SentMail Trash Junk Archive; do
+    [ "$(jq --arg role "$role" '[.[] | select(.roles | index($role))] | length' "$out/folders.json")" = 1 ] || {
+      echo "$role is on $(jq --arg role "$role" '[.[] | select(.roles | index($role))] | length' "$out/folders.json") folders"
+      return 1
+    }
+  done
+  echo "one folder each for Inbox, Drafts, Sent, Trash, Junk and Archive ($roles), no duplicate"
+}
+check Connect "The folder pane shows the six special-use folders, with no duplicate Trash or Sent" special_use
+
+tb_connections() { ss -tnp state established "( dport = :$CUBBY_IMAP_PORT )" | grep -c thunderbird || true; }
+connections() {
+  sleep 5
+  echo "$(tb_connections) connections to $CUBBY_IMAP_PORT after setup (the IDLE step records it again with folders open)"
+}
+check Connect "Record how many connections it holds" connections
+
+sync_count=${CUBBY_SYNC_COUNT:-10000}
+sync_bulk() {
+  "$here/bulk" "$sync_count"
+  local start waited
+  start=$SECONDS
+  tb show-inbox >/dev/null
+  waited=$(tb wait-total "$sync_count")
+  shot sync
+  echo "$(jq .total <<<"$waited") messages in the Inbox, $((SECONDS - start)) s from opening the Inbox to the last header"
+}
+if [ "$sync_count" -gt 0 ]; then
+  check Sync "Deliver $sync_count messages; Thunderbird lists them all (record the first sync time)" sync_bulk
+else
+  not_run Sync "Deliver 10,000 messages; Thunderbird lists them all" "CUBBY_SYNC_COUNT=0"
+fi
+
+open_message() {
+  local text
+  text=$(tb open "$plain")
+  shot open
+  grep -q "$word" <<<"$text"
+  echo "the body shows: $(jq -r . <<<"$text" | head -c 80)"
+}
+check Sync "Open a message: its body and headers show" open_message
+not_run Sync "Scrolling the list stays responsive" "not measurable by script"
+
+folder_size() {
+  local size status
+  size=$(tb size)
+  status=$(imap_log | grep -oE 'SendData: [0-9]+ STATUS .*' | sed -E 's/^SendData: [0-9]+ //' | sort -u | paste -sd ';' -)
+  echo "Thunderbird's STATUS commands: ${status:-none}"
+  grep -qE 'STATUS .*SIZE' <<<"$status" || {
+    echo "Thunderbird sent no STATUS with SIZE: the Inbox's $size bytes are its local copy's size, not the server's"
+    return 1
+  }
+  echo "the Inbox's size is $size bytes, read with STATUS SIZE"
+}
+check Sync "Folder sizes show a size, read from STATUS SIZE" folder_size
+
+flags() {
+  tb mark read "$news"
+  until_true 20 sh -c "bun '$here/cubby.ts' email primary '$news' | grep -q '\\\$seen'"
+  tb mark unread "$news"
+  until_true 20 sh -c "! bun '$here/cubby.ts' email primary '$news' | grep -q '\\\$seen'"
+  tb mark flag "$news"
+  until_true 20 sh -c "bun '$here/cubby.ts' email primary '$news' | grep -q '\\\$flagged'"
+  echo "JMAP sets \$flagged on $report at $(date -u +%T.%3N)"
+  cubby keyword primary "$report" '$flagged' true
+  echo "set at $(date -u +%T.%3N)"
+  local ms
+  ms=$(tb wait-flagged "$report")
+  shot flags
+  echo "read, unread and starred reached JMAP; a JMAP flag showed in Thunderbird after $((ms / 1000)) s"
+}
+check "Flags and moves" "Mark read, unread and starred; the JMAP client shows each, and the other way round, within a minute" flags
+
+tag() {
+  tb mark tag "$news"
+  until_true 20 sh -c "bun '$here/cubby.ts' email primary '$news' | grep -q '\\\$label1'"
+  echo "\$label1 on the Email: $(keywords_of primary "$news")"
+}
+check "Flags and moves" "Add the Important tag: the JMAP client shows the \$label1 Keyword" tag
+
+move() {
+  tb move "$report" Archive
+  until_true 20 sh -c "[ \"\$(bun '$here/cubby.ts' email primary '$report' | jq -r '.[0].mailboxes | join(\",\")')\" = Archive ]"
+  echo "moved to Archive (the copy service a drag calls)"
+}
+check "Flags and moves" "Move a message to another folder: it leaves the source and appears in the target" move
+
+delete_and_empty() {
+  tb delete "$news"
+  until_true 20 sh -c "[ \"\$(bun '$here/cubby.ts' email primary '$news' | jq -r '.[0].mailboxes | join(\",\")')\" = Trash ]"
+  tb empty-trash
+  until_true 30 sh -c "[ \"\$(bun '$here/cubby.ts' email primary '$news' | jq length)\" = 0 ]"
+  echo "deleted to Trash; Empty Trash removed the Email"
+}
+check "Flags and moves" "Delete a message: it moves to Trash. Empty Trash: it is gone in both clients" delete_and_empty
+
+# The server's Mailboxes as paths (Trash/Later2/Sub), one a line.
+mailbox_paths() {
+  cubby mailboxes primary | jq -r 'INDEX(.id) as $by
+    | def path: if .parentId then ($by[.parentId] | path) + "/" + .name else .name end;
+    .[] | path'
+}
+has_mailbox() { mailbox_paths | grep -qx "$1"; }
+folder_ops() {
+  tb folder create Later
+  until_true 20 has_mailbox Later
+  tb folder rename Later Later2
+  until_true 20 has_mailbox Later2
+  tb folder create Sub Later2
+  until_true 20 has_mailbox Later2/Sub
+  # Thunderbird deletes a folder outside Trash by moving it there (RENAME); deleted in Trash, it
+  # sends DELETE.
+  tb folder delete Later2
+  until_true 20 has_mailbox Trash/Later2/Sub
+  shot folders
+  local from deletes
+  from=$(imap_log | wc -l)
+  tb folder delete Trash/Later2
+  until_true 20 sh -c "tail -n +$((from + 1)) '$out/protocol.log.moz_log' | grep -qF 'delete \"Trash/Later2\"'" || true
+  sleep 2
+  deletes=$(imap_log | tail -n +"$((from + 1))" | grep -oE '(SendData: [0-9]+ delete .*|CreateNewLineFromSocket: [0-9]+ (OK|NO|BAD) .*)' |
+    sed -E 's/^(SendData|CreateNewLineFromSocket): //' | grep -E 'delete|DELETE|NO|BAD' | paste -sd ';' - || true)
+  local left seen
+  left=$(mailbox_paths | grep -E 'Later' | paste -sd ',' - || true)
+  seen="created Later, renamed it Later2 and made Later2/Sub; deleting Later2 moved it to Trash (RENAME); deleting Trash/Later2 then sent: ${deletes:-no DELETE}; left on the server: ${left:-none}"
+  grep -qE 'delete "Trash/Later2"' <<<"$deletes" || {
+    echo "$seen. Thunderbird sent no DELETE for Trash/Later2"
+    return 1
+  }
+  has_mailbox Trash/Later2/Sub || {
+    echo "$seen. Thunderbird deletes the subfolder first, so N5's refusal is never reached"
+    return 1
+  }
+  echo "$seen. DELETE Trash/Later2 was refused while Trash/Later2/Sub exists"
+}
+check "Flags and moves" "Create, rename and delete a folder; DELETE is refused while it has a subfolder (N5)" folder_ops
+
+drafts() {
+  tb draft "Thunderbird draft"
+  local copies
+  copies=$(cubby email primary "Thunderbird draft" | jq '[.[] | select(.mailboxes | index("Drafts"))] | length')
+  [ "$copies" = 1 ]
+  echo "Drafts holds $copies copy"
+}
+check "Drafts and new mail" "Save a draft twice with changes: Drafts holds one copy, the latest" drafts
+
+idle() {
+  tb show-inbox >/dev/null
+  cubby deliver primary "Thunderbird live" tangerine
+  local ms
+  ms=$(tb wait-message "Thunderbird live" 120)
+  shot idle
+  echo "listed $((ms / 1000)) s after delivery, with no refresh; $(tb_connections) connections to $CUBBY_IMAP_PORT open"
+}
+check "Drafts and new mail" "With the Inbox open and idle, deliver one message: it appears within seconds (record the delay)" idle
+
+reconnect() {
+  reload_worker
+  cubby deliver primary "Thunderbird after reload" tangerine
+  local ms
+  if ms=$(tb wait-message "Thunderbird after reload" 120); then
+    shot reconnect
+    [ "$(tb prompts)" = 0 ]
+    echo "reconnected by itself without a password prompt and listed new mail $((ms / 1000)) s after delivery"
+    return 0
+  fi
+  # Thunderbird reconnects at its next server command; Get Messages is one.
+  tb get-messages >/dev/null
+  ms=$(tb wait-message "Thunderbird after reload" 60)
+  shot reconnect
+  echo "new mail did not show within 120 s of delivery; Get Messages then reconnected with $(tb prompts) password prompts and listed it"
+  return 1
+}
+check Reconnect "wrangler dev reloads: Thunderbird reconnects without asking for the password, and new mail still arrives" reconnect
+
+shared() {
+  local paths
+  paths=$(tb folders | jq -r '[.[].path] | join(", ")')
+  echo "folders: $paths"
+  grep -q 'Shared Folders' <<<"$paths" || {
+    local asked got listed
+    asked=$(imap_log | grep -oE 'SendData: [0-9]+ list .*"Shared Folders/.*' | sed -E 's/^SendData: [0-9]+ //' | sort -u | paste -sd ';' -)
+    got=$(imap_log | grep -cE 'CreateNewLineFromSocket: \* LIST .*"Shared Folders/' || true)
+    listed=$(curl -sS --cacert "$CUBBY_CA" -u "$CUBBY_PRIMARY:$CUBBY_PRIMARY_PASSWORD" \
+      "imaps://127.0.0.1:$CUBBY_IMAP_PORT/" -X 'LIST "" "Shared Folders/*"' | grep -c '"Shared Folders/' || true)
+    echo "not listed: Thunderbird lists subscribed folders only (using_subscription $(tb using-subscription)); it asked \`${asked:-nothing}\` and got $got Shared Folders names, while LIST \"\" \"Shared Folders/*\" returns $listed, none subscribed"
+    return 1
+  }
+  echo "the Shared Account's folders are listed under Shared Folders"
+}
+check "Shared Accounts, shares and quota" "With a Grant on a Shared Account, its folders show under Shared Folders/<label>" shared
+not_run "Shared Accounts, shares and quota" "A folder shared from another User shows under Other Users; MYRIGHTS and an lrs-only share" \
+  "not automated: the run seeds no folder share between the Users"
+
+quota() {
+  local quotas
+  quotas=$(tb quota)
+  echo "$quotas"
+  [ "$(jq length <<<"$quotas")" -gt 0 ]
+  echo "GETQUOTAROOT: $(jq -r 'map("\(.name) \(.usage) of \(.limit) KB") | join(", ")' <<<"$quotas")"
+}
+check "Shared Accounts, shares and quota" "The Inbox's Properties, Quota tab, shows the usage and limit (GETQUOTAROOT)" quota

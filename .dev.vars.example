@@ -1,0 +1,6 @@
+# The Worker's secrets, which the Deploy to Cloudflare button asks for (docs/install.md). Leave a value
+# empty here: a value written in this file would be every deployment's secret.
+INTERNAL_MARKER=
+BACKUP_KEY=
+BOOTSTRAP_TOKEN=
+CLOUDFLARE_API_TOKEN=

@@ -1,0 +1,16 @@
+# At most 50 recipients per message, Email Sending's limit (docs/smtp-conformance.md P8): the 51st RCPT is
+# 452 4.5.3 (RFC 5321 §4.5.3.1.10), and the client sends the rest in another transaction.
+S: 220 *
+C: EHLO client.example
+S* 7 250*
+C: AUTH PLAIN {plain:primary}
+S: 235 2.7.0 *
+C: MAIL FROM:<{primary}>
+S: 250 2.1.0 *
+C* 51 RCPT TO:<cap{n}@{domain}>
+S* 50 250 2.1.5 *
+S: 452 4.5.3 Too many recipients
+C: RSET
+S: 250 2.0.0 *
+C: QUIT
+S: 221 2.0.0 *

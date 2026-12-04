@@ -1,0 +1,98 @@
+{
+  "@type": "Card",
+  "version": "1.0",
+  "uid": "urn:uuid:card-1",
+  "created": "2026-01-02T03:04:05Z",
+  "updated": "2026-02-03T04:05:06Z",
+  "kind": "individual",
+  "language": "de",
+  "name": {
+    "full": "Anna-Lena Müller",
+    "components": [
+      { "kind": "given", "value": "Anna-Lena" },
+      { "kind": "surname", "value": "Müller" }
+    ],
+    "sortAs": { "surname": "Mueller" }
+  },
+  "nicknames": { "k1": { "name": "Anni", "contexts": { "private": true } } },
+  "emails": {
+    "work": {
+      "address": "anna@example.com",
+      "contexts": { "work": true },
+      "pref": 1,
+      "label": "Büro"
+    },
+    "home": { "address": "anna@example.org", "contexts": { "private": true } }
+  },
+  "phones": {
+    "cell": {
+      "number": "+49 30 1234",
+      "features": { "mobile": true, "text": true },
+      "contexts": { "private": true }
+    }
+  },
+  "addresses": {
+    "a": {
+      "components": [
+        { "kind": "number", "value": "5" },
+        { "kind": "name", "value": "Hauptstraße" },
+        { "kind": "locality", "value": "Berlin" },
+        { "kind": "country", "value": "Germany" }
+      ],
+      "countryCode": "DE",
+      "full": "Hauptstraße 5\nBerlin",
+      "defaultSeparator": ", "
+    }
+  },
+  "organizations": {
+    "o": {
+      "name": "Beispiel GmbH",
+      "units": [{ "name": "Vertrieb" }],
+      "sortAs": "Beispiel"
+    }
+  },
+  "titles": {
+    "t": { "name": "Leiterin", "kind": "title", "organizationId": "o" },
+    "r": { "name": "Sales", "kind": "role" }
+  },
+  "notes": {
+    "n": {
+      "note": "Met at the fair; likes tea, not coffee.\nSecond line",
+      "created": "2026-01-02T03:04:05Z"
+    }
+  },
+  "anniversaries": {
+    "b": { "kind": "birth", "date": { "year": 1990, "month": 2, "day": 28 } },
+    "w": {
+      "kind": "wedding",
+      "date": { "@type": "Timestamp", "utc": "2020-06-01T10:00:00Z" }
+    },
+    "x": { "kind": "example.com:graduation", "date": { "year": 2012 } }
+  },
+  "media": {
+    "p": {
+      "kind": "photo",
+      "uri": "data:image/png;base64,iVBORw0KGgo=",
+      "mediaType": "image/png",
+      "pref": 1
+    },
+    "l": { "kind": "logo", "uri": "https://example.com/logo.png" }
+  },
+  "links": {
+    "web": {
+      "uri": "https://example.com/anna",
+      "contexts": { "work": true },
+      "kind": "contact"
+    }
+  },
+  "keywords": { "customer": true, "Berlin, DE": true },
+  "onlineServices": {
+    "x": { "service": "Mastodon", "user": "@anna@example.social" }
+  },
+  "example.com:tier": { "level": 3 },
+  "vCardProps": [
+    ["x-ablabel", { "group": "item1" }, "unknown", "Custom"],
+    ["gender", {}, "text", ["F", "she"]],
+    ["x-list", { "type": ["a", "b"] }, "text", "one", "two"]
+  ]
+}

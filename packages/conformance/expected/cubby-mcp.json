@@ -1,0 +1,24 @@
+{
+  "suite": "https://github.com/modelcontextprotocol/typescript-sdk",
+  "commit": "3b73021a0a2272c0c04c3917bcdb03398b3ec63f",
+  "modes": {
+    "bearer": {
+      "cli/identity-list": "pass",
+      "cli/scoped-admin-refused": "pass",
+      "cli/user-list": "pass",
+      "cli/version": "pass",
+      "mcp/blob-over-limit-refused": "pass",
+      "mcp/blob-round-trip": "pass",
+      "mcp/blob-round-trip-at-limit": "pass",
+      "mcp/initialize": "pass",
+      "mcp/jmap-request": "pass",
+      "mcp/list-mailboxes": "pass",
+      "mcp/read-email": "pass",
+      "mcp/search-emails": "pass",
+      "mcp/send-email": "pass",
+      "mcp/session": "pass",
+      "mcp/tools": "pass",
+      "mcp/update-emails": "pass"
+    }
+  }
+}

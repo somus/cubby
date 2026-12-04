@@ -1,0 +1,22 @@
+#!/bin/bash
+# Runs the client checklist drivers against one Cubby started by .boat/up, then writes each
+# checklist's Record text (record.ts). Arguments name drivers; with none, all of them. Results and
+# evidence go to $CUBBY_RUN/checklists/<checklist>/ (default ~/cubby-run).
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+drivers=("$@")
+if [ ${#drivers[@]} = 0 ]; then
+  drivers=(smtp-msmtp-mutt imap-mutt imap-aerc imap-thunderbird smtp-thunderbird thunderbird bulwark)
+fi
+.boat/up
+failed=0
+for driver in "${drivers[@]}"; do
+  echo "== $driver"
+  ".boat/checklists/$driver" || {
+    echo "$driver stopped early (exit $?)"
+    failed=1
+  }
+done
+bun .boat/checklists/record.ts
+exit "$failed"

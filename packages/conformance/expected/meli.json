@@ -1,0 +1,82 @@
+{
+  "suite": "https://github.com/meli/meli",
+  "commit": "223a315f795c2dc2c588abe38965e22e7bae68af",
+  "modes": {
+    "basic": {
+      "archive": "pass",
+      "connect": "pass",
+      "create-mailbox": "pass",
+      "create-mailbox-after-changes": {
+        "reason": "(c) meli 0.8.13 sends Mailbox/set with ifInState set to the Mailbox state from its first Mailbox/get and never refreshes it (it polls only Email/changes). Reading, flagging or moving mail changes Mailbox counts and so the Mailbox state (RFC 8620 §5.1), so the call is answered with the method error stateMismatch, and meli then panics looking for the Mailbox (melib/src/jmap/mod.rs:810, in the transcript). The create-mailbox check, made before any count changed, passes.",
+        "result": "fail",
+        "failing": [
+          "meli's create-mailbox did not create Later: its Mailbox/set was answered stateMismatch"
+        ]
+      },
+      "delete": "pass",
+      "flag-and-read": "pass",
+      "list-messages": "pass",
+      "live-update": "pass",
+      "live-update-eventsource": {
+        "reason": "(c) meli 0.8.13 never requests the Session's eventSourceUrl: its JMAP watch() polls Email/changes every 60 s and has no EventSource. EventSource landed after 0.8.13 (meli master has melib/src/jmap/eventsource.rs and a push-based watch()), so the next meli release is expected to flip this check to pass.",
+        "result": "fail",
+        "failing": [
+          "meli never requested the Session's eventSourceUrl; it polls Email/changes instead"
+        ]
+      },
+      "mailbox-tree": "pass",
+      "move": "pass",
+      "no-all-mail": "pass",
+      "read-attachment": "pass",
+      "read-html": "pass",
+      "read-non-ascii": "pass",
+      "read-plain": "pass",
+      "search": "pass",
+      "send": {
+        "reason": "(c) meli 0.8.13 sends \"undoStatus\": \"final\" in its EmailSubmission/set create, which Cubby ignores as a value the server could set itself (docs/jmap-conformance.md item S1), so the message is submitted and onSuccessUpdateEmail moves the draft to Sent: the Sent copy, the message the SEND binding got and the received copy all check out. meli then imports the same bytes into Sent itself; Cubby refuses the duplicate with alreadyExists (RFC 8621 §4.8, existingId the Email already in Sent), and meli cannot parse that SetError (melib's EmailImportError::AlreadyExists expects existing_id, not existingId), so it logs \"Could not deserialize server JSON response properly\" and tells the user \"could not save message\" although the message was sent and is in Sent. The null arguments meli also sends (sort collation, import receivedAt) are accepted.",
+        "result": "fail",
+        "failing": [
+          "meli's Email/import of its own Sent copy was refused: alreadyExists"
+        ]
+      }
+    },
+    "bearer": {
+      "archive": "pass",
+      "connect": "pass",
+      "create-mailbox": "pass",
+      "create-mailbox-after-changes": {
+        "reason": "(c) meli 0.8.13 sends Mailbox/set with ifInState set to the Mailbox state from its first Mailbox/get and never refreshes it (it polls only Email/changes). Reading, flagging or moving mail changes Mailbox counts and so the Mailbox state (RFC 8620 §5.1), so the call is answered with the method error stateMismatch, and meli then panics looking for the Mailbox (melib/src/jmap/mod.rs:810, in the transcript). The create-mailbox check, made before any count changed, passes.",
+        "result": "fail",
+        "failing": [
+          "meli's create-mailbox did not create Later: its Mailbox/set was answered stateMismatch"
+        ]
+      },
+      "delete": "pass",
+      "flag-and-read": "pass",
+      "list-messages": "pass",
+      "live-update": "pass",
+      "live-update-eventsource": {
+        "reason": "(c) meli 0.8.13 never requests the Session's eventSourceUrl: its JMAP watch() polls Email/changes every 60 s and has no EventSource. EventSource landed after 0.8.13 (meli master has melib/src/jmap/eventsource.rs and a push-based watch()), so the next meli release is expected to flip this check to pass.",
+        "result": "fail",
+        "failing": [
+          "meli never requested the Session's eventSourceUrl; it polls Email/changes instead"
+        ]
+      },
+      "mailbox-tree": "pass",
+      "move": "pass",
+      "no-all-mail": "pass",
+      "read-attachment": "pass",
+      "read-html": "pass",
+      "read-non-ascii": "pass",
+      "read-plain": "pass",
+      "search": "pass",
+      "send": {
+        "reason": "(c) meli 0.8.13 sends \"undoStatus\": \"final\" in its EmailSubmission/set create, which Cubby ignores as a value the server could set itself (docs/jmap-conformance.md item S1), so the message is submitted and onSuccessUpdateEmail moves the draft to Sent: the Sent copy, the message the SEND binding got and the received copy all check out. meli then imports the same bytes into Sent itself; Cubby refuses the duplicate with alreadyExists (RFC 8621 §4.8, existingId the Email already in Sent), and meli cannot parse that SetError (melib's EmailImportError::AlreadyExists expects existing_id, not existingId), so it logs \"Could not deserialize server JSON response properly\" and tells the user \"could not save message\" although the message was sent and is in Sent. The null arguments meli also sends (sort collation, import receivedAt) are accepted.",
+        "result": "fail",
+        "failing": [
+          "meli's Email/import of its own Sent copy was refused: alreadyExists"
+        ]
+      }
+    }
+  }
+}

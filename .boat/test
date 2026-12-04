@@ -1,0 +1,31 @@
+#!/bin/bash
+# Runs the conformance suites that need a client a Mac run lacks or cannot start (README.md): with
+# no arguments aerc, meli, bulwark, cubby-mcp, jmap-client and smtp; arguments name others. Each
+# suite is one test in tests/tests.json, passed when the run matched its table (exit 0); its output
+# is beside it as <suite>.log. A suite that could not run (exit 2) also fails this script.
+set -euo pipefail
+
+suites=("$@")
+if [ ${#suites[@]} = 0 ]; then
+  suites=(aerc meli bulwark cubby-mcp jmap-client smtp)
+fi
+out="${EVIDENCE_DIR:-$HOME/cubby-run}/tests"
+mkdir -p "$out"
+echo '[]' >"$out/tests.json"
+
+broken=0
+for suite in "${suites[@]}"; do
+  code=0
+  bun run conformance --suite "$suite" >"$out/$suite.log" 2>&1 || code=$?
+  case $code in
+    0) status=passed ;;
+    2) status=failed broken=1 ;;
+    *) status=failed ;;
+  esac
+  jq --arg name "conformance --suite $suite" --arg status "$status" '. + [{name: $name, status: $status}]' \
+    "$out/tests.json" >"$out/tests.json.new"
+  mv "$out/tests.json.new" "$out/tests.json"
+  echo "$suite: $status (exit $code)"
+  sed -n '/^Summary:/,$p' "$out/$suite.log"
+done
+exit "$broken"

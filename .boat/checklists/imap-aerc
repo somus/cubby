@@ -1,0 +1,276 @@
+#!/bin/bash
+# docs/checklists/imap-aerc.md against the local bridge's IMAP port: aerc in tmux, driven through
+# its IPC socket (`aerc :<command>`), its screens kept in transcript.txt, each change checked on the
+# server over JMAP. CUBBY_SYNC_COUNT (default 10000) sets the size of the sync step.
+set -euo pipefail
+. "$(dirname "$0")/lib.sh"
+
+start_result imap-aerc "$(aerc -v | awk '{print $1, $2}')"
+own_messages aerc
+home="$out/home"
+config="$home/config"
+mkdir -p "$config" "$home/run"
+chmod 700 "$home/run"
+cat >"$config/aerc.conf" <<EOF
+[general]
+log-file = $home/aerc.log
+log-level = debug
+[ui]
+mouse-enabled = false
+dirlist-delay = 0s
+dirlist-right = n={{.Exists}}
+[compose]
+empty-subject-warning = false
+editor = /bin/true
+[filters]
+text/plain = cat
+EOF
+cat >"$config/accounts.conf" <<EOF
+[cubby]
+source = imaps://primary%40conformance.test@127.0.0.1:$CUBBY_IMAP_PORT
+source-cred-cmd = printf '%s' '$CUBBY_PRIMARY_PASSWORD'
+from = Primary <$CUBBY_PRIMARY>
+folders-sort = INBOX,Drafts,Sent,Archive,Junk,Trash
+copy-to = Sent
+postpone = Drafts
+check-mail = 1m
+EOF
+chmod 600 "$config/accounts.conf"
+: >"$config/binds.conf"
+
+# aerc reads the CA from SSL_CERT_FILE on Linux; the IPC socket lives in XDG_RUNTIME_DIR.
+client_env="HOME=$home XDG_RUNTIME_DIR=$home/run SSL_CERT_FILE=$CUBBY_CA"
+session=aerc
+start_aerc() {
+  tui_start aerc "env $client_env aerc -C $config/aerc.conf -A $config/accounts.conf -B $config/binds.conf"
+  until_true 30 test -S "$home/run/aerc.sock"
+}
+ipc() { env HOME="$home" XDG_RUNTIME_DIR="$home/run" aerc "$@"; }
+# :filter and :clear sent over IPC leave the list as it was (aerc 0.22.0); typed, they filter it.
+typed() { tmux send-keys -t aerc -l ":$1" && tmux send-keys -t aerc Enter; }
+# :filter adds to the filter already set (the status line shows `filter a && filter b`), so the
+# last one is cleared first. :filter runs a server-side SEARCH; the list is filtered once it shows
+# the subject (the status line above names it too, so it is left out) and no bulk message.
+select_subject() {
+  typed clear
+  until_true 10 sh -c "! tmux capture-pane -p -t aerc | grep -q '| filter '" || true
+  typed "filter $1"
+  local deadline=$((SECONDS + 30))
+  until screen | head -n -1 | grep -q "$1" && ! screen | grep -q 'Bulk [0-9]'; do
+    ((SECONDS < deadline)) || {
+      snapshot "not filtered to /$1/"
+      echo ":filter $1 did not list it alone"
+      return 1
+    }
+    sleep 0.3
+  done
+  snapshot "/$1/ alone"
+}
+
+connect() {
+  start_aerc
+  wait_screen "$plain" 60
+  local listed
+  listed=$(screen)
+  for name in INBOX Drafts Sent Archive Junk Trash; do
+    grep -q "$name" <<<"$listed" || {
+      echo "$name is not listed"
+      return 1
+    }
+  done
+  if grep -qi 'all mail' <<<"$listed"; then
+    echo "an All mail folder is listed"
+    return 1
+  fi
+  echo "INBOX, Drafts, Sent, Archive, Junk and Trash listed, no All mail"
+}
+check Connect "aerc connects and lists INBOX, Drafts, Sent, Archive, Junk and Trash, with no All mail" connect
+
+reconnect_command() {
+  ipc :disconnect
+  wait_screen '[Dd]isconnected' 20
+  ipc :connect
+  wait_screen '[Cc]onnected' 30
+  echo ":disconnect then :connect connected again"
+}
+check Connect ":connect after :disconnect connects again" reconnect_command
+
+sync_count=${CUBBY_SYNC_COUNT:-10000}
+sync_bulk() {
+  tui_stop
+  "$here/bulk" "$sync_count"
+  local start
+  start=$(date +%s.%N)
+  start_aerc
+  local deadline=$((SECONDS + 1800)) count=0
+  while ((SECONDS < deadline)); do
+    count=$(screen | sed -nE 's/.*INBOX.*n=([0-9]+).*/\1/p' | head -1)
+    [ -n "$count" ] && [ "$count" -ge "$sync_count" ] && screen | grep -q 'Bulk' && break
+    sleep 0.5
+  done
+  snapshot "INBOX n=$count"
+  [ -n "$count" ] && [ "$count" -ge "$sync_count" ] || {
+    echo "INBOX shows ${count:-no count}"
+    return 1
+  }
+  echo "INBOX lists $count messages, $(echo "$(date +%s.%N) - $start" | bc | xargs printf '%.1f') s from start to the list"
+}
+if [ "$sync_count" -gt 0 ]; then
+  check Sync "Deliver $sync_count messages; INBOX lists them (record the time)" sync_bulk
+else
+  not_run Sync "Deliver 10,000 messages; INBOX lists them" "CUBBY_SYNC_COUNT=0"
+fi
+tmux has-session -t aerc 2>/dev/null || start_aerc
+wait_screen 'INBOX' 60
+
+open_message() {
+  select_subject "$plain"
+  ipc :view
+  local shown=0
+  wait_screen "$word" 20 && shown=1
+  ipc :close
+  ((shown))
+  echo "the body shows"
+}
+check Sync "Open a message; its body shows in the viewer" open_message
+
+flags_round_trip() {
+  select_subject "$news"
+  ipc :read
+  until_true 20 sh -c "bun '$here/cubby.ts' email primary '$news' | grep -q '\\\$seen'" || {
+    echo ":read did not set \$seen"
+    return 1
+  }
+  ipc :unread
+  until_true 20 sh -c "! bun '$here/cubby.ts' email primary '$news' | grep -q '\\\$seen'" || {
+    echo ":unread did not clear \$seen"
+    return 1
+  }
+  ipc :flag
+  until_true 20 sh -c "bun '$here/cubby.ts' email primary '$news' | grep -q '\\\$flagged'" || {
+    echo ":flag did not set \$flagged"
+    return 1
+  }
+  cubby keyword primary "$plain" '$flagged' true
+  select_subject "$plain"
+  local start=$SECONDS
+  wait_screen "!.*$plain" 60
+  echo ":read, :unread and :flag reached JMAP; a JMAP flag showed in aerc after $((SECONDS - start)) s"
+}
+check "Flags and moves" ":read, :unread and :flag show in JMAP, and JMAP changes show in aerc within a minute" flags_round_trip
+
+move_and_copy() {
+  select_subject "$report"
+  ipc :move Archive
+  until_true 20 sh -c "[ \"\$(bun '$here/cubby.ts' email primary '$report' | jq -r '.[0].mailboxes | join(\",\")')\" = Archive ]" || {
+    echo ":move left it in $(mailboxes_of primary "$report")"
+    return 1
+  }
+  select_subject "$plain"
+  ipc :copy Archive
+  until_true 20 sh -c "[ \"\$(bun '$here/cubby.ts' email primary '$plain' | jq -r '[.[].mailboxes[]] | join(\",\")')\" = Archive,Inbox ]" || {
+    echo ":copy left it in $(mailboxes_of primary "$plain")"
+    return 1
+  }
+  echo ":move put it in Archive; :copy made the same Email a member of Archive and Inbox (W1), keywords $(keywords_of primary "$plain")"
+}
+check "Flags and moves" ":move Archive and :copy Archive (the copy shares flags: W1)" move_and_copy
+
+delete_twice() {
+  select_subject "$news"
+  ipc :delete
+  until_true 20 sh -c "[ \"\$(bun '$here/cubby.ts' email primary '$news' | jq -r '.[0].mailboxes | join(\",\")')\" = Trash ]" || {
+    echo ":delete left it in $(mailboxes_of primary "$news")"
+    return 1
+  }
+  ipc :cf Trash
+  select_subject "$news"
+  ipc :delete
+  until_true 20 sh -c "[ \"\$(bun '$here/cubby.ts' email primary '$news' | jq length)\" = 0 ]" || {
+    echo ":delete in Trash left it in $(mailboxes_of primary "$news")"
+    return 1
+  }
+  ipc :cf INBOX
+  echo ":delete moved it to Trash; :delete in Trash removed the Email"
+}
+check "Flags and moves" ":delete moves to Trash; :delete in Trash removes the message in both clients" delete_twice
+
+mkdir_rmdir() {
+  ipc :mkdir Later
+  until_true 20 sh -c "bun '$here/cubby.ts' mailboxes primary | jq -e 'any(.name == \"Later\")' >/dev/null" || {
+    echo ":mkdir Later made no Mailbox"
+    return 1
+  }
+  ipc :rmdir Later
+  until_true 20 sh -c "bun '$here/cubby.ts' mailboxes primary | jq -e 'all(.name != \"Later\")' >/dev/null" || {
+    echo ":rmdir Later left the Mailbox"
+    return 1
+  }
+  ipc :cf INBOX
+  echo "Later made, then removed"
+}
+check "Flags and moves" ":mkdir Later, then :rmdir Later" mkdir_rmdir
+
+postpone_and_recall() {
+  ipc :compose -H "To: $CUBBY_SECONDARY" -H "Subject: aerc draft" -s "Draft body from the checklist run."
+  wait_screen 'aerc draft' 20
+  ipc :postpone
+  until_true 30 sh -c "bun '$here/cubby.ts' email primary 'aerc draft' | grep -q Drafts" || {
+    echo "no draft in Drafts"
+    return 1
+  }
+  ipc :cf Drafts
+  select_subject "aerc draft"
+  ipc :recall
+  local shown=0
+  wait_screen 'Subject.*aerc draft' 20 && shown=1
+  ipc :abort
+  ((shown))
+  ipc :cf INBOX
+  echo ":postpone filed it in Drafts; :recall reopened it"
+}
+check "Drafts and new mail" ":compose, write, :postpone: the draft is in Drafts; :recall reopens it" postpone_and_recall
+
+# The list keeps its scroll position, so a new message can arrive above the screen: its arrival is
+# the sidebar's INBOX count going up, then :filter shows it.
+inbox_count() { screen | sed -nE 's/^INBOX +n=([0-9]+).*/\1/p' | head -1; }
+inbox_above() { [ "$(inbox_count)" -gt "$1" ]; }
+arrives() { # <subject> <seconds>: prints the delay
+  local before start
+  before=$(inbox_count)
+  cubby deliver primary "$1" tangerine
+  start=$SECONDS
+  until_true "$2" inbox_above "$before" || {
+    snapshot "INBOX still n=$before"
+    echo "INBOX stayed at n=$before for $2 s"
+    return 1
+  }
+  local delay=$((SECONDS - start))
+  select_subject "$1"
+  typed clear
+  echo "INBOX went from n=$before $delay s after delivery; :filter lists $1"
+}
+new_mail() {
+  typed clear
+  arrives "aerc live" 120
+}
+check "Drafts and new mail" "With INBOX open, deliver one message: aerc shows it within seconds (record the delay)" new_mail
+
+body_filter() {
+  typed "filter -b $word"
+  wait_screen "$plain" 30
+  if screen | grep -q "$news\\|Bulk 1 "; then
+    echo ":filter -b $word listed other messages"
+    return 1
+  fi
+  typed clear
+  echo ":filter -b $word finds $plain alone"
+}
+check "Drafts and new mail" ":filter -b word finds a message by a whole word in its body" body_filter
+
+reconnect() {
+  reload_worker
+  arrives "aerc after reload" 180
+}
+check Reconnect "wrangler dev reloads: aerc reconnects by itself and new mail still arrives" reconnect
+tui_stop

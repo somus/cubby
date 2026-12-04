@@ -1,0 +1,49 @@
+# The relay and its certificates on the Operator's VPS (docs/ops/go-live.md). Set RELAY_DIR in the compose
+# environment; the rest lives only on the server, in RELAY_DIR (mode 600): routes.json names each mail host
+# with its bridge URL and secret, and certbot.env holds CF_DNS_TOKEN, a Cloudflare token for Zone DNS Edit on
+# the mail hosts' zone. RELAY_DIR also holds relay.js, built with
+# `bun build packages/relay/src/main.ts --target=bun --outfile relay.js`.
+services:
+  relay:
+    image: oven/bun:1.4.5
+    # The host's network, so the relay sees each client's own address.
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      ROUTES_FILE: /app/routes.json
+      TLS_DIR: /etc/letsencrypt/live
+    volumes:
+      - letsencrypt:/etc/letsencrypt:ro
+      - ${RELAY_DIR}/relay.js:/app/relay.js:ro
+      - ${RELAY_DIR}/routes.json:/app/routes.json:ro
+    # The relay waits for a first certificate itself, and adds the rest on certbot's SIGHUP.
+    entrypoint: [bun, /app/relay.js]
+  certbot:
+    image: certbot/dns-cloudflare:v2.11.0
+    # The relay's process namespace, so the deploy hook's SIGHUP reaches the relay (pid 1).
+    pid: service:relay
+    depends_on: [relay]
+    restart: unless-stopped
+    env_file: ${RELAY_DIR}/certbot.env
+    volumes:
+      - letsencrypt:/etc/letsencrypt
+      # Read for its host names only: one certificate per host, named after it.
+      - ${RELAY_DIR}/routes.json:/routes.json:ro
+    entrypoint:
+      - sh
+      - -c
+      - |
+        umask 077
+        printf 'dns_cloudflare_api_token = %s\n' "$$CF_DNS_TOKEN" > /tmp/cloudflare.ini
+        hosts=$$(python3 -c 'import json; print(" ".join(json.load(open("/routes.json"))))')
+        while true; do
+          for host in $$hosts; do
+            certbot certonly --non-interactive --agree-tos --register-unsafely-without-email \
+              --dns-cloudflare --dns-cloudflare-credentials /tmp/cloudflare.ini \
+              --dns-cloudflare-propagation-seconds 30 \
+              -d "$$host" --cert-name "$$host" --keep-until-expiring --deploy-hook 'kill -HUP 1'
+          done
+          sleep 43200
+        done
+volumes:
+  letsencrypt:

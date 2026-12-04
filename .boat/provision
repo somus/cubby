@@ -1,0 +1,57 @@
+#!/bin/bash
+# Builds the cubby snapshot: CI's Bun and Node, the clients the conformance suites and the client
+# checklists drive (aerc and meli at the releases their tables were made with, neomutt, mutt, msmtp,
+# swaks, Thunderbird), tmux for the terminal clients, NSS's certutil for Thunderbird's trust, the
+# Bulwark release with its Chromium, the jmap-client crate built, and a warm install cache.
+set -euo pipefail
+
+sudo apt-get update -q >/dev/null
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq \
+  neomutt mutt msmtp swaks tmux libnss3-tools x11-apps shellcheck unzip python3-venv \
+  scdoc pkg-config libdbus-1-dev libssl-dev libsqlite3-dev libdbus-glib-1-2 >/dev/null
+
+bun_version=$(jq -r .packageManager package.json | sed 's/^bun@//')
+curl -fsSL https://bun.sh/install | bash -s "bun-v$bun_version" >/dev/null
+sudo ln -sf "$HOME/.bun/bin/bun" /usr/local/bin/bun
+sudo ln -sf "$HOME/.bun/bin/bun" /usr/local/bin/bunx
+
+# Node as CI pins it (.node-version), ahead of the image's own on every PATH.
+node_version=$(cat .node-version)
+curl -fsSL "https://nodejs.org/dist/v$node_version/node-v$node_version-linux-x64.tar.xz" |
+  sudo tar -xJ -C /usr/local --strip-components 1
+for tool in node npm npx; do sudo ln -sf "/usr/local/bin/$tool" "/usr/bin/$tool"; done
+if [ -s "$HOME/.nvm/nvm.sh" ]; then
+  # shellcheck source=/dev/null
+  . "$HOME/.nvm/nvm.sh" && nvm install "$node_version" >/dev/null && nvm alias default "$node_version" >/dev/null
+fi
+
+# aerc and meli at the releases the harness pins (packages/conformance/README.md, "Pins").
+aerc_version=$(sed -nE 's/^const AERC_VERSION = "(.*)";/\1/p' packages/conformance/src/aerc.ts)
+meli_version=$(sed -nE 's/^const MELI_VERSION = "(.*)";/\1/p' packages/conformance/src/meli/meli.ts)
+build=$(mktemp -d)
+git clone -q --depth 1 --branch "$aerc_version" https://git.sr.ht/~rjarry/aerc "$build/aerc"
+make -s -C "$build/aerc" VERSION="$aerc_version" >/dev/null
+sudo make -s -C "$build/aerc" install PREFIX=/usr/local VERSION="$aerc_version" >/dev/null
+cargo install -q --locked meli --version "$meli_version" --root "$build/meli"
+sudo install "$build/meli/bin/meli" /usr/local/bin/meli
+rm -rf "$build"
+
+# Thunderbird's current release from Mozilla (the distribution's is a snap). The drivers record
+# the version they ran.
+curl -fsSL -o /tmp/thunderbird.tar.xz 'https://download.mozilla.org/?product=thunderbird-latest-SSL&os=linux64&lang=en-US'
+sudo rm -rf /opt/thunderbird
+sudo tar -xf /tmp/thunderbird.tar.xz -C /opt
+sudo ln -sf /opt/thunderbird/thunderbird /usr/local/bin/thunderbird
+rm /tmp/thunderbird.tar.xz
+
+printf 'node_modules/\n' >.boatignore
+echo .boatignore >>.git/info/exclude
+bun install --frozen-lockfile
+
+# The suites' own downloads and builds, into the gitignored .conformance/ the snapshot keeps.
+bun run conformance --fetch-bulwark >/dev/null
+CARGO_TARGET_DIR="$PWD/.conformance/interop-target" cargo build --locked --quiet \
+  --manifest-path packages/conformance/interop/jmap-client/Cargo.toml
+
+sudo apt-get clean
+sudo rm -rf /var/lib/apt/lists/*
