@@ -13,7 +13,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: checks-${{ github.ref }}
+  # github.workflow is the caller's name under workflow_call, so a release on main does not cancel main's own run.
+  group: checks-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

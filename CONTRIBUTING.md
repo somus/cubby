@@ -104,10 +104,13 @@ A pull request says what changed and how it was verified. The six checks must pa
 
 ## Releases
 
-The version lives in the root `package.json`. A release is a tag `v<version>` on a commit whose `CHANGELOG.md` has a
-section for it; `.github/workflows/release.yml` runs the checks, builds the `cubby` binaries and the relay archive
-with `bun run build:release`, and publishes a GitHub Release. The client checklists in `docs/checklists/` are run
-by hand against a test deployment before a tag.
+The version lives in the root `package.json`. A release is a pull request that sets the new version there and dates
+that version's section in `CHANGELOG.md` (`## [0.2.0] - 2027-01-15`). Merging it is the release:
+`.github/workflows/release.yml` sees a version with no tag, runs the checks, builds the `cubby` binaries and the relay
+archive with `bun run build:release`, and publishes a GitHub Release, which creates the tag `v<version>` on the merged
+commit. A version bump whose section is still `Unreleased` releases nothing. Pushing a `v<version>` tag by hand does
+the same. The client checklists in `docs/checklists/` are run by hand against a test deployment before the release
+pull request is merged.
 
 ## Security
 
