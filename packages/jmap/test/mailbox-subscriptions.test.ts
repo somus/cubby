@@ -43,22 +43,22 @@ describe("per-User isSubscribed", () => {
     const alice = as(shared, "user-a", "member");
     const bob = as(shared, "user-b", "member");
     const inbox = shared.role("inbox");
-    expect(Object.values(await subscriptions(alice)).some(Boolean)).toBe(false);
+    expect(Object.values(await subscriptions(alice)).every(Boolean)).toBe(true);
 
     const { state: before } = await ok(bob, "Mailbox/get", { ids: [] });
     const { state: aliceBefore } = await ok(alice, "Mailbox/get", { ids: [] });
     const set = await ok(alice, "Mailbox/set", {
-      update: { [inbox]: { isSubscribed: true } },
+      update: { [inbox]: { isSubscribed: false } },
     });
     expect(set.updated).toEqual({ [inbox]: null });
     expect(set.oldState).toBe(aliceBefore);
     expect(set.newState).not.toBe(aliceBefore);
 
-    expect(await subscriptions(alice)).toMatchObject({ Inbox: true });
-    expect(await subscriptions(bob)).toMatchObject({ Inbox: false });
-    expect(await subscribedNames(alice, true)).toEqual(["Inbox"]);
-    expect(await subscribedNames(bob, true)).toEqual([]);
-    expect(await subscribedNames(bob, false)).toContain("Inbox");
+    expect(await subscriptions(alice)).toMatchObject({ Inbox: false });
+    expect(await subscriptions(bob)).toMatchObject({ Inbox: true });
+    expect(await subscribedNames(alice, false)).toEqual(["Inbox"]);
+    expect(await subscribedNames(bob, false)).toEqual([]);
+    expect(await subscribedNames(bob, true)).toContain("Inbox");
 
     // Only Alice's Mailbox state moves (RFC 8620 §5.1); Bob has nothing to refetch.
     expect(await ok(bob, "Mailbox/get", { ids: [] })).toMatchObject({
@@ -87,21 +87,21 @@ describe("per-User isSubscribed", () => {
     expect(bobQueryState).toBe(before);
 
     const { queryState } = await ok(bob, "Mailbox/query", {
-      filter: { isSubscribed: true },
+      filter: { isSubscribed: false },
     });
     await ok(bob, "Mailbox/set", {
-      update: { [inbox]: { isSubscribed: true } },
-    });
-    await ok(alice, "Mailbox/set", {
       update: { [inbox]: { isSubscribed: false } },
     });
+    await ok(alice, "Mailbox/set", {
+      update: { [inbox]: { isSubscribed: true } },
+    });
     const aliceView = await ok(alice, "Mailbox/queryChanges", {
-      filter: { isSubscribed: true },
+      filter: { isSubscribed: false },
       sinceQueryState: queryState,
     });
     expect(aliceView).toMatchObject({ added: [], removed: [inbox] });
     const bobView = await ok(bob, "Mailbox/queryChanges", {
-      filter: { isSubscribed: true },
+      filter: { isSubscribed: false },
       sinceQueryState: queryState,
     });
     expect(bobView).toMatchObject({
@@ -115,16 +115,20 @@ describe("per-User isSubscribed", () => {
     const guest = as(owner, "user-g", "member");
     expect(Object.values(await subscriptions(owner)).every(Boolean)).toBe(true);
     await ok(guest, "Mailbox/set", {
-      update: { [owner.role("junk")]: { isSubscribed: true } },
-    });
-    await ok(owner, "Mailbox/set", {
       update: { [owner.role("junk")]: { isSubscribed: false } },
     });
-    expect(await subscriptions(owner)).toMatchObject({ Junk: false });
-    expect(await subscriptions(guest)).toMatchObject({ Junk: true });
+    expect(await subscriptions(owner)).toMatchObject({ Junk: true });
+    await ok(owner, "Mailbox/set", {
+      update: { [owner.role("trash")]: { isSubscribed: false } },
+    });
+    expect(await subscriptions(owner)).toMatchObject({ Trash: false });
+    expect(await subscriptions(guest)).toMatchObject({
+      Junk: false,
+      Trash: true,
+    });
   });
 
-  it("a Mailbox a User creates is subscribed for them, and for the owner, but not for others", async () => {
+  it("a Mailbox a User creates is subscribed for them, or as they ask, and for the owner and other Grant holders by default", async () => {
     const owner = account("p2");
     const member = as(owner, "user-m", "member");
     const other = as(owner, "user-o", "member");
@@ -147,8 +151,8 @@ describe("per-User isSubscribed", () => {
       Quiet: true,
     });
     expect(await subscriptions(other)).toMatchObject({
-      Mine: false,
-      Quiet: false,
+      Mine: true,
+      Quiet: true,
     });
   });
 
@@ -159,20 +163,20 @@ describe("per-User isSubscribed", () => {
     const work = shared.store.createMailbox("Work").unwrap();
     const set = await ok(reader, "Mailbox/set", {
       update: {
-        [inbox]: { isSubscribed: true },
+        [inbox]: { isSubscribed: false },
         // Repeating unchanged values is allowed (RFC 8620 §5.3).
-        [work]: { isSubscribed: true, name: "Work", sortOrder: 0 },
+        [work]: { isSubscribed: false, name: "Work", sortOrder: 0 },
       },
     });
     expect(set.updated).toEqual({ [inbox]: null, [work]: null });
     expect(await subscriptions(reader)).toMatchObject({
-      Inbox: true,
-      Work: true,
+      Inbox: false,
+      Work: false,
     });
 
     const refused = await ok(reader, "Mailbox/set", {
       update: {
-        [inbox]: { isSubscribed: false, sortOrder: 4 },
+        [inbox]: { isSubscribed: true, sortOrder: 4 },
         [work]: { name: "Play" },
       },
     });
@@ -180,12 +184,12 @@ describe("per-User isSubscribed", () => {
       [inbox]: { type: "forbidden" },
       [work]: { type: "forbidden" },
     });
-    expect(await subscriptions(reader)).toMatchObject({ Inbox: true });
+    expect(await subscriptions(reader)).toMatchObject({ Inbox: false });
 
     const errors = await Promise.all(
       [
         { create: { x: { name: "X" } } },
-        { destroy: [work], update: { [inbox]: { isSubscribed: false } } },
+        { destroy: [work], update: { [inbox]: { isSubscribed: true } } },
       ].map(async (args) => {
         const [, error] = await call(reader, "Mailbox/set", args);
         return error.type;
@@ -204,18 +208,18 @@ describe("per-User isSubscribed", () => {
       .unwrap();
     const set = await ok(reader, "Mailbox/set", {
       update: {
-        [inbox]: { isSubscribed: true, role: "inbox" },
-        [zero]: { isSubscribed: true, sortOrder: null },
+        [inbox]: { isSubscribed: false, role: "inbox" },
+        [zero]: { isSubscribed: false, sortOrder: null },
         // null resets sortOrder to 0 (RFC 8620 §5.3), a change a reader may not make.
-        [sorted]: { isSubscribed: true, sortOrder: null },
+        [sorted]: { isSubscribed: false, sortOrder: null },
       },
     });
     expect(set.updated).toEqual({ [inbox]: null, [zero]: null });
     expect(set.notUpdated).toMatchObject({ [sorted]: { type: "forbidden" } });
     expect(await subscriptions(reader)).toMatchObject({
-      Inbox: true,
-      Sorted: false,
-      Zero: true,
+      Inbox: false,
+      Sorted: true,
+      Zero: false,
     });
   });
 
@@ -229,10 +233,10 @@ describe("per-User isSubscribed", () => {
         Number(inbox)
       );
     await ok(delegate, "Mailbox/set", {
-      update: { [inbox]: { isSubscribed: true } },
+      update: { [inbox]: { isSubscribed: false } },
     });
     await ok(delegate, "Mailbox/set", {
-      update: { [inbox]: { isSubscribed: false } },
+      update: { [inbox]: { isSubscribed: true } },
     });
     expect(column()).toEqual([{ isSubscribed: 1 }]);
     expect(await subscriptions(owner)).toMatchObject({ Inbox: true });
@@ -257,7 +261,7 @@ describe("per-User isSubscribed", () => {
     const ownerToggled = await mailboxState(owner);
     const set = await ok(delegate, "Mailbox/set", {
       ifInState: delegateBefore,
-      update: { [work]: { isSubscribed: true } },
+      update: { [work]: { isSubscribed: false } },
     });
     expect(set.updated).toEqual({ [work]: null });
     expect(await mailboxState(owner)).toBe(ownerToggled);
@@ -285,13 +289,13 @@ describe("per-User isSubscribed", () => {
     const alice = as(shared, "user-a", "member");
     const bob = as(shared, "user-b", "member");
     const inbox = shared.role("inbox");
-    const filter = { isSubscribed: true };
+    const filter = { isSubscribed: false };
     const [aliceQuery, bobQuery] = await Promise.all([
       ok(alice, "Mailbox/query", { filter }),
       ok(bob, "Mailbox/query", { filter }),
     ]);
     await ok(alice, "Mailbox/set", {
-      update: { [inbox]: { isSubscribed: true } },
+      update: { [inbox]: { isSubscribed: false } },
     });
     const [aliceView, bobView] = await Promise.all([
       ok(alice, "Mailbox/queryChanges", {

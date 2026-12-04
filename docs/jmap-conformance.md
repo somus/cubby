@@ -26,7 +26,7 @@ Kinds used below:
 | M5 | Trash and Junk hold an Email alone | RFC 8621 §2, RFC 8620 §5.3 | Deviation |
 | M6 | An Email must keep at least one Mailbox | RFC 8621 §4.1.1 | Interpretation |
 | M7 | Mailbox/changes always answers `updatedProperties: null` | RFC 8621 §2.2 | Interpretation |
-| M8 | `isSubscribed` is stored per User: true by default for the Personal Account's owner, false for every other User | RFC 8621 §2 | Conforms |
+| M8 | `isSubscribed` is stored per User: true by default for the Personal Account's owner and for Grant holders, false for a sharee | RFC 8621 §2 | Deviation |
 | M9 | The Mailbox and Email states are per User: one User's `isSubscribed` or own `$seen` change moves only their own | RFC 8620 §5.1 | Conforms |
 | M10 | A Mailbox is shared with every right but `maySubmit` and `mayShare`: a share gives `mayReadItems`, `maySetSeen`, `maySetKeywords`, `mayAddItems`, `mayRemoveItems`, `mayCreateChild`, `mayRename` and `mayDelete`, never `mayAddItems` on Trash or Junk, and `mayShare` is `forbidden` | draft-ietf-jmap-mail-sharing §2; RFC 9670 §4 | Narrowing |
 | M11 | A sharee sees an Email only while it is in a Mailbox they read, a Thread only with those Emails, and a Mailbox whose parent they do not read at the top | RFC 8621 §9.5; draft-ietf-jmap-mail-sharing §3 | Interpretation |
@@ -200,10 +200,10 @@ Kinds used below:
 ### M8. `isSubscribed` is stored per User
 
 - RFC 8621 §2: `isSubscribed` "SHOULD default to false for Mailboxes in shared accounts the user has access to and true for any new Mailboxes created by the user themself. This MUST be stored separately per user where multiple users have access to a shared Mailbox."
-- Cubby: each User has their own value. The Personal Account owner's is kept on the Mailbox row and defaults to true, as before; every other User's, on a Personal or Shared Account, is a row in `mailbox_subscriptions` and defaults to false. A Mailbox a User creates is subscribed for them (or as the create asks). A `reader` may change their own `isSubscribed`, and nothing else, in Mailbox/set. A change records a Mailbox `updated` Change only that User sees (M9). A revoked Grant forgets the User's values, and a new Grant starts from the defaults. This conforms; the choices the RFC leaves open are the owner's default for Mailboxes others create (true) and the reader's write (allowed although `isReadOnly` is true).
-- Why: the RFC 8621 §2 MUST, decided 2026-10-15 ([ADR 0015](adr/0015-per-user-mailbox-state-and-buffered-limits.md)). Shared Accounts' old column values were not carried to their Users: no Account had been deployed, and the store cannot tell whose they were.
-- Effect on clients: a new Grant holder sees every Mailbox of the Account unsubscribed until they subscribe; clients that hide unsubscribed Mailboxes show none at first.
-- Code: `packages/store/src/core/migrations.ts` (v9), `packages/store/src/mail/read-store.ts` (`listMailboxes`), `packages/store/src/mail/mailbox-store.ts` (`updateMailbox`), `packages/store/src/mail/seen-store.ts` (`forgetSubscriber`), `packages/jmap/src/mail/mailbox-set.ts`, `packages/worker/src/account/account-do.ts` (`subscriber`, `forgetUser`), `packages/worker/src/http/jmap.ts` (`ownsAccount`).
+- Cubby: each User has their own value. The Personal Account owner's is kept on the Mailbox row and defaults to true, as before; every other User's, on a Personal or Shared Account, is a row in `mailbox_subscriptions`. Without a row a Grant holder is subscribed, to Mailboxes made later by anyone too, and a sharee is not; a share subscribes its sharee when made (SH4). A Mailbox a User creates is subscribed for them (or as the create asks), as a row of their own. A `reader` may change their own `isSubscribed`, and nothing else, in Mailbox/set. A change records a Mailbox `updated` Change only that User sees (M9). A revoked Grant forgets the User's values, and a new Grant starts from the defaults. The Grant holder's default departs from the RFC's SHOULD (false in shared accounts); the choices the RFC leaves open are the owner's default for Mailboxes others create (true) and the reader's write (allowed although `isReadOnly` is true).
+- Why: the RFC 8621 §2 MUST, decided 2026-10-15 ([ADR 0015](adr/0015-per-user-mailbox-state-and-buffered-limits.md)). Shared Accounts' old column values were not carried to their Users: no Account had been deployed, and the store cannot tell whose they were. The Grant holder's default of true is the owner's choice of 2026-12-04: a Grant is Account-level access, like the owner's, and clients that list subscribed folders only, such as Thunderbird over IMAP, showed a Shared Account empty. The Account cannot tell a Shared Account from another User's Personal Account, so a Grant on either has it.
+- Effect on clients: a Grant holder sees every Mailbox of the Account subscribed until they unsubscribe; a sharee sees a shared Mailbox subscribed once it is shared with them.
+- Code: `packages/store/src/core/migrations.ts` (v9), `packages/store/src/mail/read-store.ts` (`listMailboxes`), `packages/store/src/sharing/mailbox-share-store.ts` (`listShareeMailboxes`), `packages/store/src/mail/mailbox-store.ts` (`updateMailbox`), `packages/store/src/mail/seen-store.ts` (`forgetSubscriber`), `packages/jmap/src/mail/mailbox-set.ts`, `packages/worker/src/account/account-do.ts` (`subscriber`, `forgetUser`), `packages/worker/src/http/jmap.ts` (`ownsAccount`).
 
 ### M9. The Mailbox and Email states are per User
 
@@ -1217,8 +1217,8 @@ Operator lets Users share.
 
 - RFC 9670 §1.4, as SH4.
 - Cubby: an Account reached by a Grant is always in the Session, whatever the User's `isSubscribed` values there.
-- Why: a Grant is Account-level access the Operator manages, and a new Grant holder starts with every Mailbox
-  unsubscribed (M8), which would otherwise hide the Account; the reading is recorded in ADR 0031.
+- Why: a Grant is Account-level access the Operator manages, and a Grant holder who unsubscribes from every Mailbox
+  (M8) would otherwise lose the Account; the reading is recorded in ADR 0031.
 - Code: `packages/worker/src/directory/directory-do.ts` (`describeCaller`).
 
 ### SH6. A sharee sees only what is shared with them

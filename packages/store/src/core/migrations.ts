@@ -744,8 +744,9 @@ const v8: Migration = {
 };
 
 // v9: `isSubscribed` per User (RFC 8621 §2). The Personal Account owner's stays in the Mailbox row;
-// every other User's is a row here, and a missing row reads as false. Nothing is copied: on a Shared
-// Account the column's old values belong to no one User, so every User starts at the RFC default.
+// every other User's is a row here, a missing row reading as the default (`listMailboxes`). Nothing is
+// copied: on a Shared Account the column's old values belong to no one User, so every User starts at
+// the default.
 // IF NOT EXISTS, so a store whose marker was moved back migrates again.
 const v9: Migration = {
   statements: [

@@ -76,7 +76,10 @@ export const listShareeMailboxes = (
   ctx: StoreContext,
   access: ShareAccess
 ): MailboxView[] =>
-  shareeMailboxes(listMailboxes(ctx, access.userId), readableMailboxes(access));
+  shareeMailboxes(
+    listMailboxes(ctx, access.userId, false),
+    readableMailboxes(access)
+  );
 
 export const shareeEmailMailboxes = (
   ctx: StoreContext,

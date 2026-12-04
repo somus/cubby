@@ -398,10 +398,8 @@ test("a sharee's SUBSCRIBE moves their Directory edge, and a Mailbox they no lon
   db.run("DELETE FROM jobs");
   expect(subscribe(hidden)).toEqual({ epoch: 1, refused: "nonexistent" });
   expect(
-    store.listMailboxes("user-s").find((m) => m.id === hidden)
-  ).toMatchObject({
-    isSubscribed: false,
-  });
+    db.exec("SELECT * FROM mailbox_subscriptions WHERE mailboxId = ?", hidden)
+  ).toEqual([]);
   expect(subscribe(inbox)).toEqual({ epoch: 1 });
   expect(
     db.exec<{ payloadJson: string }>(

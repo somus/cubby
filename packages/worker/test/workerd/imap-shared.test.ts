@@ -415,6 +415,31 @@ describe("namespaces", () => {
     expect(made.some((m) => m.name === "Projects")).toBe(true);
     await client.close();
   });
+
+  test("a Grant holder is subscribed to the Shared Account's Mailboxes, later ones too, until they UNSUBSCRIBE", async () => {
+    await inAccount(team, (store) => store.createMailbox("Later").unwrap());
+    const client = await login(ann);
+    const inbox = '"Shared Folders/team@example.com/INBOX"';
+    const later = '"Shared Folders/team@example.com/Later"';
+    expect(await client.run("a", `LSUB "" ${inbox}`)).toEqual([
+      `* LSUB () "/" ${inbox}`,
+      "a OK LSUB completed",
+    ]);
+    expect(await client.run("b", `LIST (SUBSCRIBED) "" ${later}`)).toEqual([
+      `* LIST (\\HasNoChildren \\Subscribed) "/" ${later}`,
+      "b OK LIST completed",
+    ]);
+    expect(tagged(await client.run("c", `UNSUBSCRIBE ${later}`))).toBe(
+      "c OK UNSUBSCRIBE completed"
+    );
+    expect(await client.run("d", `LSUB "" ${later}`)).toEqual([
+      "d OK LSUB completed",
+    ]);
+    expect(await client.run("e", `LIST (SUBSCRIBED) "" ${later}`)).toEqual([
+      "e OK LIST completed",
+    ]);
+    await client.close();
+  });
 });
 
 describe("access", () => {

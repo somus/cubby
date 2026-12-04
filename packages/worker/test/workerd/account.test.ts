@@ -1403,12 +1403,12 @@ describe("Account RPC in workerd", () => {
     const registered = await rpc.registerHub(owner, "owner");
     expect(registered.changed.Mailbox).toBe(await mailboxState(owner));
     await rpc.registerHub(reader, "reader");
-    const subscribed = async (caller: InternalContext) => {
+    const unsubscribed = async (caller: InternalContext) => {
       const reply = (await rpc.jmap(caller, {
         methodCalls: [
           [
             "Mailbox/query",
-            { accountId: name, filter: { isSubscribed: true } },
+            { accountId: name, filter: { isSubscribed: false } },
             "q",
           ],
           [
@@ -1427,8 +1427,9 @@ describe("Account RPC in workerd", () => {
       };
       return (reply.methodResponses[1]?.[1].list ?? []).map((m) => m.name);
     };
-    expect(await subscribed(owner)).toHaveLength(6);
-    expect(await subscribed(reader)).toEqual([]);
+    // A Grant holder is subscribed by default, as the owner is.
+    expect(await unsubscribed(owner)).toEqual([]);
+    expect(await unsubscribed(reader)).toEqual([]);
 
     const { list } = (
       (await rpc.jmap(
@@ -1449,7 +1450,7 @@ describe("Account RPC in workerd", () => {
       await rpc.jmap(
         reader,
         mailRequest(name, "Mailbox/set", {
-          update: { [inbox]: { isSubscribed: true } },
+          update: { [inbox]: { isSubscribed: false } },
         })
       )
     ).toMatchObject({
@@ -1457,8 +1458,8 @@ describe("Account RPC in workerd", () => {
         ["Mailbox/set", { updated: { [inbox]: null } }, "call"],
       ],
     });
-    expect(await subscribed(reader)).toEqual(["Inbox"]);
-    expect(await subscribed(owner)).toHaveLength(6);
+    expect(await unsubscribed(reader)).toEqual(["Inbox"]);
+    expect(await unsubscribed(owner)).toEqual([]);
     // Only the reader's Mailbox state moved, so only their hub hears of it.
     const readerState = await mailboxState(reader);
     expect(readerState).not.toBe(ownerBefore);
@@ -1518,19 +1519,19 @@ describe("Account RPC in workerd", () => {
     await rpc.jmap(
       reader,
       mailRequest(name, "Mailbox/set", {
-        update: { [work]: { isSubscribed: true } },
+        update: { [work]: { isSubscribed: false } },
       })
     );
 
     // A forget older than the row keeps it: the reader set it under a newer Grant.
     posted.length = 0;
     await rpc.forgetUser(ctx, "reader", 0);
-    const kept = await subscribed(reader);
+    const kept = await unsubscribed(reader);
     expect(kept.toSorted()).toEqual(["Inbox", "Work"]);
     expect(posted).toEqual([]);
     // Forgetting records a Change only the forgotten User sees, posted to their hub alone.
     await rpc.forgetUser(ctx, "reader", Date.now() + 1);
-    expect(await subscribed(reader)).toEqual([]);
+    expect(await unsubscribed(reader)).toEqual([]);
     expect(await mailboxState(owner)).toBe(shared);
     expect(posted).toEqual([
       { changed: { Mailbox: await mailboxState(reader) }, hubId: "reader" },
@@ -1540,13 +1541,13 @@ describe("Account RPC in workerd", () => {
     await rpc.jmap(
       reader,
       mailRequest(name, "Mailbox/set", {
-        update: { [inbox]: { isSubscribed: true } },
+        update: { [inbox]: { isSubscribed: false } },
       })
     );
     await rpc.applySettings(ctx, { ...settings, disabled: true });
     await rpc.forgetUser(ctx, "reader", Date.now() + 1);
     await rpc.applySettings(ctx, settings);
-    expect(await subscribed(reader)).toEqual([]);
+    expect(await unsubscribed(reader)).toEqual([]);
   });
 
   test("keeps each User's $seen apart, posts their own Email and Mailbox states to their hub only, and forgets them behind a floor", async () => {

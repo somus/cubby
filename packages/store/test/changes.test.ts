@@ -66,7 +66,7 @@ describe("changePositions", () => {
     snapshots();
     const shared = store.changePositions();
     store
-      .updateMailbox(role("inbox"), { isSubscribed: true }, "reader")
+      .updateMailbox(role("inbox"), { isSubscribed: false }, "reader")
       .unwrap();
     snapshots();
     expect(store.changePositions()).toEqual(shared);

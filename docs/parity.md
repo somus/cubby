@@ -269,8 +269,9 @@ letters `l r s w i t e k x`, never `p` (submit) or `a` (share on) ([ADR
 Who sees what. A Grant holder sees every Mailbox of the Account. A sharee with shares alone sees an Email only while it
 is in a Mailbox they read, and a Thread only through those Emails; anything else answers as nonexistent (`jmap` M11,
 SH6). Every Keyword is shared but `$seen`, which each User keeps over the shared value, and `isSubscribed` is each
-User's own; a User other than a Personal Account's owner starts with every Mailbox unsubscribed (`jmap` E9, M8;
-[ADR 0015](adr/0015-per-user-mailbox-state-and-buffered-limits.md), [ADR 0024](adr/0024-per-user-seen-overlay.md)).
+User's own; a Grant holder starts with every Mailbox subscribed, and a sharee with each Mailbox shared with them
+(`jmap` E9, M8; [ADR 0015](adr/0015-per-user-mailbox-state-and-buffered-limits.md),
+[ADR 0024](adr/0024-per-user-seen-overlay.md)).
 Calendars keep per-User names, colors and alerts the same way (`jmap` CAL2).
 
 In JMAP the Session always lists an Account reached by a Grant, and one reached by shares alone only while the sharee
@@ -312,20 +313,18 @@ and gives Grants (`cubby grant create`). An admin of it then adds an Identity (`
    Sent.
 5. **Apple Calendar and Contacts see nothing shared.** A team's Calendar and Address book, and anything shared with a
    User, are reachable over JMAP only (`caldav` D3, `carddav` D5).
-6. **Members start unsubscribed.** Every Mailbox of a Shared Account is unsubscribed for each Grant holder (`jmap` M8),
-   so a client that lists subscribed folders only (LSUB, or meli) shows an empty account.
-7. **A Shared Account is no Principal.** It cannot be offered free/busy (`jmap` FB2), and nothing can be shared with a
+6. **A Shared Account is no Principal.** It cannot be offered free/busy (`jmap` FB2), and nothing can be shared with a
    team, only with single Users (`jmap` SH2).
-8. **No send on behalf.** A member cannot send From the shared address with themselves as Sender (`jmap` S6, `smtp`
+7. **No send on behalf.** A member cannot send From the shared address with themselves as Sender (`jmap` S6, `smtp`
    E1); the recipient cannot tell who on the team answered.
-9. **A sharee is a lesser member.** They get no Email Delivery Push, cannot Email/copy or Email/import into a shared
+8. **A sharee is a lesser member.** They get no Email Delivery Push, cannot Email/copy or Email/import into a shared
    Mailbox (`jmap` SH12), cannot IMAP COPY into one from another Account even holding `i` (`imap` W8), see no quota
    (`imap` Q1), and their states move with changes they cannot see (`jmap` SH7). Some of this is by design (no `p`);
    the copy refusals are not.
-10. **Uneven per protocol.** IMAP removes no share whose sharee the caller cannot see (`imap` A3) and has no
-    ShareNotification; IMAP spam labels train nothing (Part 1, note 4); `cubby` has no command for Object shares,
-    though the admin API lists and revokes them (Part 1, note 29).
-11. **Manual checks lag the routes.** The IMAP checklists cover reading and marking read in shared folders
+9. **Uneven per protocol.** IMAP removes no share whose sharee the caller cannot see (`imap` A3) and has no
+   ShareNotification; IMAP spam labels train nothing (Part 1, note 4); `cubby` has no command for Object shares,
+   though the admin API lists and revokes them (Part 1, note 29).
+10. **Manual checks lag the routes.** The IMAP checklists cover reading and marking read in shared folders
     (`docs/checklists/imap-thunderbird.md`, `imap-apple-mail.md`) and Bulwark covers per-User `$seen`
     (`docs/checklists/bulwark.md`), but none covers sending from a Shared Account over SMTP, a shared Sent folder, or a
     Grant holder's first subscription state.
@@ -350,22 +349,21 @@ ADR first).
    (CLI, JMAP, MCP; M, since ADR 0001 deliberately keeps app passwords from minting others).
 8. Sieve and vacation unreachable from IMAP clients (no ManageSieve) and from the CLI (IMAP, CLI; L for ManageSieve
    behind the relay, S for CLI commands over JMAP).
-9. Grant holders start with every Mailbox unsubscribed (JMAP, IMAP; S).
-10. Held send and undo absent over SMTP: no FUTURERELEASE, no undo window (SMTP; M).
-11. MCP has typed tools for mail only: calendars, contacts, Sieve, vacation, sharing, drafts and deletes go through raw
+9. Held send and undo absent over SMTP: no FUTURERELEASE, no undo window (SMTP; M).
+10. MCP has typed tools for mail only: calendars, contacts, Sieve, vacation, sharing, drafts and deletes go through raw
     `jmap_request`, and blobs stop at 144,000 bytes (MCP; M).
-12. MCP's `send_email` description says a send cannot be undone, though a JMAP Submission keeps the Account's undo
+11. MCP's `send_email` description says a send cannot be undone, though a JMAP Submission keeps the Account's undo
     window (MCP; S).
-13. Calendars cannot be exported as iCalendar over JMAP or handled by the CLI at all (JMAP, CLI; M).
-14. No CLI command for Object shares, though `/admin/object-shares` exists (CLI; S).
-15. Calendars and Address books cannot be created over DAV: MKCALENDAR stops at Cloudflare's edge, MKCOL is 403
+12. Calendars cannot be exported as iCalendar over JMAP or handled by the CLI at all (JMAP, CLI; M).
+13. No CLI command for Object shares, though `/admin/object-shares` exists (CLI; S).
+14. Calendars and Address books cannot be created over DAV: MKCALENDAR stops at Cloudflare's edge, MKCOL is 403
     (DAV; M).
-16. Push: IMAP has no NOTIFY, MCP has no notifications, the CLI none (IMAP, MCP, CLI; M).
-17. Shared Accounts are not Principals: no team free/busy, no sharing with a team (JMAP, DAV; L).
-18. Sharee limits beyond the design: no Email Delivery Push, no Email/copy or import into a shared Mailbox, no IMAP COPY
+15. Push: IMAP has no NOTIFY, MCP has no notifications, the CLI none (IMAP, MCP, CLI; M).
+16. Shared Accounts are not Principals: no team free/busy, no sharing with a team (JMAP, DAV; L).
+17. Sharee limits beyond the design: no Email Delivery Push, no Email/copy or import into a shared Mailbox, no IMAP COPY
     into one across Accounts (JMAP, IMAP; M).
-19. No send on behalf with a Sender field (JMAP, SMTP; M, needs a decision on DKIM and DMARC alignment).
-20. IMAP spam labels train nothing (IMAP; S, a decision more than code).
-21. No IMAP preview (RFC 8970) for snippets (IMAP; S).
-22. The Operator cannot suspend an Account's sending by hand; only `unsuspend` exists (admin API, CLI; S).
-23. No CLI command downloads a message trace capture (CLI; S).
+18. No send on behalf with a Sender field (JMAP, SMTP; M, needs a decision on DKIM and DMARC alignment).
+19. IMAP spam labels train nothing (IMAP; S, a decision more than code).
+20. No IMAP preview (RFC 8970) for snippets (IMAP; S).
+21. The Operator cannot suspend an Account's sending by hand; only `unsuspend` exists (admin API, CLI; S).
+22. No CLI command downloads a message trace capture (CLI; S).

@@ -10,6 +10,9 @@ Before 1.0, a minor version may break compatibility.
   the environment's own. Both come from a Wrangler config whose queue names differ from the environment's, as the
   Deploy to Cloudflare button's form leaves it when a queue is renamed there.
 - Under Workers Builds the root `deploy` script lets Wrangler write straight to the build log.
+- A Grant holder is subscribed to every Mailbox of the Account by default, those made later included, so an IMAP
+  client that lists subscribed folders only, such as Thunderbird, shows a Shared Account's folders without a visit to
+  its Subscribe dialog. An unsubscribe still holds, and a sharee is still subscribed only to what is shared with them.
 
 ## [0.1.0] - 2026-12-04
 

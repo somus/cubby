@@ -55,15 +55,20 @@ export interface ThreadView {
 export const mailboxIdByRole = (ctx: StoreContext, role: MailboxRole): string =>
   String(roleId(ctx, role));
 
+/**
+ * Every Mailbox as `subscriber` has it. Without a subscription row of their own a Grant holder is
+ * subscribed and a sharee (`subscribedByDefault` false) is not.
+ */
 export const listMailboxes = (
   ctx: StoreContext,
-  subscriber: Subscriber = null
+  subscriber: Subscriber = null,
+  subscribedByDefault = true
 ): MailboxView[] => {
   const rows =
     subscriber === null
       ? ctx.db.exec<MailboxRow>("SELECT * FROM mailboxes ORDER BY id")
       : ctx.db.exec<MailboxRow>(
-          `SELECT m.id, m.parentId, m.name, m.role, m.sortOrder, coalesce(s.isSubscribed, 0) AS isSubscribed,
+          `SELECT m.id, m.parentId, m.name, m.role, m.sortOrder, coalesce(s.isSubscribed, ?) AS isSubscribed,
                m.uidValidity, m.uidNext, m.totalEmails, m.unreadEmails + coalesce(c.unreadEmails, 0) AS unreadEmails,
                m.totalThreads, m.unreadThreads + coalesce(c.unreadThreads, 0) AS unreadThreads
              FROM mailboxes m
@@ -71,6 +76,7 @@ export const listMailboxes = (
              LEFT JOIN seen_viewers v ON v.userId = ? AND v.retired = 0
              LEFT JOIN seen_counts c ON c.viewerId = v.viewerId AND c.mailboxId = m.id
              ORDER BY m.id`,
+          Number(subscribedByDefault),
           subscriber,
           subscriber
         );
