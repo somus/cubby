@@ -4,6 +4,13 @@ All notable changes to Cubby are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Before 1.0, a minor version may break compatibility.
 
+## [Unreleased]
+
+- `cubby doctor` reports a queue that no Worker consumes, and a consumer that dead-letters into a queue other than
+  the environment's own. Both come from a Wrangler config whose queue names differ from the environment's, as the
+  Deploy to Cloudflare button's form leaves it when a queue is renamed there.
+- Under Workers Builds the root `deploy` script lets Wrangler write straight to the build log.
+
 ## [0.1.0] - 2026-12-04
 
 The first public release, in alpha: a self-hosted, multi-user, multi-domain mail server that one Operator deploys

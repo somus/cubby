@@ -29,6 +29,8 @@ interface FakeState {
   /** Where Cloudflare reports the existing bucket; R2 answers in capitals. */
   bucketLocation?: string;
   lifecycleRules?: unknown[];
+  /** A queue's consumers as Cloudflare lists them; the ones the Wrangler config makes when left out. */
+  queueConsumers?: Record<string, { dead_letter_queue?: string }[]>;
   queuePages?: string[][];
   queues?: string[];
   /** The message retention every listed queue reports; 14 days when left out. */
@@ -36,9 +38,20 @@ interface FakeState {
   replicaExists?: boolean;
 }
 
+/** The consumers the Worker's Wrangler config gives a queue. */
+const configured = (queue_name: string) => {
+  if (queue_name.endsWith("-delivery-retry")) {
+    return [{ dead_letter_queue: queue_name.replace(/-retry$/u, "-dlq") }];
+  }
+  return queue_name.endsWith("-send-events")
+    ? [{ dead_letter_queue: `${queue_name}-dlq` }]
+    : [{}];
+};
+
 /** The fake Queues list, paged by `queuePages` or one page of `queues`. */
 const queueList = (state: FakeState | undefined, url: string): Response => {
   const listed = (queue_name: string) => ({
+    consumers: state?.queueConsumers?.[queue_name] ?? configured(queue_name),
     queue_id: `id-${queue_name}`,
     queue_name,
     settings: { message_retention_period: state?.queueRetention ?? 1_209_600 },
@@ -254,6 +267,72 @@ describe("runInfrastructure", () => {
           request.method === "POST" && request.url.endsWith("/queues")
       )
     ).toBe(false);
+  });
+
+  test("reports a queue no Worker consumes, and a consumer that dead-letters elsewhere", async () => {
+    const queues = [
+      "cubby-staging-delivery-retry",
+      "cubby-staging-delivery-dlq",
+      "cubby-staging-send-events",
+      "cubby-staging-send-events-dlq",
+      "cubby-staging-import",
+    ];
+    const { fetcher } = fakeCloudflare({
+      queueConsumers: {
+        "cubby-staging-delivery-retry": [
+          { dead_letter_queue: "cubby-production-delivery-dlq" },
+        ],
+        "cubby-staging-import": [],
+        "cubby-staging-send-events": [{}],
+      },
+      queues,
+    });
+    const report = await runInfrastructure({ ...baseOptions, fetch: fetcher });
+    expect(
+      report.resources.filter((resource) => resource.kind === "queue")
+    ).toEqual([
+      {
+        detail:
+          "its consumer dead-letters into cubby-production-delivery-dlq, not cubby-staging-delivery-dlq: set dead_letter_queue in the deployed Wrangler config and deploy",
+        kind: "queue",
+        name: "cubby-staging-delivery-retry",
+        status: "drift",
+      },
+      { kind: "queue", name: "cubby-staging-delivery-dlq", status: "ready" },
+      {
+        detail:
+          "its consumer dead-letters into no queue, not cubby-staging-send-events-dlq: set dead_letter_queue in the deployed Wrangler config and deploy",
+        kind: "queue",
+        name: "cubby-staging-send-events",
+        status: "drift",
+      },
+      {
+        kind: "queue",
+        name: "cubby-staging-send-events-dlq",
+        status: "ready",
+      },
+      {
+        detail:
+          "no Worker consumes cubby-staging-import: the deployed Wrangler config names other queues; set its queue names to this environment's and deploy",
+        kind: "queue",
+        name: "cubby-staging-import",
+        status: "drift",
+      },
+    ]);
+
+    // `setup infra` runs before the first deploy, when no queue has a consumer yet.
+    const applied = fakeCloudflare({
+      queueConsumers: { "cubby-staging-import": [] },
+      queues,
+    });
+    const provisioned = await runInfrastructure({
+      ...baseOptions,
+      apply: true,
+      fetch: applied.fetcher,
+    });
+    expect(
+      provisioned.resources.filter((resource) => resource.kind === "queue")
+    ).toEqual(queues.map((name) => ({ kind: "queue", name, status: "ready" })));
   });
 
   test("reports a queue at the default retention as drift and sets 14 days on apply", async () => {
