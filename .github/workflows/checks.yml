@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      # Full history: `audit` compares against main.
+      # Full history: `audit` compares against origin/main, which a tag checkout has and a local `main` it lacks.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0

@@ -21,7 +21,7 @@
     "test:import-dovecot": "bun packages/conformance/src/dovecot/import-dovecot.ts",
     "dead-code": "fallow dead-code",
     "architecture": "fallow architecture",
-    "audit": "fallow audit --base main",
+    "audit": "fallow audit --base origin/main",
     "deploy": "bun packages/cli/scripts/deploy.ts",
     "wrangler:config": "bun packages/cli/scripts/wrangler-config.ts",
     "build:release": "bun packages/cli/scripts/build-release.ts",

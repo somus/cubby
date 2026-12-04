@@ -28,7 +28,7 @@ exit code, and that code, not the summary line, is the result.
 bun run check          # formatting and lint (Ultracite); `bun run fix` applies what it can
 bun run typecheck      # tsc in every package
 bun run test           # every vitest project: fast, the workerd pools, then perf
-bun run audit          # fallow audit of the changes against main
+bun run audit          # fallow audit of the changes against origin/main
 bun run dead-code
 bun run architecture   # the package boundaries in .fallowrc.jsonc
 ```
