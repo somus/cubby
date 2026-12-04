@@ -42,9 +42,9 @@ small TLS relay on a host you run ([docs/ops/go-live.md](docs/ops/go-live.md)) o
 Enterprise plan ([docs/ops/spectrum.md](docs/ops/spectrum.md), not yet verified on a live zone). JMAP, CalDAV, CardDAV
 and MCP need only HTTPS.
 
-The Deploy button is new in 0.1 and has not yet been run end to end on the public repository;
-[docs/install.md](docs/install.md) marks each unverified step, and also describes the deploy from a checkout, which is
-how the maintainer's deployments were set up. You need the Workers Paid plan and a domain on Cloudflare.
+The Deploy button is new in 0.1. Its form, build and first deploy have been run on the public repository; the setup
+steps after it have been run only from a checkout, which is how the maintainer's deployments were set up.
+[docs/install.md](docs/install.md) marks each unverified step and describes both paths. You need the Workers Paid plan and a domain on Cloudflare.
 
 ## Goals
 
@@ -72,8 +72,8 @@ In progress:
 
 - **CalDAV and CardDAV depth.** Scheduling and free/busy against Apple's Calendar are the current work; shared
   collections come after.
-- **A simpler install.** Verifying the Deploy button on the public repository, and a guided `cubby setup` that
-  looks up what the Operator copies by hand today.
+- **A simpler install.** Running the whole Deploy button path, setup included, on a fresh account, and a guided
+  `cubby setup` that looks up what the Operator copies by hand today.
 
 Planned, roughly in order:
 

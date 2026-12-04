@@ -6,9 +6,10 @@ Cubby runs in your own Cloudflare account. There are two ways in: the Deploy to 
 released `cubby` binary to finish setup, or a checkout of this repository. Both end with a Domain that receives
 mail, a User who can sign in, and a CLI profile for administration.
 
-A step marked **unverified** has not been run against a real Cloudflare account in that form. Everything on the
-button path is unverified until the button has been tried on the public repository; the checkout path is the one
-the maintainers' own deployments were set up with.
+A step marked **unverified** has not been run against a real Cloudflare account in that form. On the button path,
+the button's form, the build and the first deploy were run on 2026-12-04 from the public repository, with the
+resources renamed because the account already held a deployment; the steps after it (3 to 10) have been run only on
+the checkout path, the one the maintainers' own deployments were set up with.
 
 ## Before either path
 
@@ -84,17 +85,30 @@ binds and deploys it with Workers Builds, which then redeploys on every push to 
 environment `production`, Worker `cubby`, with no route, so the Worker starts on `workers.dev`. The resource names
 it proposes (`cubby-production`, `cubby-production-delivery-retry` and the other queues, the dataset
 `cubby_production`) are the names `cubby setup infra --env production` and `cubby doctor` look for: keep them, and
-keep the Worker name.
+keep the Worker name. The form rewrites a renamed queue everywhere but in a consumer's `dead_letter_queue`, which
+keeps the name in this repository (measured 2026-12-04): a renamed deployment dead-letters into
+`cubby-production-delivery-dlq` and `cubby-production-send-events-dlq`, which then do not exist or belong to another
+deployment. If the account already has a Cubby deployment, the form selects its bucket and queues: do not deploy a
+second one over them.
 
 1. Do everything in "Before either path".
-2. Press the button. In its form (**unverified**: which fields it shows):
-   - set `DIRECTORY_LOCATION_HINT` to your region. If the form does not offer it, set it right after the deploy at
-     Workers & Pages > cubby > Settings > Variables and Secrets, before the first cron tick runs; a Directory
-     already created elsewhere stays there.
+2. Press the button. Its form asks for a Git account (the first time, it installs Cloudflare's GitHub App, which
+   needs access to at least one repository of yours), a project name, the R2 bucket and the five queues, the four
+   secrets, `DIRECTORY_LOCATION_HINT` and `ENVIRONMENT`, and the build, deploy and preview commands. In it:
+   - leave the project name `cubby` and `ENVIRONMENT` `production`, and let it create the bucket and each queue
+     under the name it proposes.
+   - for the bucket, choose the location hint of your region. The bucket is created there (measured: `WEUR` chosen,
+     `WEUR` created).
+   - set `DIRECTORY_LOCATION_HINT` to your region. The form writes it into your copy's `wrangler.jsonc`.
    - fill the four secrets. The form takes their names from `.dev.vars.example`, whose values are empty on purpose:
      an empty `BOOTSTRAP_TOKEN` keeps setup closed.
-   - keep the deploy command it proposes, the root `deploy` script: under Workers Builds and with no arguments it
-     runs `wrangler deploy` on the root `wrangler.jsonc` and nothing else.
+   - keep the deploy command it proposes, `bun run deploy`: under Workers Builds and with no arguments it runs
+     `wrangler deploy` on the root `wrangler.jsonc` and nothing else. The build command stays empty.
+   - preview builds are on by default, with `npx wrangler preview`; turn them off unless you want a preview of
+     every branch you push.
+
+   The build installs the Bun and Node this repository pins and deploys in about a minute; its log ends with
+   Wrangler's list of bindings and "Build completed". The Worker then answers 401 on its `workers.dev` name.
 3. Add the Custom Domain: Workers & Pages > cubby > Settings > Domains & Routes > Add > Custom Domain, enter
    `mail.example.com`. Its certificate takes a minute or two.
 4. Create the Access application: Zero Trust > Access controls > Applications > Create new application >
@@ -113,7 +127,8 @@ keep the Worker name.
    cubby setup infra --env production --location <R2 region>
    ```
 
-   `--location` cannot move a bucket the button already created (**unverified**: where the button places it).
+   `--location` cannot move a bucket the button already created; the button places it where its form's location
+   hint says.
    `cubby doctor` warns when the bucket's location differs from `DIRECTORY_LOCATION_HINT`.
 7. Bootstrap, which creates your User at `--address`, records the Access settings and plans the first Domain:
 
@@ -226,8 +241,10 @@ What the button provisions and what is left is recorded here from Cloudflare's d
 
 - It provisions R2 buckets, Durable Objects and Queues, and prompts for `vars` and for the secrets in
   `.dev.vars.example`. It does not list Analytics Engine, rate limits or `send_email` among what it provisions: the
-  dataset is created by the first write, and the other two need no resource. Whether it handles the `unsafe` rate
-  limit bindings and the queue consumers' dead-letter queues is **unverified**.
+  dataset is created by the first write, and the other two need no resource. Measured on 2026-12-04: the
+  `unsafe` rate limit bindings deploy as written, the queues are created with 4 days' retention until `setup infra`
+  sets 14, and a consumer's `dead_letter_queue` keeps the name in this repository even when its queue was renamed in
+  the form.
 - It does not enable Analytics Engine or Email Sending, create the Access application, add the Custom Domain, set
   R2 lifecycle rules or queue retention, or set up the Domain: those are the steps above.
 - It treats a subdirectory URL as the whole repository, so the Worker in `packages/worker` cannot be deployed from
