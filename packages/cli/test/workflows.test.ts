@@ -364,6 +364,14 @@ const healthyFetch = (options: HealthOptions) =>
               "import",
             ]
         ).map((name) => ({
+          // The consumers the Worker's Wrangler config makes.
+          consumers: [
+            name === "delivery-retry" || name === "send-events"
+              ? {
+                  dead_letter_queue: `cubby-staging-${name.replace(/-retry$/u, "")}-dlq`,
+                }
+              : {},
+          ],
           queue_name: `cubby-staging-${name}`,
           settings: { message_retention_period: 1_209_600 },
         })),

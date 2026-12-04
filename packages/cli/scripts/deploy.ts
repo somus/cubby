@@ -86,21 +86,27 @@ const root = path.resolve(import.meta.dir, "../../..");
 /**
  * Workers Builds, which the Deploy to Cloudflare button sets up, runs the root `deploy` script with
  * no arguments: deploy the root's committed wrangler.jsonc with the workspace's Wrangler, and
- * nothing else (no profile, no tests, no recording).
+ * nothing else (no profile, no tests, no recording). Wrangler writes straight to the build's own
+ * streams and reads no input: nothing here parses its output, and the build log is the only place
+ * an Operator sees it.
  */
 const deployButtonBuild = async (): Promise<number> => {
-  const result = await runner.run(
-    [
-      "bun",
-      "x",
-      "wrangler",
-      "deploy",
-      "--config",
-      path.join(root, "wrangler.jsonc"),
-    ],
-    { cwd: path.join(root, "packages/worker") }
-  );
-  return result.exitCode;
+  const command = [
+    "bun",
+    "x",
+    "wrangler",
+    "deploy",
+    "--config",
+    path.join(root, "wrangler.jsonc"),
+  ];
+  console.log(`$ ${command.join(" ")}`);
+  const child = Bun.spawn(command, {
+    cwd: path.join(root, "packages/worker"),
+    stderr: "inherit",
+    stdin: "ignore",
+    stdout: "inherit",
+  });
+  return await child.exited;
 };
 
 const main = async (): Promise<number> => {

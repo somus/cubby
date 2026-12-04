@@ -113,6 +113,7 @@ interface LifecycleRule {
 }
 
 interface Queue {
+  consumers?: { dead_letter_queue?: string }[];
   queue_id?: string;
   queue_name?: string;
   settings?: { message_retention_period?: number };
@@ -552,14 +553,50 @@ const listQueues = async (
   return Result.ok(existing);
 };
 
-/** A queue's state when nothing is applied, or null when `setup infra` must create or update it. */
+/**
+ * What is wrong with a queue's consumers, or undefined. The Worker's Wrangler config sets them, so
+ * only a deploy repairs them: a config whose queue names differ from the environment's (the Deploy
+ * button's form renames a queue but leaves a consumer's `dead_letter_queue` as it was, measured
+ * 2026-12-04) leaves the environment's queue unconsumed, or dead-lettering into another queue.
+ */
+const consumerProblem = (
+  queueName: string,
+  queue: Queue,
+  deadLetterQueue: string | undefined
+): string | undefined => {
+  const consumers = queue.consumers ?? [];
+  if (consumers.length === 0) {
+    return `no Worker consumes ${queueName}: the deployed Wrangler config names other queues; set its queue names to this environment's and deploy`;
+  }
+  if (deadLetterQueue === undefined) {
+    return undefined;
+  }
+  const other = consumers.find(
+    (consumer) => consumer.dead_letter_queue !== deadLetterQueue
+  );
+  return other
+    ? `its consumer dead-letters into ${other.dead_letter_queue ?? "no queue"}, not ${deadLetterQueue}: set dead_letter_queue in the deployed Wrangler config and deploy`
+    : undefined;
+};
+
+/**
+ * A queue's state when nothing is applied, or null when `setup infra` must create or update it.
+ * Consumers are judged only when nothing is applied: `setup infra` runs before the first deploy,
+ * when no queue has one yet.
+ */
 const queueState = (
   options: InfrastructureOptions,
   queueName: string,
-  queue: Queue | undefined
+  queue: Queue | undefined,
+  deadLetterQueue: string | undefined
 ): InfrastructureResource | null => {
   if (queue?.settings?.message_retention_period === QUEUE_RETENTION_SECONDS) {
-    return { kind: "queue", name: queueName, status: "ready" };
+    const detail = options.apply
+      ? undefined
+      : consumerProblem(queueName, queue, deadLetterQueue);
+    return detail === undefined
+      ? { kind: "queue", name: queueName, status: "ready" }
+      : { detail, kind: "queue", name: queueName, status: "drift" };
   }
   if (options.apply) {
     return null;
@@ -581,6 +618,7 @@ const queueState = (
 const ensureQueues = async (
   options: InfrastructureOptions,
   queueNames: string[],
+  deadLetterQueues: Partial<Record<string, string>>,
   resources: InfrastructureResource[]
 ): Promise<void> => {
   const existing = await listQueues(options);
@@ -593,7 +631,7 @@ const ensureQueues = async (
   for (const queueName of queueNames) {
     const queue = existing.value.get(queueName);
     const state =
-      queueState(options, queueName, queue) ??
+      queueState(options, queueName, queue, deadLetterQueues[queueName]) ??
       // Queue changes are sequential so each result is recorded in order.
       // oxlint-disable-next-line no-await-in-loop -- see rationale above
       (await applyQueue(options, queueName, queue));
@@ -772,6 +810,11 @@ const infrastructureNames = (env: string) => ({
     `cubby-${env}-send-events-dlq`,
     `cubby-${env}-import`,
   ],
+  /** The dead-letter queue the Wrangler config gives each retried queue's consumer. */
+  deadLetterQueues: {
+    [`cubby-${env}-delivery-retry`]: `cubby-${env}-delivery-dlq`,
+    [`cubby-${env}-send-events`]: `cubby-${env}-send-events-dlq`,
+  },
 });
 
 /**
@@ -820,7 +863,7 @@ export const runInfrastructure = async (
       REPLICA_LIFECYCLE
     );
   }
-  await ensureQueues(options, names.queues, resources);
+  await ensureQueues(options, names.queues, names.deadLetterQueues, resources);
   await checkAccessApplication(options, resources);
   await checkAnalyticsDataset(options, resources);
 
