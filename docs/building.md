@@ -237,6 +237,8 @@ console.log(methodResponses[0][1].list);
 ```
 
 Retry 429 and 503 after their `Retry-After`; the CLI's client does, up to six attempts.
+[examples/jmap-inbox](../examples/jmap-inbox/) carries this on to a complete first task: the newest unread Emails in
+the Inbox, then one marked read and filed into Archive, with each JMAP idea explained as it comes up.
 
 Source: `packages/worker/src/http/app.ts` (`/.well-known/jmap`, `/jmap/*` routes); `packages/worker/src/http/auth.ts`
 (`authenticate`, `verifySecret`, `unauthorized`); `packages/worker/src/http/session.ts` (`sessionDocument`);

@@ -86,15 +86,17 @@ Planned, roughly in order:
   with Cubby's extensions used where a server offers them.
 - **Agent safety.** App passwords scoped by capability, the audit log recording sends, moves and destroys, an undo
   for a send through MCP, a plain webhook for new mail, a remote MCP endpoint.
-- **For builders.** A published description of the admin HTTP API, the MCP tools documented as a contract, and
-  reference examples: a JMAP script and an agent that organises an inbox.
+- **For builders.** A published description of the admin HTTP API, and a reference agent that organises an inbox.
+  The MCP tools' contract ([docs/mcp.md](docs/mcp.md)) and a first JMAP script
+  ([examples/jmap-inbox](examples/jmap-inbox/)) exist.
 - **Capacity.** An Account holds about 250,000 Emails today; a search index that keeps body text in R2 raises that
   (ADR 0004).
 
 Not planned:
 
 - A mail client app, web or mobile.
-- An SDK. Use any standard client library; [docs/building.md](docs/building.md) shows a first request without one.
+- An SDK. Use any standard client library; [docs/building.md](docs/building.md) shows a first request without one,
+  and [examples/jmap-inbox](examples/jmap-inbox/) a first task.
 - Hosted Cubby for unrelated customers: billing, abuse handling, isolation beyond one Operator.
 - A second outbound provider such as Amazon SES.
 - A plugin system. The protocols are the extension surface.
