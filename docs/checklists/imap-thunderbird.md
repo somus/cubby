@@ -78,8 +78,9 @@ Sending is covered by [smtp-thunderbird.md](smtp-thunderbird.md).
 - [ ] Thunderbird version, operating system, connection count, the first sync time and the IDLE delay.
 
 Run 2026-12-04 with Thunderbird 161.0 (Mozilla's Linux build) on Ubuntu 24.04.4 LTS, against local wrangler dev in a
-Boat sandbox at commit 8a042a46, driven by `.boat/checklists/imap-thunderbird`: 12 pass, 4 fail, 2 not run. The sync
-used 1,000 messages, not 10,000 (see the aerc checklist's Record).
+Boat sandbox at commit 5eca0751, driven by `.boat/checklists/imap-thunderbird`: 13 pass, 3 fail, 2 not run. The sync
+used 1,000 messages, not 10,000 (see the aerc checklist's Record). The run before it, at 8a042a46, failed the shared
+item; this one is the first after a Grant holder started subscribed (N6).
 
 - pass: Connect: the account added by hand (127.0.0.1:1993, SSL/TLS, normal password) connects with the run's CA
   trusted and no certificate warning.
@@ -87,18 +88,16 @@ used 1,000 messages, not 10,000 (see the aerc checklist's Record).
   (`\Junk`) and Trash.
 - pass: Connect: 1 connection to 1993 after setup; 5 once the later steps had folders open, each idling on its own
   folder.
-- pass: Sync: 1,000 messages imported; the Inbox lists 1,007, 61 s from opening it to the last header. Thunderbird
+- pass: Sync: 1,000 messages imported; the Inbox lists 1,007, 60 s from opening it to the last header. Thunderbird
   downloads every body for offline use in the same pass (`UID fetch ... BODY.PEEK[]`).
 - pass: Sync: Open a message: its body and headers show in the message pane.
 - not run: Sync: scrolling the list stays responsive; not measurable by script.
 - fail: Sync: folder size. Thunderbird 161 sends no `STATUS ... SIZE`: its STATUS asks only UIDNEXT, MESSAGES, UNSEEN
   and RECENT, and the 242,249 bytes it holds for the Inbox are its offline copy's size. Points at the client: Cubby
   advertises `STATUS=SIZE` and Thunderbird does not use it, so the item's "read from STATUS SIZE" does not hold for
-  this release.
+  this release. Unchanged from the run before.
 - pass: Flags and moves: read, unread and starred reached JMAP; a `$flagged` set over JMAP showed in Thunderbird 2 s
-  later (IDLE). An earlier run in the same sandbox failed this step: the Inbox's IDLE got no untagged FETCH for the
-  JMAP flag in 88 s. A plain IMAP session, with and without COMPRESS, then saw the same change at once both when it
-  was made during IDLE and just before it, so that failure's cause is unconfirmed.
+  later (IDLE). The run before saw this step fail once (no untagged FETCH in 88 s); it did not recur.
 - pass: Flags and moves: the Important tag reached JMAP as `$label1`.
 - pass: Flags and moves: a move to Archives (Thunderbird's copy service, which a drag calls; `UID MOVE`) left the
   Inbox, and the Email is in Archive.
@@ -108,24 +107,25 @@ used 1,000 messages, not 10,000 (see the aerc checklist's Record).
   `DELETE "Trash/Later2/Sub"` first, then `DELETE "Trash/Later2"`, both OK. Thunderbird never sends DELETE for a
   folder that has a subfolder, so N5's refusal cannot be reached from it: the item's expectation does not fit this
   client, and Cubby did what it was asked. Each UNSUBSCRIBE of the old name after a RENAME or DELETE is answered
-  `NO [NONEXISTENT]`, which Thunderbird ignores.
+  `NO [NONEXISTENT]`, which Thunderbird ignores. Unchanged from the run before.
 - pass: Drafts and new mail: saving a draft twice with changes leaves one copy in Drafts.
 - pass: Drafts and new mail: with the Inbox open and idle, a delivered message was listed 2 s after delivery, with
   no refresh (IDLE).
-- fail: Reconnect: wrangler dev's reload closed the Inbox's IDLE connection (Thunderbird's log: the stream closed,
-  no BYE), and Thunderbird closed its socket without opening another; the message delivered after the reload did not
-  show within 120 s. Get Messages then connected again, logged in with no password prompt and listed it. Points at
-  the client: Thunderbird reconnects at its next server command (Get Messages or its periodic check), not when an
-  idling connection drops. It sends no `ENABLE QRESYNC`, so the item's "QRESYNC kept the folder" does not apply.
-- fail: Shared Accounts, shares and quota: the Shared Account's folders are not shown. Thunderbird lists subscribed
-  folders only (`using_subscription` true) and asked `list (subscribed) "" "Shared Folders/*" return (special-use)`,
-  which returned nothing, while `LIST "" "Shared Folders/*"` returns 7 names (the `shared` label and its six
-  Mailboxes), none `\Subscribed`. Thunderbird sends no LSUB. Points at Cubby's subscription state for a Shared
-  Account reached by a Grant (none of its Mailboxes subscribed), or at the item expecting them without a subscribe;
-  Thunderbird's Subscribe dialog was not driven.
-- not run: Shared Accounts, shares and quota: Other Users, MYRIGHTS and an `lrs`-only share; the run seeds no folder
-  share between the Users.
-- pass: Shared Accounts, shares and quota: the Inbox's quota, as the Quota tab reads it, is STORAGE 3,325 of
+- fail: Reconnect: wrangler dev's reload closed the Inbox's IDLE connection (Thunderbird's log: the stream closed as
+  it sent IDLE again, no BYE), and Thunderbird closed its socket without opening another; the message delivered
+  after the reload did not show within 120 s. Get Messages then connected again, logged in with no password prompt
+  and listed it. Points at the client: Thunderbird reconnects at its next server command (Get Messages or its
+  periodic check), not when an idling connection drops. It sends no `ENABLE QRESYNC`, so the item's "QRESYNC kept
+  the folder" does not apply. Unchanged from the run before.
+- pass: Shared Accounts, shares and quota: the Shared Account's folders show under `Shared Folders/shared` (Archive,
+  Drafts, INBOX, Junk, Sent, Trash) with no visit to the Subscribe dialog. Thunderbird's first
+  `list (subscribed) "" "*" return (special-use)` after setup returned all six with `\Subscribed`, it sent no
+  SUBSCRIBE for them, and it then selected each (`OK [READ-WRITE]`; the shared INBOX is empty in this run, so no
+  message was read from it). MYRIGHTS gives `lrswipktecd` on each. Failed in the run before, when none was
+  subscribed.
+- not run: Shared Accounts, shares and quota: Other Users, MYRIGHTS on a shared folder's Sharing tab and an
+  `lrs`-only share; the run seeds no folder share between the Users.
+- pass: Shared Accounts, shares and quota: the Inbox's quota, as the Quota tab reads it, is STORAGE 3,317 of
   4,882,812 KB from GETQUOTAROOT.
 - Note: Thunderbird is driven through Marionette in its chrome context, calling the mail APIs its UI commands call
   (`tb/ops.js`): the account is created as the manual setup fills it in, moves use the copy service rather than a
