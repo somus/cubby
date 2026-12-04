@@ -77,12 +77,13 @@ export const heldMailbox = (
 export const imapMailboxes = (
   ctx: StoreContext,
   viewer: ImapViewer,
-  letters: Letters
+  letters: Letters,
+  sharedAccount: boolean
 ): (MailboxView & { rights: Letters })[] => {
   const mailboxes =
     viewer.kind === "sharee"
       ? listShareeMailboxes(ctx, viewer.access)
-      : listMailboxes(ctx, imapSubscriber(viewer));
+      : listMailboxes(ctx, imapSubscriber(viewer), sharedAccount);
   return mailboxes.map((m) => {
     const held = heldMailbox(m.id, viewer, letters)?.letters ?? "";
     return { ...m, rights: m.role === null ? held : minus(held, "x") };

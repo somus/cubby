@@ -105,7 +105,7 @@ describe("Account backup", () => {
   it("carries each User's Mailbox subscriptions, which a replay of the rows restores", async () => {
     const { db, store } = setup();
     const inbox = store.mailboxIdByRole("inbox");
-    store.updateMailbox(inbox, { isSubscribed: false }, "user-a").unwrap();
+    store.updateMailbox(inbox, { isSubscribed: true }, "user-a").unwrap();
     store.createMailbox("Mine", null, {}, "user-b").unwrap();
     store.updateMailbox(inbox, { isSubscribed: false }).unwrap();
     const bucket = new FakeBucket({ minPart: 0 });

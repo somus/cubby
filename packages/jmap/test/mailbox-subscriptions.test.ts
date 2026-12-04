@@ -7,6 +7,12 @@ import { account, call, ok } from "./harness";
 
 type Account = ReturnType<typeof account>;
 
+/** A Shared Account, where a Grant holder without a value of their own is subscribed (M8). */
+const team = (id: string): Account => {
+  const a = account(id);
+  return { ...a, binding: { ...a.binding, sharedAccount: true } };
+};
+
 /** Another User on the same Account store, with their own Role. */
 const as = (a: Account, subscriber: string | null, role: Role): Account => ({
   ...a,
@@ -39,7 +45,7 @@ const mailboxState = async (a: Account) => {
 
 describe("per-User isSubscribed", () => {
   it("two Users with opposite subscriptions do not affect each other in get, query and changes", async () => {
-    const shared = account("s1");
+    const shared = team("s1");
     const alice = as(shared, "user-a", "member");
     const bob = as(shared, "user-b", "member");
     const inbox = shared.role("inbox");
@@ -115,20 +121,16 @@ describe("per-User isSubscribed", () => {
     const guest = as(owner, "user-g", "member");
     expect(Object.values(await subscriptions(owner)).every(Boolean)).toBe(true);
     await ok(guest, "Mailbox/set", {
+      update: { [owner.role("junk")]: { isSubscribed: true } },
+    });
+    await ok(owner, "Mailbox/set", {
       update: { [owner.role("junk")]: { isSubscribed: false } },
     });
-    expect(await subscriptions(owner)).toMatchObject({ Junk: true });
-    await ok(owner, "Mailbox/set", {
-      update: { [owner.role("trash")]: { isSubscribed: false } },
-    });
-    expect(await subscriptions(owner)).toMatchObject({ Trash: false });
-    expect(await subscriptions(guest)).toMatchObject({
-      Junk: false,
-      Trash: true,
-    });
+    expect(await subscriptions(owner)).toMatchObject({ Junk: false });
+    expect(await subscriptions(guest)).toMatchObject({ Junk: true });
   });
 
-  it("a Mailbox a User creates is subscribed for them, or as they ask, and for the owner and other Grant holders by default", async () => {
+  it("a Mailbox a User creates is subscribed for them, and for the owner, but not for others", async () => {
     const owner = account("p2");
     const member = as(owner, "user-m", "member");
     const other = as(owner, "user-o", "member");
@@ -151,13 +153,13 @@ describe("per-User isSubscribed", () => {
       Quiet: true,
     });
     expect(await subscriptions(other)).toMatchObject({
-      Mine: true,
-      Quiet: true,
+      Mine: false,
+      Quiet: false,
     });
   });
 
   it("a reader sets their own isSubscribed and nothing else", async () => {
-    const shared = account("s2");
+    const shared = team("s2");
     const reader = as(shared, "user-r", "reader");
     const inbox = shared.role("inbox");
     const work = shared.store.createMailbox("Work").unwrap();
@@ -199,7 +201,7 @@ describe("per-User isSubscribed", () => {
   });
 
   it("a reader may repeat the role, and send sortOrder null where sortOrder is already 0", async () => {
-    const shared = account("s3");
+    const shared = team("s3");
     const reader = as(shared, "user-r", "reader");
     const inbox = shared.role("inbox");
     const zero = shared.store.createMailbox("Zero").unwrap();
@@ -233,10 +235,10 @@ describe("per-User isSubscribed", () => {
         Number(inbox)
       );
     await ok(delegate, "Mailbox/set", {
-      update: { [inbox]: { isSubscribed: false } },
+      update: { [inbox]: { isSubscribed: true } },
     });
     await ok(delegate, "Mailbox/set", {
-      update: { [inbox]: { isSubscribed: true } },
+      update: { [inbox]: { isSubscribed: false } },
     });
     expect(column()).toEqual([{ isSubscribed: 1 }]);
     expect(await subscriptions(owner)).toMatchObject({ Inbox: true });
@@ -261,7 +263,7 @@ describe("per-User isSubscribed", () => {
     const ownerToggled = await mailboxState(owner);
     const set = await ok(delegate, "Mailbox/set", {
       ifInState: delegateBefore,
-      update: { [work]: { isSubscribed: false } },
+      update: { [work]: { isSubscribed: true } },
     });
     expect(set.updated).toEqual({ [work]: null });
     expect(await mailboxState(owner)).toBe(ownerToggled);
@@ -285,7 +287,7 @@ describe("per-User isSubscribed", () => {
   });
 
   it("Mailbox/queryChanges with an isSubscribed filter sees only the caller's own subscription changes", async () => {
-    const shared = account("s5");
+    const shared = team("s5");
     const alice = as(shared, "user-a", "member");
     const bob = as(shared, "user-b", "member");
     const inbox = shared.role("inbox");

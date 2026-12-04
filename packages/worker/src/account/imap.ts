@@ -467,7 +467,8 @@ const WRITES: {
       { isSubscribed: op.subscribed },
       subscriberOf(w.ctx),
       w.viewer.kind === "sharee" ? w.viewer.access.principalId : null,
-      creatorOf(w)
+      creatorOf(w),
+      w.ctx.sharedAccount === true
     );
     return updated.isOk()
       ? { epoch: w.epoch }
@@ -566,7 +567,11 @@ export const answerImap = (
       return {
         epoch,
         mailboxes: store
-          .imapMailboxes(viewer, shownLetters(ctx, viewer, sharing))
+          .imapMailboxes(
+            viewer,
+            shownLetters(ctx, viewer, sharing),
+            ctx.sharedAccount === true
+          )
           .map((m) => ({
             id: m.id,
             name: m.name,

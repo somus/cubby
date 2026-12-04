@@ -269,9 +269,9 @@ letters `l r s w i t e k x`, never `p` (submit) or `a` (share on) ([ADR
 Who sees what. A Grant holder sees every Mailbox of the Account. A sharee with shares alone sees an Email only while it
 is in a Mailbox they read, and a Thread only through those Emails; anything else answers as nonexistent (`jmap` M11,
 SH6). Every Keyword is shared but `$seen`, which each User keeps over the shared value, and `isSubscribed` is each
-User's own; a Grant holder starts with every Mailbox subscribed, and a sharee with each Mailbox shared with them
-(`jmap` E9, M8; [ADR 0015](adr/0015-per-user-mailbox-state-and-buffered-limits.md),
-[ADR 0024](adr/0024-per-user-seen-overlay.md)).
+User's own; a Grant holder on a Shared Account starts with every Mailbox subscribed, one on another User's Personal
+Account with none, and a sharee with each Mailbox shared with them (`jmap` E9, M8;
+[ADR 0015](adr/0015-per-user-mailbox-state-and-buffered-limits.md), [ADR 0024](adr/0024-per-user-seen-overlay.md)).
 Calendars keep per-User names, colors and alerts the same way (`jmap` CAL2).
 
 In JMAP the Session always lists an Account reached by a Grant, and one reached by shares alone only while the sharee

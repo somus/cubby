@@ -440,6 +440,27 @@ describe("namespaces", () => {
     ]);
     await client.close();
   });
+
+  test("a Grant holder on another User's Personal Account is unsubscribed until they SUBSCRIBE", async () => {
+    const gina = await user("gina");
+    await inDirectory((store) => {
+      store.grant(gina.userId, olive.accountId, "reader").unwrap();
+    });
+    const client = await login(gina);
+    const inbox = '"Other Users/olive@example.com/INBOX"';
+    expect(await client.run("a", `LIST "" ${inbox}`)).toHaveLength(2);
+    expect(await client.run("b", `LSUB "" ${inbox}`)).toEqual([
+      "b OK LSUB completed",
+    ]);
+    expect(tagged(await client.run("c", `SUBSCRIBE ${inbox}`))).toBe(
+      "c OK SUBSCRIBE completed"
+    );
+    expect(await client.run("d", `LSUB "" ${inbox}`)).toEqual([
+      `* LSUB () "/" ${inbox}`,
+      "d OK LSUB completed",
+    ]);
+    await client.close();
+  });
 });
 
 describe("access", () => {

@@ -771,18 +771,27 @@ export class AccountStore {
    * Updates a Mailbox's name, parent, sortOrder or subscription in one transaction. A subscription
    * is the `subscriber`'s. A change to it alone records an `updated` Change only they see; with
    * anything else, the one Change every User sees (ADR 0015). `sharee` is the Principal id of a
-   * sharee changing their own subscription, who without a row is unsubscribed; another User, a
-   * Grant holder, is subscribed. A `mover` renames and moves through Mailbox shares
-   * (`planMailboxUpdate`), one they do not read not found.
+   * sharee changing their own subscription. Without a row a User is unsubscribed, but a Grant
+   * holder, no sharee, on a `sharedAccount` is subscribed. A `mover` renames and moves through
+   * Mailbox shares (`planMailboxUpdate`), one they do not read not found.
    */
   updateMailbox(
     mailboxId: string,
     patch: MailboxPatch,
     subscriber: Subscriber = null,
     sharee: string | null = null,
-    mover?: ShareCreator
+    mover?: ShareCreator,
+    sharedAccount = false
   ): Result<void, NotFound | NameError | Forbidden> {
-    return updateMailbox(this.ctx, mailboxId, patch, subscriber, sharee, mover);
+    return updateMailbox(
+      this.ctx,
+      mailboxId,
+      patch,
+      subscriber,
+      sharee,
+      mover,
+      sharedAccount
+    );
   }
 
   /**
@@ -2429,13 +2438,15 @@ export class AccountStore {
   /**
    * The Mailboxes LIST shows `viewer`, each with the letters MYRIGHTS prints (ADR 0038): a sharee's
    * readable ones, one under a parent they do not read at the top, with no more than their share
-   * gives; everyone else's every Mailbox with `letters`. A role Mailbox lacks `x` (M3).
+   * gives; everyone else's every Mailbox with `letters`. A role Mailbox lacks `x` (M3), and a Grant
+   * holder on a `sharedAccount` is subscribed without a row (`listMailboxes`).
    */
   imapMailboxes(
     viewer: ImapViewer,
-    letters: Letters
+    letters: Letters,
+    sharedAccount = false
   ): (MailboxView & { rights: Letters })[] {
-    return imapMailboxes(this.ctx, viewer, letters);
+    return imapMailboxes(this.ctx, viewer, letters, sharedAccount);
   }
 
   /** SELECT and EXAMINE: the Mailbox's UIDs and state for `viewer`; null when not readable. */
@@ -2623,11 +2634,15 @@ export class AccountStore {
 
   /**
    * Every Mailbox in id order, with `isSubscribed` and the unread counters as the `subscriber` has
-   * them: their subscription, true for a Grant holder without a row of their own, and the
-   * Mailbox's counters plus their own `$seen`'s difference.
+   * them: their subscription, and the Mailbox's counters plus their own `$seen`'s difference.
+   * Without a row of their own a User is unsubscribed, but a Grant holder on a `sharedAccount` is
+   * subscribed (ADR 0015); a sharee reads through `shareeMailboxes`.
    */
-  listMailboxes(subscriber: Subscriber = null): MailboxView[] {
-    return listMailboxes(this.ctx, subscriber);
+  listMailboxes(
+    subscriber: Subscriber = null,
+    sharedAccount = false
+  ): MailboxView[] {
+    return listMailboxes(this.ctx, subscriber, sharedAccount);
   }
 
   listEmailIds(): string[] {
