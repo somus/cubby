@@ -19,9 +19,10 @@ through Email Sending.
 Cubby is **alpha**, at version 0.1. The maintainer runs it for their own mail. Expect breaking changes between 0.x
 releases.
 
-The protocols are the contract: JMAP, IMAP, SMTP submission, CalDAV, CardDAV and the MCP server's tool names and
-schemas are what you build against, and changes to them are announced in [CHANGELOG.md](CHANGELOG.md). The CLI's
-flags, the configuration, the stored schemas and everything inside `packages/` may change without notice during 0.x.
+The protocols are the contract: JMAP, IMAP, SMTP submission, CalDAV, CardDAV and the MCP server's tool names,
+schemas, result shapes and error codes are what you build against, and changes to them are announced in
+[CHANGELOG.md](CHANGELOG.md). The CLI's flags, the configuration, the stored schemas and everything inside
+`packages/` may change without notice during 0.x.
 
 What works today:
 
@@ -86,15 +87,17 @@ Planned, roughly in order:
   with Cubby's extensions used where a server offers them.
 - **Agent safety.** App passwords scoped by capability, the audit log recording sends, moves and destroys, an undo
   for a send through MCP, a plain webhook for new mail, a remote MCP endpoint.
-- **For builders.** A published description of the admin HTTP API, the MCP tools documented as a contract, and
-  reference examples: a JMAP script and an agent that organises an inbox.
+- **For builders.** A published description of the admin HTTP API. The MCP tools' contract
+  ([docs/mcp.md](docs/mcp.md)), a first JMAP script ([examples/jmap-inbox](examples/jmap-inbox/)) and an inbox
+  triage agent ([examples/mcp-inbox-agent](examples/mcp-inbox-agent/)) exist.
 - **Capacity.** An Account holds about 250,000 Emails today; a search index that keeps body text in R2 raises that
   (ADR 0004).
 
 Not planned:
 
 - A mail client app, web or mobile.
-- An SDK. Use any standard client library; [docs/building.md](docs/building.md) shows a first request without one.
+- An SDK. Use any standard client library; [docs/building.md](docs/building.md) shows a first request without one,
+  and [examples/jmap-inbox](examples/jmap-inbox/) a first task.
 - Hosted Cubby for unrelated customers: billing, abuse handling, isolation beyond one Operator.
 - A second outbound provider such as Amazon SES.
 - A plugin system. The protocols are the extension surface.
@@ -109,6 +112,7 @@ Not planned:
 | Deploy Cubby | [docs/install.md](docs/install.md) |
 | Connect a mail, calendar or contacts client | [docs/clients.md](docs/clients.md) |
 | Build a client or an agent | [docs/building.md](docs/building.md) |
+| Give an agent a mailbox over MCP | [docs/mcp.md](docs/mcp.md) |
 | See what each route can do | [docs/parity.md](docs/parity.md) |
 | Upgrade a deployment | [docs/upgrading.md](docs/upgrading.md) |
 | Run a deployment day to day | [docs/ops/](docs/ops/) |

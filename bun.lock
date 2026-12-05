@@ -13,6 +13,14 @@
         "vitest": "catalog:",
       },
     },
+    "examples/jmap-inbox": {
+      "name": "@cubby/example-jmap-inbox",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@types/node": "^26.6.11",
+        "typescript": "catalog:",
+      },
+    },
     "packages/calendar": {
       "name": "@cubby/calendar",
       "version": "0.1.0",
@@ -353,6 +361,8 @@
     "@cubby/dav": ["@cubby/dav@workspace:packages/dav"],
 
     "@cubby/directory": ["@cubby/directory@workspace:packages/directory"],
+
+    "@cubby/example-jmap-inbox": ["@cubby/example-jmap-inbox@workspace:examples/jmap-inbox"],
 
     "@cubby/imap": ["@cubby/imap@workspace:packages/imap"],
 

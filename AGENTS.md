@@ -78,6 +78,8 @@ so a regression in SQL or CPU work alone is invisible in time.
 - A platform fact learned by experiment: a comment next to the constant or code it explains, with the date measured.
 - A package's caller contract or policy the code cannot show: that package's README.
 - What each route into Cubby (JMAP, IMAP, the CLI, MCP, CalDAV, CardDAV) can do: `docs/parity.md`.
+- What each MCP tool takes, returns and needs: `docs/mcp.md`, in the same commit as the change; its test checks the
+  inputs and annotations.
 - What an Operator or builder will notice in a release: `CHANGELOG.md`.
 - An install or upgrade procedure: `docs/install.md`, `docs/upgrading.md`.
 

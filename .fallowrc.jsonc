@@ -21,7 +21,7 @@
     "packages/relay/src/main.ts",
     "packages/relay/test/stub-bridge.ts",
   ],
-  "workspaces": { "patterns": ["packages/*"] },
+  "workspaces": { "patterns": ["packages/*", "examples/*"] },
   // `.conformance/` is the harness cache, including the interop crate's cargo target dir.
   "ignorePatterns": [
     "docs/**",
@@ -45,7 +45,8 @@
   // mail bridge's listener. The exceptions are the SQLite footprint measurement, which runs the
   // import path's parse and the store in-process, and `staging/credential.ts`, which reads the
   // staging Operator's credential through the CLI's own profile resolution (its file-permission
-  // checks and tokenCommand handling) rather than a copy.
+  // checks and tokenCommand handling) rather than a copy. The builder examples (`examples/`) import
+  // nothing: they show the protocols with the runtime alone.
   "boundaries": {
     "zones": [
       { "name": "model", "patterns": ["packages/model/**"] },
@@ -74,6 +75,7 @@
         "patterns": ["packages/conformance/src/staging/credential.ts"],
       },
       { "name": "conformance", "patterns": ["packages/conformance/**"] },
+      { "name": "examples", "patterns": ["examples/**"] },
     ],
     "rules": [
       { "from": "model", "allow": [] },
@@ -122,6 +124,7 @@
       },
       { "from": "cli", "allow": ["model", "result", "vcard"] },
       { "from": "relay", "allow": [] },
+      { "from": "examples", "allow": [] },
       { "from": "conformance", "allow": ["staging-credential", "relay"] },
       { "from": "staging-credential", "allow": ["cli"] },
       {

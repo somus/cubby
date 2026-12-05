@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "cubby": {
+      "command": "cubby",
+      "args": ["mcp", "--profile", "inbox-agent"]
+    }
+  }
+}

@@ -1,6 +1,8 @@
 # Building on Cubby
 
-The examples here were written from the code on 2026-12-03 and have not been run against a live deployment.
+Section 3's requests and the MCP setup of section 5 were run against a local `wrangler dev` on 2026-12-05 (see "A
+local deployment" below); the rest was written from the code on 2026-12-03. None of it has been run against a
+deployed Worker.
 
 This is for people writing a mail client, a script or an agent against a Cubby deployment. It assumes the deployment
 is up and you have a User. Placeholders: `https://mail.example.com` is the deployment's canonical host (the
@@ -9,7 +11,7 @@ is up and you have a User. Placeholders: `https://mail.example.com` is the deplo
 ## 1. What you build against
 
 The contract is the published protocols: JMAP, IMAP and SMTP submission, CalDAV, CardDAV, and the MCP server's tool
-names and input schemas. There is no SDK: use any standard client library for the protocol. Where Cubby departs from
+names, input schemas, result shapes and error codes. There is no SDK: use any standard client library for the protocol. Where Cubby departs from
 an RFC, narrows it or picks one reading of it, the conformance documents say so item by item:
 [JMAP](jmap-conformance.md), [IMAP](imap-conformance.md), [SMTP submission](smtp-conformance.md),
 [CardDAV](carddav-conformance.md), [CalDAV](caldav-conformance.md). [parity.md](parity.md) says which functions each
@@ -20,6 +22,41 @@ Client code the project runs against Cubby: the Rust [jmap-client](https://githu
 and python-caldav's caldav-server-tester for CalDAV. Results are pinned in `packages/conformance/expected/`.
 
 Source: `packages/conformance/README.md`; `CHANGELOG.md`.
+
+### A local deployment
+
+To try requests before you have a deployment, or without touching it, run one on your machine from a checkout. It
+needs Bun and Node (CONTRIBUTING.md, "Set up") and no Cloudflare account:
+
+```sh
+bun install
+bun run conformance --serve
+```
+
+It starts `wrangler dev` with fresh state, sets it up with the Domain `conformance.test`, and prints its origin
+(`https://localhost:<port>`, a free port unless `CUBBY_CONFORMANCE_PORT` names one), the path of the throwaway CA its
+certificate is signed with, two Users (`primary@conformance.test`, `secondary@conformance.test`) with an app password
+each, and the Operator's app password. IMAP and SMTP submission listen on 127.0.0.1:1993 and 127.0.0.1:1465 with
+implicit TLS ([ops/imap.md](ops/imap.md)), so one runs at a time. It runs until Ctrl-C, and the next start begins
+empty again.
+
+- Trust the CA per command: `curl --cacert <ca path>`, or `NODE_EXTRA_CA_CERTS=<ca path>` for Node, Bun and the
+  `cubby` CLI.
+- The CLI works against it as the Operator: `CUBBY_URL=https://localhost:<port> CUBBY_TOKEN=<the Operator's app
+  password>`, so the `cubby app-password` commands of section 2 make scoped passwords there.
+- Mail arrives through `wrangler dev`'s local email route; each POST delivers one message:
+
+  ```sh
+  printf 'From: a@example.net\r\nTo: primary@conformance.test\r\nSubject: Test\r\n\r\nBody\r\n' |
+    curl -s --cacert <ca path> --data-binary @- \
+    'https://localhost:<port>/cdn-cgi/local/email?from=a@example.net&to=primary@conformance.test'
+  ```
+
+- Sent mail goes only to Miniflare's `send_email` stub, which lists each message in
+  `.conformance/serve/wrangler.log`; nothing leaves the machine.
+
+Source: `packages/conformance/src/cli.ts` (`serve`), `server.ts`, `seed.ts`; `docs/ops/imap.md` (the local mail
+bridge); `docs/checklists/imap-aerc.md` (the local email route).
 
 ## 2. Credentials
 
@@ -200,6 +237,8 @@ console.log(methodResponses[0][1].list);
 ```
 
 Retry 429 and 503 after their `Retry-After`; the CLI's client does, up to six attempts.
+[examples/jmap-inbox](../examples/jmap-inbox/) carries this on to a complete first task: the newest unread Emails in
+the Inbox, then one marked read and filed into Archive, with each JMAP idea explained as it comes up.
 
 Source: `packages/worker/src/http/app.ts` (`/.well-known/jmap`, `/jmap/*` routes); `packages/worker/src/http/auth.ts`
 (`authenticate`, `verifySecret`, `unauthorized`); `packages/worker/src/http/session.ts` (`sessionDocument`);
@@ -285,21 +324,12 @@ A generic stdio MCP client (the `mcpServers` shape):
 
 From a checkout, use `"command": "bun"` and `"args": ["/path/to/cubby/packages/cli/src/index.ts", "mcp"]`.
 
-Tools. `accountId` is optional everywhere and defaults to the Session's primary mail Account.
+Tools: `session`, `jmap_request` (any JMAP request), `list_mailboxes`, `search_emails`, `read_email`, `send_email`,
+`update_emails`, `download_blob` and `upload_blob`. [mcp.md](mcp.md) is their reference: every input with its type
+and limits, the results and errors, the app password each needs, and which parts you can depend on.
 
-| Tool | Inputs | What it does |
-|---|---|---|
-| `session` | none | The credential's Accounts, capabilities, primary Accounts and core limits |
-| `jmap_request` | `methodCalls`, `using?`, `maxBytes?` (1,000 to 200,000; default 40,000) | Any JMAP request; `using` defaults to every Session capability. Contacts, calendars, Sieve, sharing and cancelling a send go here |
-| `list_mailboxes` | `accountId?` | Every Mailbox with role and counts, as many as fit 40,000 bytes |
-| `search_emails` | `accountId?`, `filter?`, `sort?`, `limit?` (1 to 100, default 20), `position?`, `collapseThreads?` | Email/query then Email/get summaries, newest first, with `nextPosition` |
-| `read_email` | `id`, `accountId?`, `maxBodyBytes?` (100 to 100,000, default 20,000) | Headers, body text and up to 50 attachments; does not mark it seen |
-| `send_email` | `to`, `subject`, `text`, `cc?`, `bcc?`, `from?`, `identityId?`, `replyToEmailId?`, `attachments?` (`blobId`, `type`, `name?`, `charset?`), `accountId?` | Plain-text Email/set then EmailSubmission/set, filed to Sent; marked destructive |
-| `update_emails` | `ids` (1 to 100), `moveToMailboxId?`, `addToMailboxIds?`, `removeFromMailboxIds?`, `keywords?`, `accountId?` | Moves and keywords in one Email/set |
-| `download_blob` | `blobId`, `type?`, `name?`, `charset?`, `maxBytes?`, `accountId?` | Text as text; an image or other binary only up to 144,000 bytes |
-| `upload_blob` | `content` (base64, at most 144,000 bytes decoded), `type`, `accountId?` | Returns a `blobId` for `send_email` |
-
-No tool reads or writes a local file.
+No tool reads or writes a local file. [examples/mcp-inbox-agent](../examples/mcp-inbox-agent/) is a complete agent
+built on these tools: instructions that triage an Inbox, the host entry, and the credential to give it.
 
 **Scopes for an agent.** `--read-only` for one that only reads, `--account <id>` for the Accounts it needs. For one
 that sends or files, give it its own Agent and Grants:
@@ -330,7 +360,7 @@ What is missing: an unscoped or member password lets `jmap_request` destroy Emai
 tool cancels a send; there is no per-capability scope; and the audit log (`cubby audit list`) records admin API writes
 and Object share changes, not sends, moves or destroys. A Submission record is the only trace of a send.
 
-Source: `packages/cli/src/mcp.ts` (`registerTool` calls and their input shapes, constants at the top);
+Source: `packages/cli/src/mcp.ts` (`registerTool` calls and their input shapes, constants at the top); `docs/mcp.md`;
 `packages/cli/README.md` (MCP server for agents); [ADR 0055](adr/0055-agents-reach-cubby-through-a-local-mcp-server-over-jmap.md);
 `packages/worker/src/directory/settings-schema.ts` (`ACCOUNT_NUMBER_SETTINGS`, `UNDO_WINDOW_MAXIMUM_SECONDS`);
 `packages/store/src/core/account-store.ts` (`ACCOUNT_SETTING_DEFAULTS`); `docs/jmap-conformance.md` E11, S2, S5;
@@ -395,8 +425,9 @@ Cubby is alpha, v0.1.0. Before 1.0 a minor version may break compatibility, and 
 [CHANGELOG.md](../CHANGELOG.md).
 
 Covered by the contract: JMAP, IMAP, SMTP submission, CalDAV and CardDAV as the RFCs and the conformance documents
-describe them, and the MCP server's tool names and input schemas. A change to observable behaviour updates its
-conformance item in the same commit.
+describe them, and the MCP server's tool names, input schemas, result shapes and error codes ([mcp.md](mcp.md), which
+a test keeps in step with the server). The text of an MCP error message is not covered: callers match on its code. A
+change to observable behaviour updates its conformance item in the same commit.
 
 Not covered: the CLI's commands, flags, output and `profiles.json`, the admin API (`/admin/*`, `/account/*`), server
 settings, the Directory and Account schemas, and anything else internal. They may change during 0.x.
