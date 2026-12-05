@@ -19,9 +19,10 @@ through Email Sending.
 Cubby is **alpha**, at version 0.1. The maintainer runs it for their own mail. Expect breaking changes between 0.x
 releases.
 
-The protocols are the contract: JMAP, IMAP, SMTP submission, CalDAV, CardDAV and the MCP server's tool names and
-schemas are what you build against, and changes to them are announced in [CHANGELOG.md](CHANGELOG.md). The CLI's
-flags, the configuration, the stored schemas and everything inside `packages/` may change without notice during 0.x.
+The protocols are the contract: JMAP, IMAP, SMTP submission, CalDAV, CardDAV and the MCP server's tool names,
+schemas, result shapes and error codes are what you build against, and changes to them are announced in
+[CHANGELOG.md](CHANGELOG.md). The CLI's flags, the configuration, the stored schemas and everything inside
+`packages/` may change without notice during 0.x.
 
 What works today:
 

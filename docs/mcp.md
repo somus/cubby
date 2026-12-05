@@ -3,7 +3,8 @@
 The tools `cubby mcp` serves, as a contract for agent authors and builders: each tool's inputs, output, errors, the
 app password it needs and what it cannot do. It describes the code of 0.1.0 as read and run against `wrangler dev`
 on 2026-12-05. `packages/cli/test/mcp-doc.test.ts` reads this file and fails when the tool list, an input field, its
-type, whether it is required, its limits or a tool's annotations stop matching what the server registers.
+type, whether it is required, its limits, a tool's annotations, a result field or its type, or the error codes stop
+matching what the server registers and returns.
 
 How to create the app password, start the server and add it to an MCP host is in
 [building.md section 5](building.md#5-agents-through-mcp) and [packages/cli/README.md](../packages/cli/README.md)
@@ -12,14 +13,16 @@ How to create the app password, start the server and add it to an MCP host is in
 
 ## What you can depend on
 
-Cubby is alpha. [building.md section 8](building.md#8-stability) puts the MCP server's tool names and input schemas
-inside the contract: a change to them is recorded in [CHANGELOG.md](../CHANGELOG.md), and before 1.0 a minor version
-may still make one. The tool headings and inputs tables below are that part. The annotations table is checked
-against the server by the same test, but building.md does not list annotations in the contract.
+Cubby is alpha. [building.md section 8](building.md#8-stability) puts the MCP server's tool names, input schemas,
+result shapes and error codes inside the contract: a change to them is recorded in [CHANGELOG.md](../CHANGELOG.md),
+and before 1.0 a minor version may still make one. Below, that is the tool headings, the inputs and Returns tables,
+the cut form of a result too large to return ([Results](#results)), and the forms and codes of an error
+([Errors](#errors)). A new result field is a change like any other, but ignore fields you do not know, so that adding
+one does not break your parser.
 
-The output shapes and error codes below are what the code returns today. They are written down so you can parse them,
-but they are not yet covered by the contract, and the text of an error message never is: match on the code before the
-colon, not on the words after it.
+The text of an error message is not in the contract: match on the code before the colon, not on the words after it.
+The annotations table is checked against the server by the same test, but building.md does not list annotations in
+the contract.
 
 Expect these to change, from the [roadmap](../README.md#roadmap):
 
@@ -49,13 +52,18 @@ Expect these to change, from the [roadmap](../README.md#roadmap):
 ## Results
 
 A successful result is one text content item holding JSON, except `download_blob`, which returns two content items.
-No tool declares an output schema or returns `structuredContent`.
+Each tool's Returns table gives the fields of that JSON. No tool declares an output schema or returns
+`structuredContent`: the text item is the only copy of the result.
 
 Every result is bounded in UTF-8 bytes so it cannot flood the agent's context: 40,000 by default, up to 200,000 where
 a tool takes `maxBytes`. `list_mailboxes`, `search_emails` and `read_email` leave out whole entries until their JSON
-fits and say so, so their JSON is always valid. Every other tool cuts the text at its limit, which only `session` and
-`jmap_request` come near: a cut result is not valid JSON, and ends with a line `[truncated: the result has <n> bytes
-and the limit is <m>; ...]`.
+fits and say so in a `note`, so their JSON is always valid and always has the shape in their Returns table.
+
+Every other tool cuts the text at its limit instead, which only `session` and `jmap_request` come near. A cut result
+is the start of the JSON followed by a line `[truncated: the result has <n> bytes and the limit is <m>; ...]`. It is
+not valid JSON and it is not marked `isError`. That cut form is part of the contract as it stands: a tool's Returns
+table describes its result only when the text parses as JSON. Parse the text; when it does not parse, look for the
+`[truncated:` line and ask for less (fewer calls, ids or properties, a page with `position`, or a larger `maxBytes`).
 
 ## Errors
 
@@ -63,7 +71,7 @@ Every error is a tool result with `isError: true`, never a protocol error or a c
 
 1. **Invalid input**, from the MCP SDK before the tool runs: the text starts `MCP error -32602: Input validation
    error:` and names the field, for example `Too big: expected number to be <=100 at limit`.
-2. **A problem**: the text is `<code>: <message>`. The codes:
+2. **A problem**: the text is `<code>: <message>`. The codes are in the contract; the message is not. The codes:
 
    | Code | When |
    |---|---|
@@ -123,16 +131,31 @@ In each inputs table, Type is the JSON Schema type the server declares (`email` 
 are the bounds it declares, and a field named `to[].email` is a field of each entry of the `to` array. Defaults are
 applied by the tool, not declared in the schema.
 
+In each Returns table, Type is the JSON type of the field; `or null` means it may be null. `emails[].id` is a field of
+each entry of the `emails` array, and `accounts{}.name` a field of each value of the `accounts` object, whose keys are
+ids. A field whose Meaning starts "When" is left out otherwise. `EmailAddress`, `SetError` and `Invocation` are the
+JMAP types of RFC 8621 and RFC 8620, passed on as the server returned them, as is any object with no rows under it
+(`coreLimits`).
+
 ### `session`
 
 The credential's JMAP Session, summarised. Account ids from here go in every other tool's `accountId`.
 
 No inputs.
 
-Returns `username`, `accounts` (by id: `name`, `isPersonal`, `isReadOnly`, and `capabilities`, the account
-capability URIs), `capabilities` (the Session's capability URIs), `primaryAccounts` (capability URI to Account id) and
-`coreLimits` (the `urn:ietf:params:jmap:core` capability, with `maxCallsInRequest`, `maxObjectsInGet` and the other
-limits). The text is cut at 40,000 bytes.
+| Returns | Type | Meaning |
+|---|---|---|
+| `username` | string | The credential's User |
+| `accounts` | object of object | The Accounts the credential reaches, by Account id |
+| `accounts{}.name` | string | |
+| `accounts{}.isPersonal` | boolean | |
+| `accounts{}.isReadOnly` | boolean | |
+| `accounts{}.capabilities` | array of string | The Account's capability URIs |
+| `capabilities` | array of string | The Session's capability URIs |
+| `primaryAccounts` | object of string | Capability URI to Account id |
+| `coreLimits` | object | The `urn:ietf:params:jmap:core` capability: `maxCallsInRequest`, `maxObjectsInGet` and the other limits |
+
+The text is cut at 40,000 bytes.
 
 ### `jmap_request`
 
@@ -146,10 +169,14 @@ send).
 | `using` | array of string | no | | Capability URIs; default every capability in the Session |
 | `maxBytes` | integer | no | 1,000 to 200,000 | The most bytes of response JSON returned; default 40,000 |
 
-Returns `{"methodResponses": [...]}` exactly as the server answered, without `sessionState` or `createdIds`, cut at
-`maxBytes`. The result is marked `isError` when any response is an `["error", ...]` invocation; a SetError inside a
-`/set` response (`notCreated`, `notUpdated`, `notDestroyed`) does not mark it. An HTTP-level failure, such as a `using`
-naming a capability the Session lacks, is a problem (`<code>: <message>`).
+| Returns | Type | Meaning |
+|---|---|---|
+| `methodResponses` | array of Invocation | `[name, arguments, callId]` for each response, exactly as the server answered |
+
+The server's `sessionState` and `createdIds` are left out, and the text is cut at `maxBytes`. The result is marked
+`isError` when any response is an `["error", ...]` invocation; a SetError inside a `/set` response (`notCreated`,
+`notUpdated`, `notDestroyed`) does not mark it. An HTTP-level failure, such as a `using` naming a capability the
+Session lacks, is a problem (`<code>: <message>`).
 
 It sends whatever it is given as the credential. With a member or admin Role and a password that is not read only,
 that includes `Email/set` destroys (up to 500 a call, [jmap-conformance.md](jmap-conformance.md) E11), Mailbox
@@ -164,9 +191,21 @@ Every Mailbox of an Account, by Mailbox/get.
 |---|---|---|---|---|
 | `accountId` | string | no | 1 to 256 characters | The Account; default the primary mail Account |
 
-Returns `total`, `accountId`, then `mailboxes`, each with `id`, `name`, `parentId`, `role`, `totalEmails` and
-`unreadEmails` (the counts as the credential's User sees them). When they pass 40,000 bytes it lists the first that
-fit and adds a `note`; read the rest with `jmap_request` (Mailbox/query with `position`, then Mailbox/get).
+| Returns | Type | Meaning |
+|---|---|---|
+| `total` | integer | Mailboxes in the Account |
+| `accountId` | string | |
+| `note` | string | When the Mailboxes pass 40,000 bytes: how many are listed |
+| `mailboxes` | array of object | |
+| `mailboxes[].id` | string | |
+| `mailboxes[].name` | string | |
+| `mailboxes[].parentId` | string or null | |
+| `mailboxes[].role` | string or null | `inbox`, `archive`, `drafts`, `sent`, `junk`, `trash` or another role |
+| `mailboxes[].totalEmails` | integer | As the credential's User sees them |
+| `mailboxes[].unreadEmails` | integer | As the credential's User sees them |
+
+When the Mailboxes pass 40,000 bytes it lists the first that fit; read the rest with `jmap_request` (Mailbox/query
+with `position`, then Mailbox/get).
 
 ### `search_emails`
 
@@ -183,11 +222,28 @@ Email/query, then Email/get of the page's ids by back-reference, in one request.
 | `position` | integer | no | at least 0 | Where the page starts; default 0 |
 | `collapseThreads` | boolean | no | | One Email per Thread; default false |
 
-Returns `total` (`calculateTotal` is always asked), `position`, `nextPosition` (null on the last page; pass it as
-`position` for the next), `accountId`, then `emails` in Email/query's order, each with `id`, `threadId`, `mailboxIds`,
-`keywords`, `from`, `to`, `subject`, `receivedAt`, `size`, `hasAttachment` and `preview`. When the page passes 40,000
-bytes it returns the Emails that fit, adds a `note`, and `nextPosition` follows the last one returned. A filter or
-sort the server does not support is its method error (`unsupportedFilter`, `unsupportedSort`).
+| Returns | Type | Meaning |
+|---|---|---|
+| `total` | integer or null | Emails the query matches (`calculateTotal` is always asked) |
+| `position` | integer | Where the page starts |
+| `nextPosition` | integer or null | Pass it as `position` for the next page; null on the last |
+| `accountId` | string | |
+| `note` | string | When the page passes 40,000 bytes: it was cut |
+| `emails` | array of object | In Email/query's order |
+| `emails[].id` | string | |
+| `emails[].threadId` | string | |
+| `emails[].mailboxIds` | object of boolean | |
+| `emails[].keywords` | object of boolean | |
+| `emails[].from` | array of EmailAddress or null | |
+| `emails[].to` | array of EmailAddress or null | |
+| `emails[].subject` | string or null | |
+| `emails[].receivedAt` | string | |
+| `emails[].size` | integer | |
+| `emails[].hasAttachment` | boolean | |
+| `emails[].preview` | string | |
+
+When the page passes 40,000 bytes it returns the Emails that fit, and `nextPosition` follows the last one returned. A
+filter or sort the server does not support is its method error (`unsupportedFilter`, `unsupportedSort`).
 
 ### `read_email`
 
@@ -199,11 +255,36 @@ One Email with its body as text. It does not mark the Email seen.
 | `accountId` | string | no | 1 to 256 characters | The Account; default the primary mail Account |
 | `maxBodyBytes` | integer | no | 100 to 100,000 | The most UTF-8 bytes of body text; default 20,000 |
 
-Returns `id`, `threadId`, `mailboxIds`, `keywords`, `from`, `to`, `cc`, `bcc`, `replyTo`, `subject`, `sentAt`,
-`receivedAt`, `messageId`, `inReplyTo`, `references`, `size`, then `body` (the text body parts joined with a newline;
-for an HTML-only message, its HTML), `bodyTruncated`, `attachmentCount` and `attachments`: at most 50, each with
-`partId`, `blobId`, `type`, `charset`, `name` and `size`, fewer when they would pass the result's limit of 40,000
-bytes plus twice `maxBodyBytes` (at most 200,000). An unknown id is `notFound`.
+| Returns | Type | Meaning |
+|---|---|---|
+| `id` | string | |
+| `threadId` | string | |
+| `mailboxIds` | object of boolean | |
+| `keywords` | object of boolean | |
+| `from` | array of EmailAddress or null | |
+| `to` | array of EmailAddress or null | |
+| `cc` | array of EmailAddress or null | |
+| `bcc` | array of EmailAddress or null | |
+| `replyTo` | array of EmailAddress or null | |
+| `subject` | string or null | |
+| `sentAt` | string or null | |
+| `receivedAt` | string | |
+| `messageId` | array of string or null | |
+| `inReplyTo` | array of string or null | |
+| `references` | array of string or null | |
+| `size` | integer | |
+| `body` | string | The text body parts joined with a newline; for an HTML-only message, its HTML |
+| `bodyTruncated` | boolean | Whether `body` was cut at `maxBodyBytes` |
+| `attachmentCount` | integer | Every attachment, listed or not |
+| `attachments` | array of object | At most 50, fewer when they would pass the result's limit |
+| `attachments[].partId` | string | |
+| `attachments[].blobId` | string | For `download_blob` or `send_email`'s attachments |
+| `attachments[].type` | string | |
+| `attachments[].charset` | string or null | |
+| `attachments[].name` | string or null | |
+| `attachments[].size` | integer | |
+
+The result's limit is 40,000 bytes plus twice `maxBodyBytes`, at most 200,000. An unknown id is `notFound`.
 
 ### `download_blob`
 
@@ -218,8 +299,17 @@ A blob's content, such as an attachment `read_email` listed. Nothing is written 
 | `maxBytes` | integer | no | 1,000 to 200,000 | For a text type, the most bytes of the result; default 40,000 |
 | `accountId` | string | no | 1 to 256 characters | The Account; default the primary mail Account |
 
-The first content item is JSON: `accountId`, `blobId`, `type` (the server's `Content-Type`, else the `type` asked
-for), `size` (null when the server sent no length) and, for a text type, `charset` (the one used) and `truncated`.
+The first content item is JSON:
+
+| Returns | Type | Meaning |
+|---|---|---|
+| `accountId` | string | |
+| `blobId` | string | |
+| `type` | string | The server's `Content-Type`, else the `type` asked for |
+| `size` | integer or null | Null when the server sent no length |
+| `charset` | string | When the type is text: the charset it was decoded with |
+| `truncated` | boolean | When the type is text: whether the text was cut |
+
 The second depends on the type:
 
 - `text/*`, `message/*`, `application/json`, `application/xml`, `application/javascript`, `+json` and `+xml`: a text
@@ -240,8 +330,14 @@ Uploads bytes given as base64 and returns a `blobId` for `send_email`'s attachme
 | `type` | string | yes | 1 to 256 characters; printable ASCII | The media type, sent as the upload's `Content-Type` |
 | `accountId` | string | no | 1 to 256 characters | The Account; default the primary mail Account |
 
-Content over 144,000 bytes (192,000 base64 characters) is `tooLarge`, checked before it is decoded. Returns
-`accountId`, `blobId`, `size` and `type`.
+| Returns | Type | Meaning |
+|---|---|---|
+| `accountId` | string | |
+| `blobId` | string | |
+| `size` | integer | |
+| `type` | string | |
+
+Content over 144,000 bytes (192,000 base64 characters) is `tooLarge`, checked before it is decoded.
 
 ### `send_email`
 
@@ -277,11 +373,19 @@ The Identity is `identityId`, else the one whose address is `from`, else the one
 Account's only Identity. When none fits, `invalidArguments` lists up to 20 of the Account's Identities. The From name
 is the Identity's.
 
-Returns `accountId`, `emailId`, `from`, `identityId`, `submissionId` and `undoStatus`. A refused Email is the
-SetError's type; a refused Submission is its type, and the message names the draft left behind (`...; the message
-stays a draft, Email <id>`). The server's sending rules apply ([jmap-conformance.md](jmap-conformance.md) S2 to S6):
-what happened to each recipient shows later in the Submission's `deliveryStatus`, read through `jmap_request`
-(EmailSubmission/get).
+| Returns | Type | Meaning |
+|---|---|---|
+| `accountId` | string | |
+| `emailId` | string | The sent Email, now in Sent |
+| `from` | string | The address it was sent from |
+| `identityId` | string | |
+| `submissionId` | string | |
+| `undoStatus` | string | When the server says: `final`, or `pending` within an undo window |
+
+A refused Email is the SetError's type; a refused Submission is its type, and the message names the draft left
+behind (`...; the message stays a draft, Email <id>`). The server's sending rules apply
+([jmap-conformance.md](jmap-conformance.md) S2 to S6): what happened to each recipient shows later in the
+Submission's `deliveryStatus`, read through `jmap_request` (EmailSubmission/get).
 
 A send is not idempotent: after a timeout or a lost answer, look in Sent or at EmailSubmission/query before sending
 again. The tool's description tells the agent that sends cannot be undone. That holds unless the Operator gave the
@@ -301,10 +405,15 @@ Moves and keywords for up to 100 Emails in one Email/set; every id gets the same
 | `keywords` | object of boolean | no | | Keyword to true (set) or false (clear), e.g. `{"$seen": true, "$flagged": false}` |
 | `accountId` | string | no | 1 to 256 characters | The Account; default the primary mail Account |
 
+| Returns | Type | Meaning |
+|---|---|---|
+| `accountId` | string | |
+| `updated` | array of string | The ids changed |
+| `notUpdated` | object of SetError or null | Id to SetError, such as `{"type": "notFound"}` |
+
 `moveToMailboxId` with either list, a Mailbox in both lists, or nothing to change is `invalidArguments` before any
-request. Returns `accountId`, `updated` (the ids changed) and `notUpdated` (id to SetError, such as
-`{"type": "notFound"}`, or null). Any id not updated marks the result `isError`, though the others were changed. An
-Email keeps at least one Mailbox; the server refuses a patch that would leave it none.
+request. Any id not updated marks the result `isError`, though the others were changed. An Email keeps at least one
+Mailbox; the server refuses a patch that would leave it none.
 
 ## What the tools cannot do
 

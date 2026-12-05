@@ -11,7 +11,7 @@ is up and you have a User. Placeholders: `https://mail.example.com` is the deplo
 ## 1. What you build against
 
 The contract is the published protocols: JMAP, IMAP and SMTP submission, CalDAV, CardDAV, and the MCP server's tool
-names and input schemas. There is no SDK: use any standard client library for the protocol. Where Cubby departs from
+names, input schemas, result shapes and error codes. There is no SDK: use any standard client library for the protocol. Where Cubby departs from
 an RFC, narrows it or picks one reading of it, the conformance documents say so item by item:
 [JMAP](jmap-conformance.md), [IMAP](imap-conformance.md), [SMTP submission](smtp-conformance.md),
 [CardDAV](carddav-conformance.md), [CalDAV](caldav-conformance.md). [parity.md](parity.md) says which functions each
@@ -424,8 +424,9 @@ Cubby is alpha, v0.1.0. Before 1.0 a minor version may break compatibility, and 
 [CHANGELOG.md](../CHANGELOG.md).
 
 Covered by the contract: JMAP, IMAP, SMTP submission, CalDAV and CardDAV as the RFCs and the conformance documents
-describe them, and the MCP server's tool names and input schemas ([mcp.md](mcp.md), which a test keeps in step with
-the server). A change to observable behaviour updates its conformance item in the same commit.
+describe them, and the MCP server's tool names, input schemas, result shapes and error codes ([mcp.md](mcp.md), which
+a test keeps in step with the server). The text of an MCP error message is not covered: callers match on its code. A
+change to observable behaviour updates its conformance item in the same commit.
 
 Not covered: the CLI's commands, flags, output and `profiles.json`, the admin API (`/admin/*`, `/account/*`), server
 settings, the Directory and Account schemas, and anything else internal. They may change during 0.x.
