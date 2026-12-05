@@ -87,9 +87,9 @@ Planned, roughly in order:
   with Cubby's extensions used where a server offers them.
 - **Agent safety.** App passwords scoped by capability, the audit log recording sends, moves and destroys, an undo
   for a send through MCP, a plain webhook for new mail, a remote MCP endpoint.
-- **For builders.** A published description of the admin HTTP API, and a reference agent that organises an inbox.
-  The MCP tools' contract ([docs/mcp.md](docs/mcp.md)) and a first JMAP script
-  ([examples/jmap-inbox](examples/jmap-inbox/)) exist.
+- **For builders.** A published description of the admin HTTP API. The MCP tools' contract
+  ([docs/mcp.md](docs/mcp.md)), a first JMAP script ([examples/jmap-inbox](examples/jmap-inbox/)) and an inbox
+  triage agent ([examples/mcp-inbox-agent](examples/mcp-inbox-agent/)) exist.
 - **Capacity.** An Account holds about 250,000 Emails today; a search index that keeps body text in R2 raises that
   (ADR 0004).
 

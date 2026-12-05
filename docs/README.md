@@ -42,6 +42,8 @@ Writing a client, a script or an agent against a deployment.
 - [mcp.md](mcp.md): what does each MCP tool take and return, which app password does it need, and what can I depend
   on?
 - [examples/jmap-inbox](../examples/jmap-inbox/): what does a first complete JMAP task look like with `fetch` alone?
+- [examples/mcp-inbox-agent](../examples/mcp-inbox-agent/): what do an agent's instructions, MCP host config and
+  credential look like for triaging an inbox safely?
 - [parity.md](parity.md): what can each route (JMAP, IMAP and SMTP, DAV, CLI, MCP) do, and what do shared mailboxes
   lack?
 - [jmap-conformance.md](jmap-conformance.md): where does Cubby's JMAP depart from or narrow the RFCs?

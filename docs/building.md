@@ -328,7 +328,8 @@ Tools: `session`, `jmap_request` (any JMAP request), `list_mailboxes`, `search_e
 `update_emails`, `download_blob` and `upload_blob`. [mcp.md](mcp.md) is their reference: every input with its type
 and limits, the results and errors, the app password each needs, and which parts you can depend on.
 
-No tool reads or writes a local file.
+No tool reads or writes a local file. [examples/mcp-inbox-agent](../examples/mcp-inbox-agent/) is a complete agent
+built on these tools: instructions that triage an Inbox, the host entry, and the credential to give it.
 
 **Scopes for an agent.** `--read-only` for one that only reads, `--account <id>` for the Accounts it needs. For one
 that sends or files, give it its own Agent and Grants:

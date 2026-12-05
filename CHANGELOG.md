@@ -8,7 +8,9 @@ Before 1.0, a minor version may break compatibility.
 
 - For builders: `docs/mcp.md` documents every MCP tool's inputs, results, errors and the app password it needs, and
   a test fails when it stops matching the server; `examples/jmap-inbox` is a first JMAP task with `fetch` alone.
-  `docs/building.md` says how to run a local deployment to build against.
+  `docs/building.md` says how to run a local deployment to build against. `examples/mcp-inbox-agent` is an inbox
+  triage agent for any MCP host: its instructions, an `mcpServers` entry, and the least-privilege credential to run
+  it with, a dry run first.
 - The MCP server's result shapes and error codes join its tool names and input schemas in the contract
   (`docs/mcp.md`, `docs/building.md` section 8); the text of an error message stays outside it. Each tool's result
   fields are a table in `docs/mcp.md`, and its test now also runs every tool against a fake deployment and fails when
