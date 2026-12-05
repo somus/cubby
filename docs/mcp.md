@@ -76,8 +76,8 @@ Every error is a tool result with `isError: true`, never a protocol error or a c
    | `httpError` | An HTTP failure whose body names no problem type, such as a wrong app password (401, `Missing or invalid credential`) |
    | any other | The server's own: a JMAP method error type (`accountReadOnly`, `unsupportedFilter`, `requestTooLarge`, ...), the SetError type of a refused create (`invalidProperties`, ...), or the problem type of an HTTP failure (`forbidden` for an upload refused with 403, `urn:ietf:params:jmap:error:unknownCapability` for a `using` the Session lacks). The conformance documents define them. |
 
-   When the server gives no description, the message is generic (`accountReadOnly: error failed`); the code is what
-   to read.
+   When the server gives no description, the message names the method the tool called (`accountReadOnly: Email/set
+   was refused, and the server gave no description`); the code is what to read.
 3. **A partial result** from `jmap_request` and `update_emails`: the usual JSON, marked `isError: true` because some
    part of it failed. The JSON says which.
 

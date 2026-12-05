@@ -9,6 +9,9 @@ Before 1.0, a minor version may break compatibility.
 - For builders: `docs/mcp.md` documents every MCP tool's inputs, results, errors and the app password it needs, and
   a test fails when it stops matching the server; `examples/jmap-inbox` is a first JMAP task with `fetch` alone.
   `docs/building.md` says how to run a local deployment to build against.
+- A JMAP method error that carries no description names the method that was refused, through MCP and the CLI
+  alike: `accountReadOnly: Email/set was refused, and the server gave no description` where it read
+  `accountReadOnly: error failed`.
 - `cubby doctor` reports a queue that no Worker consumes, and a consumer that dead-letters into a queue other than
   the environment's own. Both come from a Wrangler config whose queue names differ from the environment's, as the
   Deploy to Cloudflare button's form leaves it when a queue is renamed there.

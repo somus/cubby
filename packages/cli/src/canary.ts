@@ -184,9 +184,17 @@ const sendCanary = async (
   const created = z
     .object({ s: z.object({ id: z.string() }) })
     .safeParse(submission?.[1].created);
-  return created.success
-    ? Result.ok(created.data.s.id)
-    : Result.err(methodError(submission ?? sent.value[0]));
+  if (created.success) {
+    return Result.ok(created.data.s.id);
+  }
+  // Without a submission answer, the first refused call says why: the import ("e") or the submission ("s").
+  const refused = submission ?? sent.value.find(([name]) => name === "error");
+  return Result.err(
+    methodError(
+      refused,
+      refused?.[2] === "e" ? "Email/import" : "EmailSubmission/set"
+    )
+  );
 };
 
 /** The recipient's status in an EmailSubmission/get list, once the provider answered it. */

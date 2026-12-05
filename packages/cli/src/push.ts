@@ -208,7 +208,7 @@ export const pushMessages = async (
                 message: `Cannot create Mailbox ${folder.slice(0, index + 1).join("/")}: ${notCreated.data.notCreated.new.description ?? notCreated.data.notCreated.new.type}`,
                 status: 502,
               }
-            : methodError(result)
+            : methodError(result, "Mailbox/set")
         );
       }
       const mailbox: Mailbox = {
@@ -357,7 +357,7 @@ export const pushMessages = async (
     }
     const [name, args] = set.value[0] ?? ["", {} as Record<string, unknown>];
     if (name !== "Email/set") {
-      return Result.err(methodError(set.value[0]));
+      return Result.err(methodError(set.value[0], "Email/set"));
     }
     const notUpdated = z
       .record(
@@ -428,7 +428,7 @@ export const pushMessages = async (
       {} as Record<string, unknown>,
     ];
     if (name !== "Email/import") {
-      const error = methodError(imported.value[0]);
+      const error = methodError(imported.value[0], "Email/import");
       return Result.err(
         error.code === "overQuota"
           ? stopProblem(

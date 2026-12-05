@@ -343,7 +343,7 @@ const queryPage = async (
   }
   const page = z.array(z.string()).safeParse(args.ids);
   if (name !== query.method || !page.success) {
-    throw new StopError(methodError(responses[0]));
+    throw new StopError(methodError(responses[0], query.method));
   }
   const limit = typeof args.limit === "number" ? args.limit : QUERY_PAGE;
   return { full: page.data.length >= limit, ids: page.data };
@@ -396,7 +396,7 @@ async function* emailsOf(walk: Walk, ids: string[]): AsyncGenerator<Email> {
     const [name, args] = responses[0] ?? EMPTY;
     const list = z.array(emailSchema).safeParse(args.list);
     if (name !== "Email/get" || !list.success) {
-      throw new StopError(methodError(responses[0]));
+      throw new StopError(methodError(responses[0], "Email/get"));
     }
     walk.report.vanished += batch.length - list.data.length;
     const found = new Map(list.data.map((email) => [email.id, email]));

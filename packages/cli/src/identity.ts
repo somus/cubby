@@ -73,7 +73,9 @@ export const listIdentities = async (
     USING
   );
   return sent
-    .andThen((responses) => listOf(responses, "i", identitySchema))
+    .andThen((responses) =>
+      listOf(responses, "i", "Identity/get", identitySchema)
+    )
     .map((identities) => ({
       accountId: account.value.accountId,
       identities,
@@ -119,7 +121,9 @@ export const createIdentity = async (
   );
   return (
     sent
-      .andThen((responses) => createdBy(responses, "s", "identity"))
+      .andThen((responses) =>
+        createdBy(responses, "s", "Identity/set", "identity")
+      )
       // Without the admin Role the call or the create is `forbidden`; it exits as a 403 does.
       .mapError((problem) =>
         problem.code === "forbidden" ? { ...problem, status: 403 } : problem

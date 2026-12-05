@@ -58,7 +58,7 @@ const call = async (
   );
   const [name, answer] = responses[0] ?? EMPTY;
   if (name !== method) {
-    throw new StopError(methodError(responses[0]));
+    throw new StopError(methodError(responses[0], method));
   }
   return answer;
 };
@@ -74,7 +74,9 @@ const addressBooks = async (
   });
   const list = z.array(bookSchema).safeParse(answer.list);
   if (!list.success) {
-    throw new StopError(methodError(["AddressBook/get", answer, ""]));
+    throw new StopError(
+      methodError(["AddressBook/get", answer, ""], "AddressBook/get")
+    );
   }
   return list.data;
 };
@@ -100,7 +102,9 @@ const readCards = async (
   const answer = await call(client, "ContactCard/get", { accountId, ids });
   const list = z.array(cardSchema).safeParse(answer.list);
   if (!list.success) {
-    throw new StopError(methodError(["ContactCard/get", answer, ""]));
+    throw new StopError(
+      methodError(["ContactCard/get", answer, ""], "ContactCard/get")
+    );
   }
   const found = new Map(list.data.map((card) => [card.id, card]));
   return ids.flatMap((id) => {
