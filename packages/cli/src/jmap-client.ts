@@ -82,38 +82,48 @@ export const httpProblem = (status: number, body: unknown): CliProblem => {
   };
 };
 
+/**
+ * The problem a failed call to `method` carries: its JMAP error type and description, or, when the
+ * server sent no description, a sentence naming the method.
+ */
 export const methodError = (
-  response: MethodResponse | undefined
+  response: MethodResponse | undefined,
+  method: string
 ): CliProblem => {
   const args = response?.[1] ?? {};
+  let fallback = `The server sent no response to ${method}`;
+  if (response?.[0] === "error") {
+    fallback = `${method} was refused, and the server gave no description`;
+  } else if (response) {
+    fallback = `The server's answer to ${method} lacks what Cubby reads`;
+  }
   return {
     code: typeof args.type === "string" ? args.type : "invalidResponse",
-    message:
-      typeof args.description === "string"
-        ? args.description
-        : `${response?.[0] ?? "JMAP call"} failed`,
+    message: typeof args.description === "string" ? args.description : fallback,
     status: 502,
   };
 };
 
-/** The arguments of the response to `callId`, or the method error it carries as a problem. */
+/** The arguments of the response to the `method` call `callId`, or the method error it carries as a problem. */
 export const responseTo = (
   responses: MethodResponse[],
-  callId: string
+  callId: string,
+  method: string
 ): Result<Record<string, unknown>, CliProblem> => {
   const response = responses.find((entry) => entry[2] === callId);
   return response && response[0] !== "error"
     ? Result.ok(response[1])
-    : Result.err(methodError(response));
+    : Result.err(methodError(response, method));
 };
 
 /** The `list` of the response to `callId`, each entry read with `item`; an entry it refuses is left out. */
 export const listOf = <T>(
   responses: MethodResponse[],
   callId: string,
+  method: string,
   item: z.ZodType<T>
 ): Result<T[], CliProblem> =>
-  responseTo(responses, callId).map((value) =>
+  responseTo(responses, callId, method).map((value) =>
     (Array.isArray(value.list) ? value.list : []).flatMap((entry) => {
       const parsed = item.safeParse(entry);
       return parsed.success ? [parsed.data] : [];
@@ -135,13 +145,14 @@ const setResponseSchema = z.object({
     .nullish(),
 });
 
-/** What the /set answering `callId` created as `creationId`, or its SetError as a problem. */
+/** What the `method` /set answering `callId` created as `creationId`, or its SetError as a problem. */
 export const createdBy = (
   responses: MethodResponse[],
   callId: string,
+  method: string,
   creationId: string
 ): Result<{ id: string; undoStatus?: string | undefined }, CliProblem> =>
-  responseTo(responses, callId).andThen((value) => {
+  responseTo(responses, callId, method).andThen((value) => {
     const parsed = setResponseSchema.safeParse(value);
     const created = parsed.data?.created?.[creationId];
     const refusal = parsed.data?.notCreated?.[creationId];
@@ -149,7 +160,11 @@ export const createdBy = (
       ? Result.ok(created)
       : Result.err({
           code: refusal?.type ?? "invalidResponse",
-          message: refusal?.description ?? `The ${callId} call created nothing`,
+          message:
+            refusal?.description ??
+            (refusal
+              ? `${method} refused the create, and the server gave no description`
+              : `${method} created nothing`),
           status: 400,
         });
   });
@@ -344,7 +359,7 @@ export const jmapClient = (profile: Profile, runtime: JmapRuntime) => {
       );
     return list.success
       ? Result.ok(list.data)
-      : Result.err(methodError(listed.value[0]));
+      : Result.err(methodError(listed.value[0], "Mailbox/get"));
   };
 
   return {

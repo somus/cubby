@@ -9,7 +9,8 @@
     "url": "git+https://github.com/somus/cubby.git"
   },
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "examples/*"
   ],
   "type": "module",
   "scripts": {

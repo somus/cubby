@@ -991,6 +991,41 @@ describe("mcp server", () => {
     });
   });
 
+  test("a method error without a description names the method the tool called", async () => {
+    const client = await connect(
+      fakeServer(() => ["error", { type: "accountReadOnly" }]).fetcher
+    );
+    const update = await call(client, "update_emails", {
+      ids: ["e1"],
+      keywords: { $seen: true },
+    });
+    expect(update.isError).toBe(true);
+    expect(text(update)).toBe(
+      "accountReadOnly: Email/set was refused, and the server gave no description"
+    );
+    expect(text(await call(client, "list_mailboxes"))).toBe(
+      "accountReadOnly: Mailbox/get was refused, and the server gave no description"
+    );
+
+    const unexplained = await connect(
+      fakeServer(
+        mailHandler({ notCreated: { send: { type: "forbiddenFrom" } } })
+      ).fetcher
+    );
+    expect(
+      text(
+        await call(unexplained, "send_email", {
+          identityId: "i1",
+          subject: "s",
+          text: "t",
+          to: [{ email: "x@example.org" }],
+        })
+      )
+    ).toBe(
+      "forbiddenFrom: EmailSubmission/set refused the create, and the server gave no description; the message stays a draft, Email e9"
+    );
+  });
+
   test("update_emails builds one patch for every id and reports refusals as an error", async () => {
     const fake = fakeServer((name) => [
       name,

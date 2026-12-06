@@ -1,0 +1,16 @@
+{
+  "name": "@cubby/example-jmap-inbox",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A first JMAP task against Cubby with fetch alone: the newest unread Emails in the Inbox, then one marked read and archived.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "start": "node inbox.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "catalog:"
+  }
+}

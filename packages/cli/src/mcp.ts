@@ -266,6 +266,7 @@ const replyHeaders = (
   return listOf(
     responses,
     "r",
+    "Email/get",
     z.object({
       messageId: z.array(z.string()).min(1),
       references: z.array(z.string()).nullish(),
@@ -410,8 +411,8 @@ const searchPage = (
   accountId: string,
   asked: number
 ): Result<string, CliProblem> =>
-  responseTo(responses, "q").andThen((query) =>
-    responseTo(responses, "g").andThen((got) => {
+  responseTo(responses, "q", "Email/query").andThen((query) =>
+    responseTo(responses, "g", "Email/get").andThen((got) => {
       const page = queryPageSchema.safeParse(query);
       if (!page.success) {
         return Result.err({
@@ -778,12 +779,12 @@ const sendPlan = (
   responses: MethodResponse[],
   args: SendArgs
 ): Result<SendPlan, CliProblem> =>
-  listOf(responses, "i", identitySchema)
+  listOf(responses, "i", "Identity/get", identitySchema)
     .andThen((identities) =>
       pickIdentity(identities, args.identityId, args.from)
     )
     .andThen((identity) =>
-      listOf(responses, "m", mailboxRoleSchema)
+      listOf(responses, "m", "Mailbox/get", mailboxRoleSchema)
         .andThen(filing)
         .andThen((filed) =>
           replyHeaders(responses, args.replyToEmailId).map((thread) => ({
@@ -851,8 +852,8 @@ const sendOutcome = (
   accountId: string,
   plan: SendPlan
 ) =>
-  createdBy(responses, "e", "draft").andThen((email) =>
-    createdBy(responses, "s", "send")
+  createdBy(responses, "e", "Email/set", "draft").andThen((email) =>
+    createdBy(responses, "s", "EmailSubmission/set", "send")
       .mapError((problem) => ({
         ...problem,
         message: `${problem.message}; the message stays a draft, Email ${email.id}`,
@@ -1127,7 +1128,7 @@ export const mcpServer = (
       ]);
       return textResult(
         sent
-          .andThen((responses) => responseTo(responses, "m"))
+          .andThen((responses) => responseTo(responses, "m", "Mailbox/get"))
           .andThen((value) => {
             const list = Array.isArray(value.list) ? value.list : [];
             return fitted(
@@ -1217,7 +1218,7 @@ export const mcpServer = (
       );
       return textResult(
         sent
-          .andThen((responses) => responseTo(responses, "g"))
+          .andThen((responses) => responseTo(responses, "g", "Email/get"))
           .andThen((value) =>
             readView(value, maxBodyBytes, maxBytes).mapError(
               (problem) =>
@@ -1459,7 +1460,9 @@ export const mcpServer = (
           "u",
         ],
       ]);
-      const result = sent.andThen((responses) => responseTo(responses, "u"));
+      const result = sent.andThen((responses) =>
+        responseTo(responses, "u", "Email/set")
+      );
       if (result.isErr()) {
         return failed(result.error);
       }
