@@ -77,7 +77,8 @@ An app password may carry a scope, fixed when it is created, that only takes rig
 
 Any scoped password is refused by the admin API (403). Capabilities (say, mail but not calendars) cannot be scoped.
 
-Create one with the CLI. `cubby app-password` uses the Operator routes, so an Operator runs it:
+Create one with the CLI. `cubby app-password` uses the Operator routes of the admin API
+([admin-api.md](admin-api.md)), so an Operator runs it:
 
 ```sh
 cubby user list                                     # find the User's id
@@ -429,7 +430,8 @@ describe them, and the MCP server's tool names, input schemas, result shapes and
 a test keeps in step with the server). The text of an MCP error message is not covered: callers match on its code. A
 change to observable behaviour updates its conformance item in the same commit.
 
-Not covered: the CLI's commands, flags, output and `profiles.json`, the admin API (`/admin/*`, `/account/*`), server
-settings, the Directory and Account schemas, and anything else internal. They may change during 0.x.
+Not covered: the CLI's commands, flags, output and `profiles.json`, the admin API (`/admin/*`, `/account/*`,
+described in [admin-api.md](admin-api.md)), server settings, the Directory and Account schemas, and anything else
+internal. They may change during 0.x.
 
 Source: `CHANGELOG.md`; `AGENTS.md` (Before you change).

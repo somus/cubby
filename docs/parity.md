@@ -203,7 +203,7 @@ carry the function. Evidence names a file and symbol, or a conformance item (`jm
 
 ## Operator administration
 
-Protocols do not carry these; the admin HTTP API does, and the CLI wraps it. MCP speaks JMAP only, so its column is
+Protocols do not carry these; the admin HTTP API ([admin-api.md](admin-api.md)) does, and the CLI wraps it. MCP speaks JMAP only, so its column is
 `no` unless a JMAP method does the same thing.
 
 | Function | CLI | Admin API | MCP | Evidence |
