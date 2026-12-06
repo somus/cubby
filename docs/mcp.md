@@ -1,7 +1,7 @@
 # MCP tools
 
 The tools `cubby mcp` serves, as a contract for agent authors and builders: each tool's inputs, output, errors, the
-app password it needs and what it cannot do. It describes the code of 0.1.0 as read and run against `wrangler dev`
+app password it needs and what it cannot do. It describes the code of 0.1.1 as read and run against `wrangler dev`
 on 2026-12-05. `packages/cli/test/mcp-doc.test.ts` reads this file and fails when the tool list, an input field, its
 type, whether it is required, its limits, a tool's annotations, a result field or its type, or the error codes stop
 matching what the server registers and returns.
@@ -37,7 +37,7 @@ Expect these to change, from the [roadmap](../README.md#roadmap):
 - **Transport**: stdio only. The host starts `cubby mcp` with one credential (`CUBBY_URL` and `CUBBY_TOKEN`, or
   `--profile <name>`); every tool acts as that credential. `CUBBY_URL` is an origin with no path: `https:`, or
   `http:` on a loopback host.
-- **Identity**: the server reports its name as `cubby` and its version as Cubby's release (`0.1.0`). It offers tools
+- **Identity**: the server reports its name as `cubby` and its version as Cubby's release (`0.1.1`). It offers tools
   only: no resources and no prompts.
 - **Requests**: every tool speaks JMAP to the deployment as a Bearer token. Each HTTP attempt waits 30 s for an answer
   (`cubby mcp --timeout <seconds>` changes it); a 429 or 503 is retried after its `Retry-After` (at most 120 s), up
