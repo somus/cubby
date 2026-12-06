@@ -6,6 +6,8 @@ Before 1.0, a minor version may break compatibility.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-06
+
 - For builders: `docs/mcp.md` documents every MCP tool's inputs, results, errors and the app password it needs, and
   a test fails when it stops matching the server; `examples/jmap-inbox` is a first JMAP task with `fetch` alone.
   `docs/building.md` says how to run a local deployment to build against. `examples/mcp-inbox-agent` is an inbox
@@ -51,4 +53,5 @@ messages live in R2; mail arrives through Email Routing and leaves through Email
 - Release artifacts: `cubby` binaries for macOS and Linux (arm64 and x64), the relay as `relay.js` with its
   `compose.yaml`, and `SHA256SUMS`.
 
+[0.1.1]: https://github.com/somus/cubby/releases/tag/v0.1.1
 [0.1.0]: https://github.com/somus/cubby/releases/tag/v0.1.0
