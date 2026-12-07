@@ -134,6 +134,7 @@ const SAMPLES: Record<string, Record<string, unknown>> = {
   "POST /admin/directory/restore": { from: "2026-12-01", into: "rehearsal" },
   "POST /admin/directory/switch": { into: "rehearsal" },
   "POST /admin/domains": { name: "example.org" },
+  "POST /admin/domains/:id/catch-all": { accountId: "@account" },
   "POST /admin/grants": {
     accountId: "@account",
     role: "reader",

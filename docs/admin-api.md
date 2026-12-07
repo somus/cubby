@@ -557,8 +557,8 @@ mail to any unknown address of its Domain.
 
 ## Domains
 
-Written from the code: every route but the list and the read needs the `CLOUDFLARE_API_TOKEN` secret and the
-`cloudflare.accountId` and `cloudflare.workerName` settings, and answers 400 (`cloudflareConfiguration` or
+Written from the code: every route but the list, the read and `catch-all` needs the `CLOUDFLARE_API_TOKEN` secret
+and the `cloudflare.accountId` and `cloudflare.workerName` settings, and answers 400 (`cloudflareConfiguration` or
 `cloudflareError`) without them, as the local deployment does. **run**: `GET /admin/domains` and that refusal.
 
 `POST /admin/domains` plans a Domain: it reads the zone, records the Domain as `planned` and answers `{domain, plan}`
@@ -588,7 +588,7 @@ routed by Address rules has none: 422 `catchAllUnsupported`.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `accountId` | string | no | An Account id; `null` or absent clears the catch-all |
+| `accountId` | string | yes | An Account id, or `null` to clear the catch-all |
 
 ## Grants
 
@@ -771,8 +771,6 @@ a password to `cubby mcp`.
 What the code does today where it is uneven. Each is written down as it behaves, not as it should; any of them may
 change.
 
-- `POST /admin/domains/:id/catch-all` needs the Cloudflare credentials although it only writes the Directory, and a
-  body without `accountId` clears the catch-all.
 - `POST /admin/accounts/:id/import/start` that the Account refuses (for example a missing `host`) still creates the
   object of an Account never used, as its first use, with no entry colo recorded.
 - `GET /admin/shares/:id` without `accountId` is not refused as a missing argument: it answers a 410

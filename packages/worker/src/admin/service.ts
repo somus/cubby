@@ -2071,6 +2071,29 @@ const grantPairs = (store: DirectoryStore, accountId: string): string[] => {
   );
 };
 
+/** `POST /admin/domains/:id/catch-all`: a Directory write alone, so it needs no Cloudflare client. */
+const domainCatchAll = (
+  store: DirectoryStore,
+  db: Db,
+  ctx: InternalContext,
+  request: AdminRequest,
+  id: string,
+  body: JsonObject
+): AdminResponse => {
+  const { accountId } = body;
+  if (!(typeof accountId === "string" || accountId === null)) {
+    return problem(
+      400,
+      "invalidArguments",
+      "accountId is required: an Account id, or null to clear"
+    );
+  }
+  const domain = store.getDomain(id);
+  return domain.isErr()
+    ? fromError(domain.error)
+    : setDomainCatchAll(store, db, ctx, request, domain.value, accountId);
+};
+
 const action = async (
   store: DirectoryStore,
   env: Env,
@@ -2228,6 +2251,9 @@ const action = async (
       ? fromError(result.error)
       : { body: result.value, status: 200 };
   }
+  if (request.resource === "domains" && actionName === "catch-all") {
+    return domainCatchAll(store, db, ctx, request, id, body);
+  }
   if (request.resource === "domains") {
     const settings = settingsRecord(store);
     let client: CloudflareAdminClient;
@@ -2280,16 +2306,6 @@ const action = async (
         ...discoveryWarnings(domain.value, settings),
       ];
       return responseOf(checked.map((value) => ({ ...value, warnings })));
-    }
-    if (actionName === "catch-all") {
-      return setDomainCatchAll(
-        store,
-        db,
-        ctx,
-        request,
-        domain.value,
-        string(body, "accountId")
-      );
     }
     if (actionName === "remove") {
       if (store.listAddresses({ domainId: id }).length > 0) {
