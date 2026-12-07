@@ -1701,7 +1701,7 @@ export const runCli = async (
             return;
           }
           await serveStdio(
-            mcpServer(session.value.profile, {
+            await mcpServer(session.value.profile, {
               ...clientOptions,
               progress: stderr,
               ...(runtime.sleep === undefined ? {} : { sleep: runtime.sleep }),
