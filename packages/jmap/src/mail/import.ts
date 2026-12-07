@@ -204,26 +204,35 @@ const refused = (
 ): Result<never, JmapError> =>
   Result.err(jmapError(type, description, properties ? { properties } : {}));
 
-/** Why the create may not go ahead, from its port, host and provider alone. */
-const vetCreate = (
-  imports: ImportHooks,
-  host: string,
-  item: z.infer<typeof CreateObject>
-): Result<void, JmapError> => {
-  if ((item.port ?? IMPORT_PORT) !== IMPORT_PORT) {
+/**
+ * Why an Import create may not go ahead, from the object alone: its shape, port, host and provider;
+ * else the object with its host lowercased and without a trailing dot. `refuseHost` is
+ * `ImportHooks.refuseHost`. The admin API runs this before it reaches the Account, which runs it
+ * again in Import/set.
+ */
+export const checkImportCreate = (
+  raw: unknown,
+  refuseHost: ImportHooks["refuseHost"]
+): Result<z.infer<typeof CreateObject>, JmapError> => {
+  const parsed = CreateObject.safeParse(raw);
+  if (parsed.error) {
+    return Result.err(invalidObject(parsed.error));
+  }
+  const host = parsed.data.host.trim().toLowerCase().replace(/\.$/u, "");
+  if ((parsed.data.port ?? IMPORT_PORT) !== IMPORT_PORT) {
     return refused(
       "invalidProperties",
       "only IMAP over implicit TLS on port 993 is supported",
       ["port"]
     );
   }
-  const badHost = imports.refuseHost(host);
+  const badHost = refuseHost(host);
   if (badHost !== null) {
     return refused("invalidProperties", badHost, ["host"]);
   }
-  const unsupported = unsupportedProvider(host, item.username);
+  const unsupported = unsupportedProvider(host, parsed.data.username);
   return unsupported === null
-    ? Result.ok()
+    ? Result.ok({ ...parsed.data, host })
     : refused("unsupportedProvider", unsupported);
 };
 
@@ -231,7 +240,6 @@ const vetCreate = (
 const storeImport = async (
   ctx: MethodContext,
   imports: ImportHooks,
-  host: string,
   item: z.infer<typeof CreateObject>
 ): Promise<Result<Args, JmapError>> => {
   const id = randomId();
@@ -239,7 +247,7 @@ const storeImport = async (
     credentialExpiresAt: ctx.now() + IMPORT_CREDENTIAL_TTL,
     encryptedPassword: await imports.seal(id, item.password),
     folderMap: item.folderMap ?? null,
-    host,
+    host: item.host,
     id,
     port: IMPORT_PORT,
     username: item.username,
@@ -275,24 +283,21 @@ const createImport = async (
   raw: Record<string, unknown>
 ): Promise<Result<Args, JmapError>> => {
   const { imports } = ctx;
-  const parsed = CreateObject.safeParse(raw);
   if (!imports) {
     return refused("serverFail", "the import job is not configured");
   }
-  if (parsed.error) {
-    return Result.err(invalidObject(parsed.error));
+  const checked = checkImportCreate(raw, imports.refuseHost);
+  if (checked.isErr()) {
+    return checked;
   }
-  const host = parsed.data.host.trim().toLowerCase().replace(/\.$/u, "");
-  const vetted = vetCreate(imports, host, parsed.data).andThen(() =>
-    unfinished(ctx)
-  );
+  const vetted = unfinished(ctx);
   if (vetted.isErr()) {
     return vetted;
   }
   // After every check that needs no login, so a refused create does not use up the rate limit.
   const limited = await imports.admit();
   return limited === null
-    ? storeImport(ctx, imports, host, parsed.data)
+    ? storeImport(ctx, imports, checked.value)
     : refused("rateLimit", limited);
 };
 

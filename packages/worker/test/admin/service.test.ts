@@ -2227,6 +2227,57 @@ describe("release and local-development routes", () => {
     ).toEqual(["weur", null, null, "apac-ne", "eeur"]);
   });
 
+  test("an Import start the object check refuses never reaches the Account, hints it or places it", async () => {
+    const { db, store, ctx, result } = await bootstrap();
+    const get = vi.fn();
+    const accountEnv = {
+      ...env,
+      ACCOUNT: { get, idFromName: (name: string) => name },
+    } as unknown as Env;
+    const start = (body: Record<string, unknown>) =>
+      handleAdmin(
+        store,
+        accountEnv,
+        { ...ctx, entry: { colo: "MRS", continent: null } },
+        {
+          action: "import/start",
+          body,
+          id: result.account.id,
+          method: "POST",
+          resource: "accounts",
+        },
+        db
+      );
+
+    expect(await start({ password: "p", username: "u" })).toMatchObject({
+      body: { code: "invalidProperties", details: { properties: ["host"] } },
+      status: 400,
+    });
+    expect(
+      await start({ host: "127.0.0.1", password: "p", username: "u" })
+    ).toMatchObject({
+      body: { code: "invalidProperties", details: { properties: ["host"] } },
+      status: 400,
+    });
+    expect(
+      await start({
+        host: "imap.example.com",
+        password: "p",
+        port: 143,
+        username: "u",
+      })
+    ).toMatchObject({
+      body: { code: "invalidProperties", details: { properties: ["port"] } },
+      status: 400,
+    });
+    expect(get).not.toHaveBeenCalled();
+    expect(store.getAccount(result.account.id).unwrap()).toMatchObject({
+      locationHint: null,
+      placement: null,
+    });
+    expect(store.listAudit({ action: "import/start" })).toEqual([]);
+  });
+
   test("settings report a read-only deployment.environment", async () => {
     const { db, store, ctx } = await bootstrap();
     const production = { ...env, ENVIRONMENT: "production" } as Env;

@@ -14,10 +14,14 @@ import type {
   Json,
   JsonObject,
 } from "@cubby/directory";
-import { isReadOnlyMethod } from "@cubby/jmap";
+import { checkImportCreate, isReadOnlyMethod } from "@cubby/jmap";
 import type { Role } from "@cubby/model";
 import { Conflict, Result } from "@cubby/result";
 
+import {
+  importPrivateHostsAllowed,
+  refuseImportHost,
+} from "../account/import/host";
 import type { AccountObject, InternalContext } from "../contracts";
 import { enqueueEffects, readinessEffects } from "../directory/outbox";
 import {
@@ -1223,6 +1227,13 @@ const importStart = async (call: ImportCall): Promise<AdminResponse> => {
   const create = Object.fromEntries(
     Object.entries(call.body).filter(([key]) => IMPORT_START_KEYS.has(key))
   );
+  // Import/set's own checks of the object, before the start hints or wakes an Account never used.
+  const checked = checkImportCreate(create, (host) =>
+    refuseImportHost(host, importPrivateHostsAllowed(call.env))
+  );
+  if (checked.isErr()) {
+    return refusal(checked.error as JsonObject, "Import/set");
+  }
   const answer = importAnswer(
     await accountJmap(
       call.store,

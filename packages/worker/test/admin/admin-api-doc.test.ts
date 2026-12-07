@@ -124,6 +124,11 @@ const SAMPLES: Record<string, Record<string, unknown>> = {
   "POST /account/app-passwords": { label: "client" },
   "POST /admin/accounts": { name: "team" },
   "POST /admin/accounts/:id/import/cancel": { importId: "i1" },
+  "POST /admin/accounts/:id/import/start": {
+    host: "imap.example.com",
+    password: "secret",
+    username: "alice",
+  },
   "POST /admin/accounts/:id/move": { region: "weur" },
   "POST /admin/addresses": {
     accountId: "@account",
@@ -143,11 +148,9 @@ const SAMPLES: Record<string, Record<string, unknown>> = {
   "POST /admin/users": { address: "new@example.com" },
 };
 
-// Tables this check cannot judge: fields checked by the Account's Import/set, by setup and the dev
-// seed, which run before any User exists, and a query that needs one of two fields, which a
-// required column cannot say.
+// Tables this check cannot judge: fields checked by setup and the dev seed, which run before any
+// User exists, and a query that needs one of two fields, which a required column cannot say.
 const UNCHECKED = new Set([
-  "POST /admin/accounts/:id/import/start",
   "POST /admin/setup",
   "POST /admin/dev/seed",
   "GET /admin/grants",

@@ -431,8 +431,10 @@ also revokes the app passwords of every User with a Grant on the Account.
 ### Import
 
 The pull import from another IMAP server, run as the Account's `Import/set` with the Operator as `admin`; all three
-routes are `POST`. `import/start` answers 201 with the Import object (without the password); its fields are checked
-by the Account and a refusal is that SetError, for example 400 `invalidProperties` with `details.properties`.
+routes are `POST`. `import/start` answers 201 with the Import object (without the password). Its fields, port, host
+and provider are checked before the Account is reached, so a refused start never creates the object of an Account
+never used; the Account checks them again, and whether another Import is running. A refusal is that SetError, for
+example 400 `invalidProperties` with `details.properties`.
 `import/status` answers `{imports: [...]}`, each with its status, per-folder progress and last error.
 `import/cancel` answers `{importId, status: "canceled"}` and deletes the stored password. An Account member can start
 the same import through JMAP; see [parity.md](parity.md) note 18.
@@ -771,8 +773,6 @@ a password to `cubby mcp`.
 What the code does today where it is uneven. Each is written down as it behaves, not as it should; any of them may
 change.
 
-- `POST /admin/accounts/:id/import/start` that the Account refuses (for example a missing `host`) still creates the
-  object of an Account never used, as its first use, with no entry colo recorded.
 - `GET /admin/shares/:id` without `accountId` is not refused as a missing argument: it answers a 410
   `application/problem+json` ("Account not found").
 - `POST /admin/grants` answers 201 when it only changes the Role of a Grant that exists.
@@ -788,8 +788,8 @@ and fails when:
 - a route in the table no longer reaches a handler of the admin dispatch (it answers as a route of a made-up name
   does);
 - a body or query field the table marks required is no longer refused when it is left out, or the required fields
-  alone are refused (400); `import/start` (checked by the Account), setup, the dev seed and the Grant list's query
-  (one of two fields) are left out of this check;
+  alone are refused (400); setup, the dev seed and the Grant list's query (one of two fields) are left out of this
+  check;
 - the Account admin keys or the `import/start` fields stop matching `ACCOUNT_ADMIN_PATCHES` and `IMPORT_START_KEYS`.
 
 It cannot find a route the dispatch answers that no table or HTTP route names, since the dispatch in
