@@ -34,6 +34,8 @@ Before 1.0, a minor version may break compatibility.
   table's required fields stop matching what the Worker answers.
 - Over IMAP, a read-only app password's MYRIGHTS shows `lr`, as a password restricted to `read` does, where it
   showed `lrs` and offered a `\Seen` it is refused.
+- SMTP submission refuses MAIL from an app password without `mail:send` with `550 5.7.1 This app password may not
+  send mail`, for any address, where it answered `Not authorised to send as this address`, which blamed the address.
 
 ## [0.1.1] - 2026-12-06
 

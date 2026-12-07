@@ -1465,8 +1465,8 @@ describe("a restricted app password over IMAP", () => {
   });
 });
 
-/** MAIL FROM Alice's address in an SMTP submission session logged in as `login`. */
-const mailFrom = async (login: Login) => {
+/** MAIL FROM `from`, Alice's address by default, in an SMTP submission session logged in as `login`. */
+const mailFrom = async (login: Login, from = alice.address) => {
   const socket = SELF.connect("submission:465");
   const client = new SmtpClient(socket.readable, socket.writable);
   client.write(preamble(bindings.IMAP_PREAMBLE_SECRET ?? "", binding));
@@ -1476,14 +1476,23 @@ const mailFrom = async (login: Login) => {
   expect(
     await client.send(`AUTH PLAIN ${plain(alice.address, login.secret)}`)
   ).toBe("235 2.7.0 Authentication successful");
-  return client.send(`MAIL FROM:<${alice.address}>`);
+  return client.send(`MAIL FROM:<${from}>`);
 };
 
 describe("a restricted app password over SMTP submission", () => {
   test("sends with mail:send, and without it authenticates but sends as no Account", async () => {
     expect(await mailFrom(organiser)).toBe("250 2.1.0 Sender OK");
-    expect(await mailFrom(composer)).toBe(
-      "550 5.7.1 Not authorised to send as this address"
+    // The same refusal for any address, so it tells nothing of which exist.
+    const refusals = await Promise.all(
+      [alice.address, "nobody@example.com", ""].map((from) =>
+        mailFrom(composer, from)
+      )
+    );
+    expect(refusals).toEqual(
+      Array.from(
+        { length: 3 },
+        () => "550 5.7.1 This app password may not send mail"
+      )
     );
   });
 });

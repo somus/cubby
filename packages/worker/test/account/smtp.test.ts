@@ -177,7 +177,7 @@ describe("smtp preflight", () => {
     });
   });
 
-  test("refuses a reader, a MAIL FROM that is not one of the Account's Addresses, a suspension and a disabled Account", () => {
+  test("refuses a reader, an app password without mail:send, a MAIL FROM that is not one of the Account's Addresses, a suspension and a disabled Account", () => {
     const { db, preflight, store } = setup();
     expect(preflight({ ...OWNER, ownsAccount: false, role: "reader" })).toEqual(
       {
@@ -186,6 +186,11 @@ describe("smtp preflight", () => {
         reply: "550 5.7.1",
       }
     );
+    expect(preflight({ ...OWNER, allow: ["read", "mail:compose"] })).toEqual({
+      description: "This app password may not send mail",
+      refused: "forbidden",
+      reply: "550 5.7.1",
+    });
     expect(
       preflight({ ...MEMBER, access: "shares", role: null })
     ).toMatchObject({ refused: "forbidden" });
