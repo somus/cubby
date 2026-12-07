@@ -54,9 +54,16 @@ export const imapViewer = (
   throw new StatusError(403, "forbidden: no Grant or share on the Account");
 };
 
-/** The letters a restricted app password's Permissions leave of any Mailbox's (ADR 0065), or null. */
-const ceilingOf = (ctx: InternalContext): Letters | null =>
-  ctx.allow === undefined ? null : mailboxCeiling(ctx.allow);
+/**
+ * The letters a restricted app password's Permissions leave of any Mailbox's (ADR 0065), a
+ * read-only one's those of `read` alone (ADR 0056), or null.
+ */
+const ceilingOf = (ctx: InternalContext): Letters | null => {
+  if (ctx.readOnly === true) {
+    return mailboxCeiling(["read"]);
+  }
+  return ctx.allow === undefined ? null : mailboxCeiling(ctx.allow);
+};
 
 /** A Mailbox whose letters a restricted app password's ceiling lets through beside its own. */
 interface Lift {

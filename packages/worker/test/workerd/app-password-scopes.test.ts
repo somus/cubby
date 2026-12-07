@@ -573,6 +573,11 @@ describe("IMAP", () => {
     const selected = await client.run("s", "SELECT INBOX");
     expect(selected).toContain("* OK [PERMANENTFLAGS ()] Flags permitted");
     expect(tagged(selected)).toBe("s OK [READ-ONLY] SELECT completed");
+    // It shows the letters it reads by, as a password restricted to `read` does.
+    expect(await client.run("mr", "MYRIGHTS INBOX")).toEqual([
+      '* MYRIGHTS "INBOX" lr',
+      "mr OK MYRIGHTS completed",
+    ]);
     // A body FETCH reads as BODY.PEEK does: the message stays unseen.
     expect(tagged(await client.run("b", "FETCH 1 BODY[]"))).toBe(
       "b OK FETCH completed"

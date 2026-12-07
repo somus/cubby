@@ -32,6 +32,8 @@ Before 1.0, a minor version may break compatibility.
   delayed or destructive, with a worked example run against a local deployment. It is documented, not promised:
   the admin API stays outside the contract (`docs/building.md` section 8). A test fails when the route list or a
   table's required fields stop matching what the Worker answers.
+- Over IMAP, a read-only app password's MYRIGHTS shows `lr`, as a password restricted to `read` does, where it
+  showed `lrs` and offered a `\Seen` it is refused.
 
 ## [0.1.1] - 2026-12-06
 
