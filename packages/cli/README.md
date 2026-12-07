@@ -90,9 +90,14 @@ current User cannot be resolved from an app password. `cubby user list` gives th
 --read-only` makes the password write nothing on any Account it reaches, not even `$seen`, and `--account <id>`,
 repeatable, limits it to those Accounts, which its User must reach when it is created ([ADR 0056](../../docs/adr/0056-app-passwords-carry-a-fixed-scope.md)).
 The list never changes: an Account outside it is never reached, while the rights within it follow the User's
-Grants and shares, never past a reader's when read only. `app-password list` shows each password's `readOnly` and
-`accountIds` (null for every Account). A scoped password cannot use the admin API, so a CLI profile for
-administration needs an unscoped one.
+Grants and shares, never past a reader's when read only. `--allow <names>`, comma-separated, restricts it to those
+Permissions (`read`, `mail:organise`, `mail:compose`, `mail:destroy`, `mail:send`, `contacts:write`,
+`calendars:write`, `manage`); the list must name `read`, and `--read-only` with `--allow` is an error ([ADR
+0065](../../docs/adr/0065-app-passwords-may-be-restricted-to-named-permissions.md)). In this version a restricted
+password reads only, as a read-only one does, whatever it names: each route honours its Permissions in a later
+release. `app-password list` shows each password's `readOnly`, `accountIds` (null for every Account) and `allow` (null
+when unrestricted). A scoped password cannot use the admin API, so a CLI profile for administration needs an unscoped
+one.
 
 Rerunning `push-mbox` or `push-maildir` is safe: the server deduplicates by content hash. A rerun adds each duplicate's
 Mailbox again, so a label removed since the first run comes back.

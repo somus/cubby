@@ -22,7 +22,7 @@ response by the fields you need, ignore fields you do not know, and match an err
 
 Most likely to change, from the [roadmap](../README.md#roadmap) and the
 [known inconsistencies](#known-inconsistencies): the audit log (it gains sends, moves and destroys, and has no paging
-over HTTP today), app password scopes (by capability), Shared Account management (planned from JMAP and MCP as
+over HTTP today), app password scopes (`allow`, read only in this version until each route enforces it), Shared Account management (planned from JMAP and MCP as
 well), and the error shape (two forms today, see [Errors](#errors)).
 
 ## Calling it
@@ -39,7 +39,7 @@ curl -s -H "Authorization: Bearer $CUBBY_TOKEN" "$CUBBY_URL/admin/users"
 | Credential | How it is sent | `/admin/*` | `/account/*` |
 |---|---|---|---|
 | An unscoped app password | `Authorization: Bearer <secret>`, or `Basic base64(<address>:<secret>)` with one of its User's Personal Account Addresses | yes | no, 403 `forbidden` ("Session token required") |
-| A scoped app password (`readOnly` or `accountIds`, [ADR 0056](adr/0056-app-passwords-carry-a-fixed-scope.md)) | as above | no, 403 `forbidden` ("A scoped app password cannot use the admin API") | no, 403 |
+| A scoped app password (`readOnly` or `accountIds`, [ADR 0056](adr/0056-app-passwords-carry-a-fixed-scope.md), or `allow`, [ADR 0065](adr/0065-app-passwords-may-be-restricted-to-named-permissions.md)) | as above | no, 403 `forbidden` ("A scoped app password cannot use the admin API") | no, 403 |
 | A session token from `POST /auth/login` | `Authorization: Bearer <token>` only; Basic is refused | yes | yes |
 | The bootstrap token (the `BOOTSTRAP_TOKEN` secret) | `Authorization: Bearer <token>` | only `POST /admin/setup` and, on a local deployment, `POST /admin/dev/seed` | no |
 
@@ -245,7 +245,7 @@ not set take the server's), `usageBytes`, `usageUpdatedAt`, `generation` (bumped
 `implicit` (true for the owner of a Personal Account, who holds `admin` without a Grant row).
 
 **AppPassword**: `id`, `userId`, `label`, `readOnly`, `accountIds` (null for every Account the User reaches),
-`createdAt`, `lastUsedAt`. The create answer adds `secret`, shown only then.
+`allow` (null when unrestricted, else the sorted Permissions), `createdAt`, `lastUsedAt`. The create answer adds `secret`, shown only then.
 
 **AuditRow**: `id`, `time`, `actorUserId`, `action` (the method in lower case, `post`, `patch`, `delete`, or the
 action name, `hold`, `move`, `restore`, `seed`, ...), `resourceType` (the path's resource, `users`, `accounts`,
@@ -306,6 +306,7 @@ cases only)
 | `label` | string | yes | |
 | `readOnly` | boolean | no | Default false |
 | `accountIds` | array of string | no | 1 to 100 Accounts the User reaches; null or absent for all |
+| `allow` | array of string | no | As on `POST /admin/app-passwords` |
 
 ## Users
 
@@ -647,6 +648,7 @@ refused on the create.
 | `label` | string | yes | |
 | `readOnly` | boolean | no | Default false; writes nothing on any Account |
 | `accountIds` | array of string | no | 1 to 100 Accounts the User reaches; absent or null for all |
+| `allow` | array of string | no | The only Permissions it holds: `read` (required in the list), `mail:organise`, `mail:compose`, `mail:destroy`, `mail:send`, `contacts:write`, `calendars:write`, `manage`. Absent or null for every right; with `readOnly: true`, an unknown name or without `read`, 400 `invalidArguments`. In this version a restricted password writes nothing, as a read-only one does |
 
 #### `GET /admin/app-passwords` query
 

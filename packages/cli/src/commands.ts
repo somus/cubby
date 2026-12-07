@@ -1483,9 +1483,10 @@ export const runCli = async (
       }),
       "app-password": group({
         create: command(
-          "Create app password; secret returned once. --read-only makes it read every Account it reaches; --account <id>, repeatable, limits it to those Accounts. Neither changes later: revoke and create another",
+          "Create app password; secret returned once. --read-only makes it read every Account it reaches; --account <id>, repeatable, limits it to those Accounts; --allow <names>, comma-separated and naming read, restricts it to those Permissions, and for now reads only. None changes later: revoke and create another",
           {
             account: optional(),
+            allow: optional(),
             label: field(text, true),
             "read-only": flag(),
             ...optionalUser,
@@ -1495,6 +1496,11 @@ export const runCli = async (
             const userId = requireUser(values);
             if (userId.isErr()) {
               return userId;
+            }
+            if (values.allow !== undefined && values["read-only"] === true) {
+              return Result.err(
+                invalid("--read-only and --allow cannot both be given")
+              );
             }
             const session = await connect();
             if (session.isErr()) {
@@ -1507,6 +1513,9 @@ export const runCli = async (
                 userId: userId.value,
                 ...(values["read-only"] === true ? { readOnly: true } : {}),
                 ...(accountIds.length > 0 ? { accountIds } : {}),
+                ...(values.allow === undefined
+                  ? {}
+                  : { allow: s(values, "allow").split(",") }),
               },
               method: "POST",
               path: "/admin/app-passwords",

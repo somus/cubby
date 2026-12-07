@@ -1529,6 +1529,58 @@ describe("admin authorization and writes", () => {
     });
     expect(store.listAppPasswords(result.user.id)).toHaveLength(1);
   });
+
+  test("creates and lists an app password restricted by allow, and refuses one that cannot be", async () => {
+    const { ctx, db, result, store } = await bootstrap();
+    const create = (body: Record<string, unknown>) =>
+      handleAdmin(
+        store,
+        env,
+        ctx,
+        {
+          body: { label: "agent", userId: result.user.id, ...body },
+          method: "POST",
+          resource: "app-passwords",
+        },
+        db
+      );
+    const created = await create({ allow: ["mail:organise", "read"] });
+    expect(created).toMatchObject({
+      body: { allow: ["mail:organise", "read"], readOnly: false },
+      status: 201,
+    });
+    for (const body of [
+      { allow: ["mail:organise"] },
+      { allow: ["read", "mail:everything"] },
+      { allow: ["read"], readOnly: true },
+      { allow: "read" },
+    ]) {
+      // oxlint-disable-next-line no-await-in-loop -- one create after another
+      expect(await create(body), JSON.stringify(body)).toMatchObject({
+        body: { code: "invalidArguments" },
+        status: 400,
+      });
+    }
+    const listed = await handleAdmin(
+      store,
+      env,
+      ctx,
+      {
+        method: "GET",
+        query: { userId: result.user.id },
+        resource: "app-passwords",
+      },
+      db
+    );
+    expect(
+      (listed.body as { label: string; allow: unknown }[]).map(
+        ({ allow, label }) => ({ allow, label })
+      )
+    ).toEqual([
+      { allow: null, label: "bootstrap" },
+      { allow: ["mail:organise", "read"], label: "agent" },
+    ]);
+  });
 });
 
 const versioned = (id: string) =>
