@@ -45,6 +45,7 @@ export type {
   Limits,
   MethodContext,
   MethodDefinition,
+  MethodNeeds,
   MethodResult,
   MimeBuilder,
   PreparedImports,
@@ -52,6 +53,7 @@ export type {
   RemoteAccount,
   StreamedMessage,
 } from "./core/types";
+export { READ_NEEDS } from "./core/types";
 export { bufferedLimits, MAX_DATA_SOURCES } from "./mail/blob";
 export { CONTACTS } from "./contacts/address-book";
 export { CALENDARS, CALENDARS_PARSE } from "./calendars/calendar";

@@ -10,6 +10,8 @@ export const coreMethods: Record<string, MethodDefinition> = {
     capability: CORE,
     handler: (args) => Result.ok(args),
     kind: "plain",
+    // Echo reads nothing of an Account.
+    needs: { all: [] },
     readOnly: true,
   },
 };
