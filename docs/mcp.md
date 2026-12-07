@@ -1,11 +1,12 @@
 # MCP tools
 
 The tools `cubby mcp` serves, as a contract for agent authors and builders: each tool's inputs, output, errors, the
-app password it needs and what it cannot do. It describes the code of 0.1.1 as read and run against `wrangler dev`
-on 2026-12-05. `packages/cli/test/mcp-doc.test.ts` reads this file and fails when the tool list, an input field, its
-type, whether it is required, its limits, a tool's annotations, a result field or its type, or the error codes stop
-matching what the server registers and returns, or a tool's Permissions stop matching the tools a restricted app
-password is offered.
+app password it needs and what it cannot do. It describes the code of 0.2.0 as read, run against `wrangler dev` on
+2026-12-05 and, for the tools a restricted app password is offered, against a test deployment on 2026-12-07.
+`packages/cli/test/mcp-doc.test.ts` reads this file and fails when the tool list, an input field, its type, whether
+it is required, its limits, a tool's annotations, a result field or its type, or the error codes stop matching what
+the server registers and returns, or a tool's Permissions stop matching the tools a restricted app password is
+offered.
 
 How to create the app password, start the server and add it to an MCP host is in
 [building.md section 5](building.md#5-agents-through-mcp) and [packages/cli/README.md](../packages/cli/README.md)
