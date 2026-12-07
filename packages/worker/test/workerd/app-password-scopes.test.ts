@@ -310,6 +310,16 @@ describe("a read-only app password", () => {
       ["Mailbox/get", { accountId: alice.accountId, ids: null }, "0"],
     ]);
     expect(boxes?.[0]).toBe("Mailbox/get");
+    // Its myRights offer no write, the reader's own maySetSeen included.
+    const { list } = (boxes ?? [])[1] as {
+      list: { myRights: Record<string, boolean> }[];
+    };
+    expect(list.length).toBeGreaterThan(0);
+    for (const { myRights } of list) {
+      expect(Object.keys(myRights).filter((right) => myRights[right])).toEqual([
+        "mayReadItems",
+      ]);
+    }
     // A reader Grant on ops refuses the write in the Account; the read-only password at the edge.
     expect(await createMailbox(alice, ops, "x")).toEqual([READ_ONLY_ERROR]);
     const refusals = await Promise.all(
