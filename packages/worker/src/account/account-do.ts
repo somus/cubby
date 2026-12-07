@@ -11,7 +11,9 @@ import {
   emailPushMatches,
   handleRequest,
   knownParts,
+  lacking,
   MAIL,
+  mayUpload,
   MAX_BUFFERED,
   MAX_STREAMED,
   METHODS,
@@ -55,6 +57,7 @@ import {
   roleLetters,
   schemaVersion,
   searchBudget,
+  shareKey,
   union,
 } from "@cubby/store";
 import type {
@@ -62,6 +65,7 @@ import type {
   BusyPeriod,
   ChangeMark,
   ImapViewer,
+  Letters,
   OwnStateType,
   ShareAccess,
   ShareKind,
@@ -400,12 +404,29 @@ const refusedDestroy = (
 const refuseWrite = (): Promise<never> =>
   Promise.reject(new Error("a copy source is read-only"));
 
-/** Uploading needs `member` or `admin` on the Account. */
+/**
+ * Uploading needs `member` or `admin` on the Account, and of a restricted app password what
+ * Blob/upload needs (ADR 0065).
+ */
 const requireWriter = (ctx: InternalContext): void => {
   if (ctx.role === null || !WRITER_ROLES.has(ctx.role)) {
     throw new StatusError(403, "Uploading needs the member or admin Role");
   }
+  if (!mayUpload(ctx.allow)) {
+    throw new StatusError(403, "This app password may not upload");
+  }
 };
+
+/**
+ * What a restricted app password keeps of an Object share's letters (ADR 0065): a Mailbox share's
+ * all, which Mail caps by its Permissions where it reads them (`mailboxRightsOf`), and an Address
+ * book's or a Calendar's a read, as a read-only password's, until Contacts and Calendars enforce
+ * them.
+ */
+const restrictedLetters = (key: string, letters: Letters): Letters =>
+  key.startsWith(shareKey("Mailbox", ""))
+    ? letters
+    : intersect(letters, READ_ONLY_LETTERS);
 
 /** Whether an alarm set at `current`, if any, fires by `time`. */
 const firesBy = (current: number | null, time: number): boolean =>
@@ -1909,14 +1930,18 @@ export class Account extends DurableObject<Env> implements AccountRpc {
     );
   }
 
-  /** What the request's Email/import calls would prepare, from the store alone (`planImports`). */
+  /**
+   * What the request's Email/import calls would prepare, from the store alone (`planImports`):
+   * nothing for a restricted app password that may not import, which the run refuses.
+   */
   #planImports(
     ctx: InternalContext,
     body: unknown,
     settings: AccountSettings,
     parses: ParseAllowance
   ): ImportPlan | null {
-    return ctx.role === null
+    return ctx.role === null ||
+      lacking(ctx.allow, METHODS.get("Email/import")?.needs.all) !== null
       ? null
       : planImports(
           body,
@@ -2048,7 +2073,8 @@ export class Account extends DurableObject<Env> implements AccountRpc {
 
   /**
    * The caller's Object shares here, when they reach the Account by them (`AccountBinding.shares`);
-   * a read-only app password's only read (ADR 0056).
+   * a read-only app password's only read (ADR 0056), a restricted one's within its Permissions
+   * (`restrictedLetters`).
    */
   #shareAccess(ctx: InternalContext): ShareAccess | undefined {
     const { principalId, userId } = ctx;
@@ -2060,17 +2086,20 @@ export class Account extends DurableObject<Env> implements AccountRpc {
       return undefined;
     }
     const access = this.#store.shareAccess(principalId, userId);
-    return ctx.readOnly === true
-      ? {
-          ...access,
-          shares: new Map(
-            [...access.shares].map(([key, letters]) => [
-              key,
-              intersect(letters, READ_ONLY_LETTERS),
-            ])
-          ),
-        }
-      : access;
+    if (ctx.readOnly !== true && ctx.allow === undefined) {
+      return access;
+    }
+    return {
+      ...access,
+      shares: new Map(
+        [...access.shares].map(([key, letters]) => [
+          key,
+          ctx.readOnly === true
+            ? intersect(letters, READ_ONLY_LETTERS)
+            : restrictedLetters(key, letters),
+        ])
+      ),
+    };
   }
 
   /**
@@ -2151,6 +2180,7 @@ export class Account extends DurableObject<Env> implements AccountRpc {
       revivedDeleted: (message) =>
         revivedDeleted(this.#db, this.#store, message),
       role,
+      ...(ctx.allow ? { allow: ctx.allow } : {}),
       sharedAccount: ctx.sharedAccount === true,
       store: this.#store,
       subscriber: subscriberOf(ctx),
@@ -2701,7 +2731,10 @@ export class Account extends DurableObject<Env> implements AccountRpc {
     const recorded = await this.#run(ctx, (_settings, epoch) => {
       // APPEND needs `i` on the Mailbox, from the Role or a Mailbox share (ADR 0057 R11), as the
       // store's `appendIn` holds it again; refused here as it would be, before the literal is
-      // prepared.
+      // prepared. An app password that writes nothing over IMAP is refused first (ADR 0056, ADR 0065).
+      if (ctx.readOnly === true) {
+        return { epoch, refused: "noPerm" as const };
+      }
       const viewer = viewerOf();
       appender = viewer;
       const target = imapAppendTarget(
@@ -2811,7 +2844,8 @@ export class Account extends DurableObject<Env> implements AccountRpc {
       Date.now()
     );
     const checked = await this.#run(ctx, (_settings, epoch) => {
-      if (!allowed) {
+      // An app password that writes nothing over IMAP copies nothing in (ADR 0056, ADR 0065).
+      if (!allowed || ctx.readOnly === true) {
         return { epoch, refused: "noPerm" as const };
       }
       const viewer = viewerOf();

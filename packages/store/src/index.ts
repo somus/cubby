@@ -329,6 +329,7 @@ export {
   type ShareNoticePayload,
   type ShareRequest,
   type ShareTarget,
+  shareKey,
 } from "./sharing/object-shares";
 export { type ShareNotificationView } from "./sharing/share-notifications";
 export { cardChangeRefusal, readableBooks } from "./sharing/sharee-views";

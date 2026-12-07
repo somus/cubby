@@ -951,7 +951,12 @@ export class ImapSession implements FetchHost {
       role: null,
       userId: caller.userId,
     };
-    return { ...accountContext(base, caller, accountId), via: "imap" };
+    return {
+      ...accountContext(base, caller, accountId),
+      // A restricted app password writes nothing over IMAP yet (ADR 0065).
+      ...(writesNothing(caller.scope) ? { readOnly: true } : {}),
+      via: "imap",
+    };
   }
 
   /** The Account's stub, made at its first op. */

@@ -2,7 +2,7 @@
 // logins with their rate limits and metric, and the log.
 import type { InternalContext, VerifiedCaller } from "../contracts";
 import type { Env } from "../env";
-import { verifySecret } from "../http/auth";
+import { readerUntilOpen, verifySecret } from "../http/auth";
 import { serverSettings } from "../http/server-settings";
 import { metricsOf, noMetrics } from "../metrics/points";
 import type { LoginLimits } from "./login";
@@ -13,7 +13,10 @@ export interface SharedDeps {
   sessionId: string;
   /** Whether the protocol's `<protocol>.enabled` is still on: IMAP reads it per command, SMTP per MAIL. */
   enabled: () => Promise<boolean>;
-  /** The caller of a login: an app password and one of its User's Personal Addresses. */
+  /**
+   * The caller of a login: an app password and one of its User's Personal Addresses. A restricted
+   * one is a reader's until IMAP and SMTP enforce its Permissions (`readerUntilOpen`).
+   */
   verify: (
     username: string,
     password: string
@@ -63,7 +66,7 @@ export const sharedDeps = (
     sessionId: ctx.requestId,
     verify: async (username, password) => {
       const verified = await verifySecret(env, ctx, username, password);
-      return verified?.caller ?? null;
+      return verified ? readerUntilOpen(verified.caller) : null;
     },
   };
 };

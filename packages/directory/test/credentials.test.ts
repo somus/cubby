@@ -96,7 +96,7 @@ describe("app passwords", () => {
     ]);
   });
 
-  test("allow is stored sorted, and until each route enforces it the password reads only", () => {
+  test("allow is stored sorted, and the password keeps its Roles for each route to cap", () => {
     const { dir, user, sound } = setup();
     const alice = user("alice");
     const team = ok(dir.createSharedAccount({ name: "t" }));
@@ -118,8 +118,8 @@ describe("app passwords", () => {
       readOnly: false,
     });
     expect(verified.roles).toEqual({
-      [alice.accountId]: "reader",
-      [team.id]: "reader",
+      [alice.accountId]: "admin",
+      [team.id]: "member",
     });
     expect(dir.listAppPasswords(alice.userId)[0]).toMatchObject({
       allow,
@@ -162,7 +162,7 @@ describe("app passwords", () => {
     };
     const later = stored('["mail:everything","read"]');
     expect(later.scope?.allow).toEqual(["read"]);
-    expect(later.roles).toEqual({ [alice.accountId]: "reader" });
+    expect(later.roles).toEqual({ [alice.accountId]: "admin" });
     expect(stored("{").scope?.allow).toEqual([]);
     expect(stored('"read"').scope?.allow).toEqual([]);
     expect(dir.listAppPasswords(alice.userId)[0]?.allow).toEqual([]);

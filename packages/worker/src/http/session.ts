@@ -1,6 +1,6 @@
-import { writesNothing } from "@cubby/directory";
 import type { AppPasswordScope } from "@cubby/directory";
 import {
+  allowsNoWrite,
   bufferedLimits,
   CALENDARS,
   CALENDARS_PARSE,
@@ -261,20 +261,47 @@ const shareCapabilitiesFor = (
   };
 };
 
-/** An Account's capabilities with a restricted app password's Permissions in `urn:cubby:ext`. */
+/**
+ * The collection a capability makes, as its `may` member names it, and the Permission that lets a
+ * restricted app password make it (ADR 0065). Address books and Calendars have none until Contacts
+ * and Calendars enforce Permissions.
+ */
+const MAY_CREATE_WITH: Readonly<
+  Record<string, { member: string; needs: Permission | null }>
+> = {
+  [CALENDARS]: { member: "mayCreateCalendar", needs: null },
+  [CONTACTS]: { member: "mayCreateAddressBook", needs: null },
+  [MAIL]: { member: "mayCreateTopLevelMailbox", needs: "manage" },
+};
+
+/**
+ * An Account's capabilities as a restricted app password holds them (ADR 0065): its Permissions in
+ * `urn:cubby:ext`; without `manage`, no Sieve and no mail sharing, which need it, as below the admin
+ * Role; and a collection made only with the Permission that makes it (`MAY_CREATE_WITH`).
+ */
 const withAllow = (
   capabilities: Record<string, unknown>,
   allow: readonly Permission[] | null
-): Record<string, unknown> =>
-  allow === null || capabilities[CUBBY_EXT] === undefined
-    ? capabilities
-    : {
-        ...capabilities,
-        [CUBBY_EXT]: {
-          ...(capabilities[CUBBY_EXT] as object),
-          appPassword: { allow },
-        },
-      };
+): Record<string, unknown> => {
+  if (allow === null) {
+    return capabilities;
+  }
+  const manages = allow.includes("manage");
+  return Object.fromEntries(
+    Object.entries(capabilities)
+      .filter(([name]) => manages || !ADMIN_ONLY.has(name))
+      .map(([name, value]) => {
+        if (name === CUBBY_EXT) {
+          return [name, { ...(value as object), appPassword: { allow } }];
+        }
+        const create = MAY_CREATE_WITH[name];
+        return create === undefined ||
+          (create.needs !== null && allow.includes(create.needs))
+          ? [name, value]
+          : [name, { ...(value as object), [create.member]: false }];
+      })
+  );
+};
 
 /**
  * Whether every Object share a caller holds in an Account is read-only: Mailbox shares none of which
@@ -297,9 +324,9 @@ const readOnlyShares = (kinds: readonly string[]): boolean => {
  * names the Principal that owns it, its own id (`principals:owner`, ADR 0031); a Shared Account has
  * no owner and neither capability. With no Role, the caller reaches it by Object shares alone, and
  * it shows only the shared types; whether a share lets them write is per collection (`myRights`).
- * A reader whose Mailbox share writes (`MAILBOX_WRITES`) may write there too (ADR 0057). An app
- * password that writes nothing (ADR 0056, ADR 0065) reads every Account it reaches, and a restricted
- * one names its Permissions in `urn:cubby:ext` wherever that is advertised.
+ * A reader whose Mailbox share writes (`MAILBOX_WRITES`) may write there too (ADR 0057). A read-only
+ * app password (ADR 0056) reads every Account it reaches, as does a restricted one whose Permissions
+ * allow no write; a restricted one's capabilities are cut to its Permissions (`withAllow`).
  */
 export const sessionAccount = (
   id: string,
@@ -336,7 +363,8 @@ export const sessionAccount = (
   },
   isPersonal: entry.isPersonal,
   isReadOnly:
-    writesNothing(scope) ||
+    scope?.readOnly === true ||
+    (scope?.allow ? allowsNoWrite(scope.allow) : false) ||
     (role === "reader" && !kinds.includes(MAILBOX_WRITES)) ||
     (role === null && readOnlyShares(kinds)),
   name: entry.name,
