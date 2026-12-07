@@ -1044,11 +1044,18 @@ export const runSequence = (
       throw new Error(`${what} moved the protected notice ${before.id}`);
     }
   };
-  /** An Email's first Mailbox and its UID there, as the owner reads them; none when it is gone. */
+  /**
+   * An Email's first Mailbox that still exists and its UID there, as the owner reads them; none when
+   * it is gone. A destroyed Mailbox stays in `mailboxIds` until its destroy job reaches the Email
+   * (jmap-conformance M15), and it has no UIDs.
+   */
   const firstMembership = (
     emailId: string
   ): { mailboxId: string; uid: number } | undefined => {
-    const [mailboxId] = store.getEmail(emailId)?.mailboxIds ?? [];
+    const live = new Set(store.listMailboxes().map((m) => m.id));
+    const mailboxId = store
+      .getEmail(emailId)
+      ?.mailboxIds.find((id) => live.has(id));
     if (mailboxId === undefined) {
       return undefined;
     }
