@@ -320,22 +320,9 @@ export const appPasswordScope = (row: {
       };
 
 /**
- * Whether a scope writes nothing on a route that does not enforce Permissions yet: it is read only
- * (ADR 0056), or restricted by `allow`, which writes nothing there until the route opens (ADR
- * 0065). JMAP, IMAP and SMTP enforce them; DAV does not yet.
- */
-export const writesNothing = (
-  scope: AppPasswordScope | null | undefined
-): boolean =>
-  scope !== null &&
-  scope !== undefined &&
-  (scope.readOnly || scope.allow !== null);
-
-/**
  * A User's reach as a scoped app password has it: only the scope's Accounts, each Role a
  * reader's when it is read only. Object shares keep their kinds; the Account caps their rights.
- * A restricted password keeps its Roles: its Permissions cap them where each route enforces them,
- * and a route that does not yet reads them as a reader's (ADR 0065).
+ * A restricted password keeps its Roles: its Permissions cap them on every route (ADR 0065).
  */
 export const scopedReach = (
   scope: AppPasswordScope | null,

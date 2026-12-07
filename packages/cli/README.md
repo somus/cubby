@@ -93,10 +93,9 @@ The list never changes: an Account outside it is never reached, while the rights
 Grants and shares, never past a reader's when read only. `--allow <names>`, comma-separated, restricts it to those
 Permissions (`read`, `mail:organise`, `mail:compose`, `mail:destroy`, `mail:send`, `contacts:write`,
 `calendars:write`, `manage`); the list must name `read`, and `--read-only` with `--allow` is an error ([ADR
-0065](../../docs/adr/0065-app-passwords-may-be-restricted-to-named-permissions.md)). In this version JMAP, IMAP
-and SMTP honour them; CalDAV and CardDAV take a restricted password as read only, whatever it names, until they
-honour its Permissions in a later release. `app-password list` shows each password's `readOnly`, `accountIds` (null for every Account) and `allow` (null
-when unrestricted). A scoped password cannot use the admin API, so a CLI profile for administration needs an unscoped
+0065](../../docs/adr/0065-app-passwords-may-be-restricted-to-named-permissions.md)), which JMAP, IMAP, SMTP,
+CalDAV and CardDAV honour. `app-password list` shows each password's `readOnly`, `accountIds` (null for every
+Account) and `allow` (null when unrestricted). A scoped password cannot use the admin API, so a CLI profile for administration needs an unscoped
 one.
 
 Rerunning `push-mbox` or `push-maildir` is safe: the server deduplicates by content hash. A rerun adds each duplicate's

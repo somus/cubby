@@ -28,7 +28,7 @@ import type {
 import { linesCardOf } from "@cubby/vcard";
 
 import type { InternalContext } from "../contracts";
-import { DAV_MULTIGET_BYTES, DAV_PAGE, davWrites } from "../dav/ops";
+import { DAV_MULTIGET_BYTES, DAV_OP_NEEDS, DAV_PAGE } from "../dav/ops";
 import type {
   DavCalendarMove,
   DavCalendarPut,
@@ -1030,7 +1030,8 @@ const putWrites = (
  */
 const calendarPut = (
   store: AccountStore,
-  op: Op<"calendarPut">
+  op: Op<"calendarPut">,
+  sends: boolean
 ): DavCalendarPut => {
   const target = lookupEvents(store, op.calendarId, op.name);
   if ("refused" in target) {
@@ -1046,7 +1047,7 @@ const calendarPut = (
   const written = store.writeEventResource(
     op.calendarId,
     putWrites(store, op, found, ignored),
-    forced
+    { ...forced, sendNothing: !sends }
   );
   if (written.isErr()) {
     return eventWriteRefusal(store, uid, written.error);
@@ -1062,7 +1063,8 @@ const calendarPut = (
 /** Destroys every row of the resource. */
 const calendarDelete = (
   store: AccountStore,
-  op: Op<"calendarDelete">
+  op: Op<"calendarDelete">,
+  sends: boolean
 ): DavResult => {
   const target = lookupEvents(store, op.calendarId, op.name);
   if ("refused" in target) {
@@ -1079,7 +1081,7 @@ const calendarDelete = (
   const destroyed = store.writeEventResource(
     op.calendarId,
     { destroy: found.ids.map(String), writes: [] },
-    {}
+    { sendNothing: !sends }
   );
   return destroyed.isErr()
     ? eventWriteRefusal(store, found.uid, destroyed.error)
@@ -1193,14 +1195,21 @@ const deleteCalendar = (
   return { deleted: true };
 };
 
-/** A CalDAV write, for `answerDav` past its checks. */
-const answerCalendarWrite = (store: AccountStore, op: DavOp): DavResult => {
+/**
+ * A CalDAV write, for `answerDav` past its checks. Without `sends`, a PUT or DELETE that schedules
+ * stores its change and sends nothing, each recipient marked `5.3` (ADR 0065).
+ */
+const answerCalendarWrite = (
+  store: AccountStore,
+  op: DavOp,
+  sends: boolean
+): DavResult => {
   switch (op.op) {
     case "calendarPut": {
-      return calendarPut(store, op);
+      return calendarPut(store, op, sends);
     }
     case "calendarDelete": {
-      return calendarDelete(store, op);
+      return calendarDelete(store, op, sends);
     }
     case "calendarMove": {
       return calendarMove(store, op);
@@ -1221,7 +1230,8 @@ const answerCalendarWrite = (store: AccountStore, op: DavOp): DavResult => {
 const answerCalendarOp = (
   store: AccountStore,
   db: Db,
-  op: DavOp
+  op: DavOp,
+  sends: boolean
 ): DavResult => {
   switch (op.op) {
     case "calendars": {
@@ -1249,15 +1259,16 @@ const answerCalendarOp = (
       return { addresses: store.calendarUserAddresses() };
     }
     default: {
-      return answerCalendarWrite(store, op);
+      return answerCalendarWrite(store, op, sends);
     }
   }
 };
 
 /**
  * One DAV op, in the Account's operation queue. Only the owner of this Personal Account is served
- * (ADR 0061, Scope of v1), and a read-only app password writes nothing (ADR 0056), refused here
- * as the edge refuses it before the call.
+ * (ADR 0061, Scope of v1); a read-only app password writes nothing (ADR 0056), and a restricted one
+ * only what its Permissions allow (`DAV_OP_NEEDS`, ADR 0065), refused here as the edge refuses it
+ * before the call. Without `mail:send` a CalDAV write that schedules sends nothing.
  */
 export const answerDav = (
   store: AccountStore,
@@ -1268,8 +1279,12 @@ export const answerDav = (
   if (ctx.ownsAccount !== true) {
     return refusal("forbidden", "DAV serves the owner's Personal Account");
   }
-  if (ctx.readOnly === true && davWrites(op)) {
+  const needs = DAV_OP_NEEDS[op.op];
+  if (ctx.readOnly === true && needs !== "read") {
     return refusal("readOnly", "a read-only app password cannot write");
+  }
+  if (ctx.allow !== undefined && !ctx.allow.includes(needs)) {
+    return refusal("readOnly", `this app password lacks ${needs}`);
   }
   switch (op.op) {
     case "books": {
@@ -1303,7 +1318,12 @@ export const answerDav = (
       return setBook(store, op);
     }
     default: {
-      return answerCalendarOp(store, db, op);
+      return answerCalendarOp(
+        store,
+        db,
+        op,
+        ctx.allow?.includes("mail:send") ?? true
+      );
     }
   }
 };

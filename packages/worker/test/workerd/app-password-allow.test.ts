@@ -4,9 +4,8 @@ import { durableObjectDb } from "@cubby/sql/durable-object";
 import { AccountStore } from "@cubby/store";
 /// <reference types="@cloudflare/vitest-plugin/types" />
 // Restricted app passwords (ADR 0065) through the real Worker, Directory, Account and Push hub
-// objects. JMAP, over HTTP and WebSocket with upload and download, IMAP and SMTP submission enforce
-// their Permissions; CalDAV and CardDAV still write nothing for them, as for a read-only password
-// (ADR 0056), and the admin API refuses them. The Session names them.
+// objects. JMAP, over HTTP and WebSocket with upload and download, IMAP, SMTP submission, CardDAV
+// and CalDAV enforce their Permissions, and the admin API refuses them. The Session names them.
 import {
   createExecutionContext,
   env,
@@ -759,6 +758,62 @@ const writeBoth = async (login: Login, book: string, calendar: string) =>
     [CORE, CONTACTS, CALENDARS]
   );
 
+/** A CardDAV or CalDAV request with Basic, as a client sends it. */
+const dav = async (
+  login: Login,
+  method: string,
+  path: string,
+  init: { body?: string; headers?: Record<string, string> } = {}
+) =>
+  await fetchWorker(path, {
+    method,
+    ...(init.body === undefined ? {} : { body: init.body }),
+    headers: {
+      authorization: `Basic ${btoa(`${login.address}:${login.secret}`)}`,
+      ...init.headers,
+    },
+  });
+
+/** The status a CardDAV or CalDAV request answers. */
+const davStatus = async (...args: Parameters<typeof dav>) => {
+  const response = await dav(...args);
+  return response.status;
+};
+
+const PRIVILEGES = `<?xml version="1.0" encoding="UTF-8"?>\n<A:propfind xmlns:A="DAV:"><A:prop><A:current-user-privilege-set/></A:prop></A:propfind>`;
+
+/** The privileges a PROPFIND of `path` lists for the login. */
+const privilegesAt = async (login: Login, path: string) => {
+  const response = await dav(login, "PROPFIND", path, {
+    body: PRIVILEGES,
+    headers: { "content-type": "text/xml", depth: "0" },
+  });
+  return await response.text();
+};
+
+const vcard = (uid: string) =>
+  `BEGIN:VCARD\r\nVERSION:3.0\r\nFN:${uid}\r\nN:${uid};;;;\r\nUID:${uid}\r\nEND:VCARD\r\n`;
+
+/** An event `organizer` organizes with bob@example.net invited, as a CalDAV client PUTs it. */
+const invitation = (uid: string, organizer: string) =>
+  [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Test//EN",
+    "BEGIN:VEVENT",
+    `UID:${uid}`,
+    "DTSTAMP:20261202T090000Z",
+    "DTSTART:20261210T100000Z",
+    "DTEND:20261210T110000Z",
+    "SUMMARY:Planning",
+    `ORGANIZER:mailto:${organizer}`,
+    `ATTENDEE;PARTSTAT=ACCEPTED:mailto:${organizer}`,
+    "ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:bob@example.net",
+    "END:VEVENT",
+    "END:VCALENDAR",
+    "",
+  ].join("\r\n");
+
 describe("a restricted app password on Contacts and Calendars", () => {
   let contactsOnly: Login;
   let calendarsOnly: Login;
@@ -890,6 +945,69 @@ describe("a restricted app password on Contacts and Calendars", () => {
       )
     ).toEqual({ error: lacks("mail:send") });
     expect(await sendJobs(alice.accountId)).toBe(before);
+  });
+
+  test("over CardDAV and CalDAV, each writes only its own resources, as its privileges say", async () => {
+    const books = `/dav/${alice.accountId}/addressbooks/${book}/`;
+    const calendars = `/dav/${alice.accountId}/calendars/${calendar}/`;
+    const outbox = `/dav/${alice.accountId}/calendars/outbox/`;
+    const putCard = (login: Login, uid: string) =>
+      davStatus(login, "PUT", `${books}${uid}.vcf`, {
+        body: vcard(uid),
+        headers: { "content-type": "text/vcard" },
+      });
+    const event = (uid: string) => ({
+      body: invitation(uid, alice.address),
+      headers: { "content-type": "text/calendar" },
+    });
+    const putEvent = (login: Login, uid: string) =>
+      davStatus(login, "PUT", `${calendars}${uid}.ics`, event(uid));
+
+    expect(await privilegesAt(contactsOnly, books)).toContain(
+      "<D:write-content/>"
+    );
+    expect(await privilegesAt(contactsOnly, calendars)).not.toContain(
+      "<D:write"
+    );
+    expect(await putCard(contactsOnly, "dav-card")).toBe(201);
+    const refusedEvent = await dav(
+      contactsOnly,
+      "PUT",
+      `${calendars}dav-refused.ics`,
+      event("dav-refused")
+    );
+    expect(refusedEvent.status).toBe(403);
+    expect(await refusedEvent.text()).toContain("<D:need-privileges>");
+
+    expect(await privilegesAt(calendarsOnly, calendars)).toContain(
+      "<D:write-content/>"
+    );
+    expect(await privilegesAt(calendarsOnly, books)).not.toContain("<D:write");
+    // Without mail:send its Outbox asks for free/busy and sends nothing.
+    const outboxPrivileges = await privilegesAt(calendarsOnly, outbox);
+    expect(outboxPrivileges).toContain("<C:schedule-send-freebusy/>");
+    expect(outboxPrivileges).not.toContain("<C:schedule-send/>");
+    expect(await putCard(calendarsOnly, "dav-refused")).toBe(403);
+    expect(
+      await davStatus(calendarsOnly, "DELETE", `${books}dav-card.vcf`)
+    ).toBe(403);
+    expect(await putEvent(calendarsOnly, "dav-event")).toBe(201);
+    expect(
+      await davStatus(calendarsOnly, "DELETE", `${calendars}dav-event.ics`)
+    ).toBe(204);
+    expect(
+      await davStatus(contactsOnly, "DELETE", `${books}dav-card.vcf`)
+    ).toBe(204);
+
+    // Organising mail writes neither.
+    expect(await putCard(organiser, "dav-refused")).toBe(403);
+    expect(await putEvent(organiser, "dav-refused")).toBe(403);
+    const sender = await restricted(alice, [
+      "calendars:write",
+      "mail:send",
+      "read",
+    ]);
+    expect(await privilegesAt(sender, outbox)).toContain("<C:schedule-send/>");
   });
 
   test("never more than its User: a share keeps its write only with the Permission, and a reader Grant gains nothing", async () => {
@@ -1367,5 +1485,76 @@ describe("a restricted app password over SMTP submission", () => {
     expect(await mailFrom(composer)).toBe(
       "550 5.7.1 Not authorised to send as this address"
     );
+  });
+});
+
+describe("a restricted app password's CalDAV write that schedules", () => {
+  let dana: Login;
+  let calendars = "";
+
+  beforeAll(async () => {
+    dana = await inDirectory(async (store) => {
+      const { id } = store.addDomain("sends.example", "zone-sends").unwrap();
+      for (const status of ["routing", "routed", "sending", "ready"] as const) {
+        store.recordDomainStep(id, { name: status, status }).unwrap();
+      }
+      const address = "dana@sends.example";
+      const created = store
+        .createUser({ address, displayName: "Dana" })
+        .unwrap();
+      store.recordPlacement(created.account.id, PLACED).unwrap();
+      const password = await newAppPassword();
+      store.createAppPassword(created.user.id, "all", password.hash).unwrap();
+      return {
+        accountId: created.account.id,
+        address,
+        secret: password.secret,
+        userId: created.user.id,
+      };
+    });
+    const calendar = await firstOf(dana, dana.accountId, "Calendar/get");
+    calendars = `/dav/${dana.accountId}/calendars/${calendar}/`;
+  });
+
+  /** Bob's scheduleStatus on the stored event of `uid`. */
+  const bobStatus = (uid: string) =>
+    inAccount(dana.accountId, (store) => {
+      const id = String(store.eventHolder(uid)?.id);
+      const participants = (store.getEvents([id], { owner: true }).get(id)
+        ?.event.participants ?? {}) as Record<
+        string,
+        { email?: string; scheduleStatus?: string[] }
+      >;
+      return Object.values(participants).find(
+        (p) => p.email === "bob@example.net"
+      )?.scheduleStatus;
+    });
+
+  const put = (login: Login, uid: string) =>
+    davStatus(login, "PUT", `${calendars}${uid}.ics`, {
+      body: invitation(uid, dana.address),
+      headers: { "content-type": "text/calendar" },
+    });
+
+  test("without mail:send it is stored, each recipient marked 5.3, and nothing is sent; with it, it sends", async () => {
+    const calendarsOnly = await restricted(dana, ["calendars:write", "read"]);
+    const before = await sendJobs(dana.accountId);
+    expect(await put(calendarsOnly, "unsent")).toBe(201);
+    expect(await bobStatus("unsent")).toEqual(["5.3"]);
+    expect(await sendJobs(dana.accountId)).toBe(before);
+    // A DELETE that would CANCEL sends nothing either.
+    expect(
+      await davStatus(calendarsOnly, "DELETE", `${calendars}unsent.ics`)
+    ).toBe(204);
+    expect(await sendJobs(dana.accountId)).toBe(before);
+
+    const sender = await restricted(dana, [
+      "calendars:write",
+      "mail:send",
+      "read",
+    ]);
+    expect(await put(sender, "sent")).toBe(201);
+    expect(await bobStatus("sent")).not.toEqual(["5.3"]);
+    expect(await sendJobs(dana.accountId)).toBeGreaterThan(before);
   });
 });

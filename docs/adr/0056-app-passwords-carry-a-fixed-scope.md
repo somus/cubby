@@ -18,8 +18,7 @@ and cannot read the person's own Personal Account read only, since no Grant is e
   no edit: a different scope is a new password and a revoke. A scope names only Accounts its User reaches when it is
   created, at most 100. An unscoped password is exactly what it was. Amended by
   [ADR 0065](0065-app-passwords-may-be-restricted-to-named-permissions.md) (2026-12-07): a third dimension, `allow`,
-  names the only Permissions the password holds (Directory migration v7); until each route enforces it, such a
-  password writes nothing, as a read-only one does.
+  names the only Permissions the password holds (Directory migration v7), which every route enforces.
 - **The scope is an intersection.** The Directory applies it in `verifyCredential` and `resolvePushCaller`
   (`scopedReach`), so the caller every protocol builds on already holds the narrowed Roles and Object shares. The
   list of Accounts is fixed; the rights within it are read live, as the User's are. An Account outside the list is
