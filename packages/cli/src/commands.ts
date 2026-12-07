@@ -1700,13 +1700,16 @@ export const runCli = async (
             report(session);
             return;
           }
-          await serveStdio(
-            await mcpServer(session.value.profile, {
-              ...clientOptions,
-              progress: stderr,
-              ...(runtime.sleep === undefined ? {} : { sleep: runtime.sleep }),
-            })
-          );
+          const server = await mcpServer(session.value.profile, {
+            ...clientOptions,
+            progress: stderr,
+            ...(runtime.sleep === undefined ? {} : { sleep: runtime.sleep }),
+          });
+          if (server.isErr()) {
+            report(server);
+            return;
+          }
+          await serveStdio(server.value);
         },
       }),
       metrics: http(

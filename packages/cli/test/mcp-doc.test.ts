@@ -127,7 +127,7 @@ const documentedRows = (doc: string, tool: string): string[] =>
 
 test("docs/mcp.md documents every tool, input and annotation the server registers", async () => {
   // With no Session to read, every tool is offered.
-  const server = await mcpServer(
+  const started = await mcpServer(
     { token: "unused", url: "http://localhost:8787/" },
     {
       fetch: vi
@@ -135,6 +135,7 @@ test("docs/mcp.md documents every tool, input and annotation the server register
         .mockRejectedValue(new TypeError("fetch failed")),
     }
   );
+  const server = started.unwrap();
   const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
   await server.connect(serverSide);
   const client = new Client({ name: "doc", version: "1" });
@@ -353,10 +354,11 @@ const deployment = (session: unknown = SESSION, answers = answer) =>
   });
 
 const connect = async (fetcher: typeof fetch) => {
-  const server = await mcpServer(
+  const started = await mcpServer(
     { token: "unused", url: "http://localhost:8787/" },
     { fetch: fetcher, sleep: () => Promise.resolve() }
   );
+  const server = started.unwrap();
   const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
   await server.connect(serverSide);
   const client = new Client({ name: "doc", version: "1" });

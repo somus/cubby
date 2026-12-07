@@ -137,10 +137,11 @@ in its `notCreated`, `notUpdated` or `notDestroyed`.
 **Which tools are offered.** `cubby mcp` reads the Session when it starts and offers only the tools whose Permissions
 the password holds, read from `appPassword.allow` in `urn:cubby:ext` of the primary mail Account (the same in every
 Account the password reaches). An unrestricted password, a read-only one, or a start where the Session could not be
-read gets every tool. A tool's name never changes, but whether it is offered depends on the credential, and that is
-part of the contract: a host or agent should read the tool list rather than expect all nine. Filtering only keeps a
-model from being offered a tool that can only fail; the server's refusal is what enforces the Permissions. The list is
-fixed for the life of the process, as the password's Permissions are.
+read gets every tool; a Session the server refuses (403) ends the server with that refusal instead. A tool's name never
+changes, but whether it is offered depends on the credential, and that is part of the contract: a host or agent should
+read the tool list rather than expect all nine. Filtering only keeps a model from being offered a tool that can only
+fail; the server's refusal is what enforces the Permissions. The list is fixed for the life of the process, as the
+password's Permissions are.
 
 A refusal by Permissions has the code `forbidden`: a typed tool's problem (`forbidden: this app password lacks
 mail:send; the message stays a draft, Email <id>` when the Submission is refused), `update_emails`'s `notUpdated` entry

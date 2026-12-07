@@ -1031,3 +1031,16 @@ describe("identity", () => {
     });
   });
 });
+
+test("mcp exits with the Session's refusal when the credential may not read it", async () => {
+  const result = await execute(
+    ["mcp"],
+    { code: "forbidden", message: "This app password may only send mail" },
+    403
+  );
+  expect(result.code).toBe(4);
+  expect(result.stderr.mock.calls).toEqual([
+    ["httpError: This app password may only send mail"],
+  ]);
+  expect(result.stdout).not.toHaveBeenCalled();
+});
