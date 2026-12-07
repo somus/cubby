@@ -4,8 +4,8 @@ import { durableObjectDb } from "@cubby/sql/durable-object";
 import { AccountStore } from "@cubby/store";
 /// <reference types="@cloudflare/vitest-plugin/types" />
 // Restricted app passwords (ADR 0065) through the real Worker, Directory, Account and Push hub
-// objects. JMAP mail enforces their Permissions, over HTTP and WebSocket, with upload and download;
-// Contacts' and Calendars' JMAP writes, IMAP and SMTP submission still write nothing for them, as
+// objects. JMAP mail, over HTTP and WebSocket with upload and download, IMAP and SMTP submission
+// enforce their Permissions; Contacts' and Calendars' JMAP writes still write nothing for them, as
 // for a read-only password (ADR 0056), and the admin API refuses them. The Session names them.
 import {
   createExecutionContext,
@@ -738,46 +738,372 @@ describe("a restricted app password over JMAP", () => {
   });
 });
 
-describe("a restricted app password on the routes not open to it yet", () => {
-  test("over IMAP selects as EXAMINE does and writes nothing", async () => {
-    const socket = SELF.connect("imap:993");
-    const client = new ImapClient(socket.readable, socket.writable);
-    client.write(preamble(bindings.IMAP_PREAMBLE_SECRET ?? "", binding));
-    await client.line();
-    forgetCredentials(bindings);
+/** An IMAP session logged in as `login`. */
+const imapLogin = async (login: Login) => {
+  const socket = SELF.connect("imap:993");
+  const client = new ImapClient(socket.readable, socket.writable);
+  client.write(preamble(bindings.IMAP_PREAMBLE_SECRET ?? "", binding));
+  await client.line();
+  forgetCredentials(bindings);
+  expect(
+    tagged(await client.run("l", `LOGIN ${login.address} "${login.secret}"`))
+  ).toMatch(/^l OK /u);
+  return client;
+};
+
+const NOPERM = (tag: string) => `${tag} NO [NOPERM] Permission denied`;
+
+/** The tagged line of each command in turn. */
+const runAll = async (client: ImapClient, commands: [string, string][]) => {
+  const lines: string[] = [];
+  for (const [tag, command] of commands) {
+    // oxlint-disable-next-line no-await-in-loop -- one command after another, as a client sends them
+    lines.push(tagged(await client.run(tag, command)));
+  }
+  return lines;
+};
+
+/** The Mailboxes an Email is in. */
+const placeOf = (accountId: string, emailId: string) =>
+  inAccount(accountId, (store) => store.getEmail(emailId)?.mailboxIds ?? null);
+
+const roleId = (accountId: string, role: string) =>
+  inAccount(accountId, (store) => store.mailboxIdByRole(role as "inbox"));
+
+describe("a restricted app password over IMAP", () => {
+  let carol: Login;
+  let crew = "";
+  let desk = "";
+  const CREW = "Shared Folders/crew@example.com";
+  const DESK = "Shared Folders/desk@example.com";
+
+  beforeAll(async () => {
+    carol = await user("carol");
+    const shared = (name: string, role: "member" | "reader") =>
+      inDirectory((store) => {
+        const { id } = store.createSharedAccount({ name }).unwrap();
+        store.recordPlacement(id, PLACED).unwrap();
+        store.addAddress(`${name}@example.com`, id).unwrap();
+        store.grant(carol.userId, id, role).unwrap();
+        return id;
+      });
+    crew = await shared("crew", "member");
+    desk = await shared("desk", "reader");
+  });
+
+  test("organising files mail, MOVE to Trash and Archive included, but destroys, composes and manages nothing", async () => {
+    const ids = [
+      await deliver(carol.accountId, 20),
+      await deliver(carol.accountId, 21),
+      await deliver(carol.accountId, 22),
+    ];
+    const client = await imapLogin(
+      await restricted(carol, ["mail:organise", "read"])
+    );
+    expect(await client.run("r", "MYRIGHTS INBOX")).toEqual([
+      '* MYRIGHTS "INBOX" lrswi',
+      "r OK MYRIGHTS completed",
+    ]);
+    const selected = await client.run("s", "SELECT INBOX");
+    const permanent = selected.find((line) => line.includes("PERMANENTFLAGS"));
+    expect(permanent).toMatch(/\\Flagged .*\\Seen/u);
+    expect(permanent).not.toContain("\\Deleted");
+    expect(tagged(selected)).toBe("s OK [READ-WRITE] SELECT completed");
+    expect(
+      await runAll(client, [
+        ["f", "STORE 1 +FLAGS.SILENT (\\Flagged \\Seen)"],
+        ["d", "STORE 1 +FLAGS (\\Deleted)"],
+        ["e", "EXPUNGE"],
+        ["u", "UID EXPUNGE 1:*"],
+        ["a", "APPEND INBOX {5+}\r\nhello"],
+        ["c", "CREATE Agent"],
+        ["b", "SUBSCRIBE Archive"],
+        ["p", "COPY 3 Archive"],
+        ["t", "MOVE 1 Trash"],
+        ["v", "MOVE 1 Archive"],
+      ])
+    ).toEqual([
+      "f OK STORE completed",
+      NOPERM("d"),
+      NOPERM("e"),
+      NOPERM("u"),
+      NOPERM("a"),
+      NOPERM("c"),
+      "b OK SUBSCRIBE completed",
+      expect.stringMatching(/^p OK \[COPYUID .*\] COPY completed$/u),
+      "t OK MOVE completed",
+      "v OK MOVE completed",
+    ]);
+    await client.run("o", "LOGOUT");
+    expect(await keywordsOf(carol.accountId, ids[0] as string)).toEqual([
+      "$flagged",
+      "$seen",
+    ]);
+    expect(await placeOf(carol.accountId, ids[0] as string)).toEqual([
+      await roleId(carol.accountId, "trash"),
+    ]);
+    expect(await placeOf(carol.accountId, ids[1] as string)).toEqual([
+      await roleId(carol.accountId, "archive"),
+    ]);
+  });
+
+  test("composing APPENDs a draft with its flags, and changes nothing else", async () => {
+    const client = await imapLogin(
+      await restricted(carol, ["mail:compose", "read"])
+    );
+    expect(await client.run("r", "MYRIGHTS Drafts")).toEqual([
+      '* MYRIGHTS "Drafts" lri',
+      "r OK MYRIGHTS completed",
+    ]);
     expect(
       tagged(
-        await client.run("l", `LOGIN ${alice.address} "${organiser.secret}"`)
+        await client.run("a", "APPEND Drafts (\\Draft \\Seen) {5+}\r\nhello")
       )
-    ).toMatch(/^l OK /u);
+    ).toMatch(/^a OK \[APPENDUID \d+ \d+\] APPEND completed$/u);
+    await client.run("x", "EXAMINE Drafts");
+    expect(await client.run("g", "FETCH 1 (FLAGS)")).toEqual([
+      "* 1 FETCH (FLAGS (\\Draft \\Seen))",
+      "g OK FETCH completed",
+    ]);
     expect(tagged(await client.run("s", "SELECT INBOX"))).toBe(
       "s OK [READ-ONLY] SELECT completed"
     );
-    for (const [tag, command] of [
-      ["f", "STORE 1 +FLAGS (\\Seen)"],
-      ["m", "MOVE 1 Trash"],
-      ["a", "APPEND INBOX {5+}\r\nhello"],
-      ["c", "CREATE Agent"],
-    ] as const) {
-      // oxlint-disable-next-line no-await-in-loop -- one command after another, as a client sends them
-      expect(tagged(await client.run(tag, command))).toBe(
-        `${tag} NO [NOPERM] Permission denied`
-      );
-    }
+    expect(
+      await runAll(client, [
+        ["f", "STORE 1 +FLAGS (\\Flagged)"],
+        ["p", "COPY 1 Archive"],
+        ["m", "MOVE 1 Archive"],
+        ["b", "SUBSCRIBE Archive"],
+      ])
+    ).toEqual([NOPERM("f"), NOPERM("p"), NOPERM("m"), NOPERM("b")]);
     await client.run("o", "LOGOUT");
   });
 
-  test("over SMTP submission authenticates but sends as no Account", async () => {
-    const socket = SELF.connect("submission:465");
-    const client = new SmtpClient(socket.readable, socket.writable);
-    client.write(preamble(bindings.IMAP_PREAMBLE_SECRET ?? "", binding));
-    await client.reply();
-    await client.send("EHLO client.example");
-    forgetCredentials(bindings);
+  test("destroying sets \\Deleted and expunges, and organises nothing", async () => {
+    const id = await deliver(carol.accountId, 23, "junk");
+    const client = await imapLogin(
+      await restricted(carol, ["mail:destroy", "read"])
+    );
+    expect(tagged(await client.run("s", "SELECT Junk"))).toBe(
+      "s OK [READ-WRITE] SELECT completed"
+    );
     expect(
-      await client.send(`AUTH PLAIN ${plain(alice.address, organiser.secret)}`)
-    ).toBe("235 2.7.0 Authentication successful");
-    expect(await client.send(`MAIL FROM:<${alice.address}>`)).toBe(
+      await runAll(client, [
+        ["f", "STORE 1 +FLAGS (\\Flagged)"],
+        ["m", "MOVE 1 INBOX"],
+        ["d", "STORE 1 +FLAGS.SILENT (\\Deleted)"],
+        ["e", "EXPUNGE"],
+      ])
+    ).toEqual([
+      NOPERM("f"),
+      NOPERM("m"),
+      "d OK STORE completed",
+      "e OK EXPUNGE completed",
+    ]);
+    await client.run("o", "LOGOUT");
+    expect(
+      await inAccount(carol.accountId, (store) => store.getEmail(id))
+    ).toBeNull();
+  });
+
+  test("managing makes, renames and deletes Mailboxes, one holding mail only with destroying too", async () => {
+    const full = await imapLogin(carol);
+    await deliver(carol.accountId, 24);
+    expect(
+      await runAll(full, [
+        ["c", "CREATE Full"],
+        ["s", "SELECT INBOX"],
+        ["p", "COPY 1 Full"],
+      ])
+    ).toEqual([
+      "c OK CREATE completed",
+      "s OK [READ-WRITE] SELECT completed",
+      expect.stringMatching(/^p OK \[COPYUID .*\] COPY completed$/u),
+    ]);
+    await full.run("o", "LOGOUT");
+    const manager = await imapLogin(
+      await restricted(carol, ["manage", "read"])
+    );
+    expect(
+      await runAll(manager, [
+        ["c", "CREATE Agent"],
+        ["r", "RENAME Agent Agent2"],
+        ["d", "DELETE Agent2"],
+        ["f", "DELETE Full"],
+        ["b", "SUBSCRIBE INBOX"],
+      ])
+    ).toEqual([
+      "c OK CREATE completed",
+      "r OK RENAME completed",
+      "d OK DELETE completed",
+      NOPERM("f"),
+      NOPERM("b"),
+    ]);
+    await manager.run("o", "LOGOUT");
+    const cleaner = await imapLogin(
+      await restricted(carol, ["mail:destroy", "manage", "read"])
+    );
+    expect(tagged(await cleaner.run("f", "DELETE Full"))).toBe(
+      "f OK DELETE completed"
+    );
+    await cleaner.run("o", "LOGOUT");
+  });
+
+  test("across Accounts, COPY needs composing in the target and MOVE destroying in the source too", async () => {
+    const message = "Subject: Out\r\n\r\nhello\r\n";
+    const full = await imapLogin(carol);
+    expect(
+      await runAll(full, [
+        ["c", "CREATE Out"],
+        ["a", `APPEND Out {${message.length}+}\r\n${message}`],
+      ])
+    ).toEqual([
+      "c OK CREATE completed",
+      expect.stringMatching(/^a OK \[APPENDUID .*\] APPEND completed$/u),
+    ]);
+    await full.run("o", "LOGOUT");
+    const target = `"${CREW}/INBOX"`;
+    const across = async (allow: string[], command: string) => {
+      const client = await imapLogin(await restricted(carol, allow));
+      await client.run("s", "SELECT Out");
+      const answer = await client.run("p", `${command} 1 ${target}`);
+      await client.run("o", "LOGOUT");
+      return answer;
+    };
+    expect(await across(["mail:organise", "read"], "COPY")).toEqual([
+      NOPERM("p"),
+    ]);
+    expect(tagged(await across(["mail:compose", "read"], "COPY"))).toMatch(
+      /^p OK \[COPYUID .*\] COPY completed$/u
+    );
+    expect(await across(["mail:compose", "read"], "MOVE")).toEqual([
+      NOPERM("p"),
+    ]);
+    expect(
+      await across(["mail:destroy", "mail:organise", "read"], "MOVE")
+    ).toEqual([NOPERM("p")]);
+    const moved = await across(
+      ["mail:compose", "mail:destroy", "read"],
+      "MOVE"
+    );
+    expect(moved).toContain("* 1 EXPUNGE");
+    expect(tagged(moved)).toBe("p OK MOVE completed");
+    expect(
+      await inAccount(crew, (store) => {
+        const inbox = store.mailboxIdByRole("inbox");
+        return store.mailboxStates([inbox], { kind: "owner" }).get(inbox)
+          ?.messages;
+      })
+    ).toBe(1);
+  });
+
+  test("never holds more than its User: a reader Grant with every Permission writes as a reader does", async () => {
+    await deliver(desk, 26);
+    const client = await imapLogin(
+      await restricted(carol, [
+        "mail:compose",
+        "mail:destroy",
+        "mail:organise",
+        "mail:send",
+        "manage",
+        "read",
+      ])
+    );
+    expect(await client.run("r", `MYRIGHTS "${DESK}/INBOX"`)).toEqual([
+      `* MYRIGHTS "${DESK}/INBOX" lrs`,
+      "r OK MYRIGHTS completed",
+    ]);
+    await client.run("s", `SELECT "${DESK}/INBOX"`);
+    expect(
+      await runAll(client, [
+        ["f", "STORE 1 +FLAGS (\\Flagged)"],
+        ["d", "STORE 1 +FLAGS (\\Deleted)"],
+        ["e", "EXPUNGE"],
+        ["t", `MOVE 1 "${DESK}/Trash"`],
+        ["a", `APPEND "${DESK}/INBOX" {5+}\r\nhello`],
+        ["c", `CREATE "${DESK}/Agent"`],
+      ])
+    ).toEqual([
+      NOPERM("f"),
+      NOPERM("d"),
+      NOPERM("e"),
+      NOPERM("t"),
+      NOPERM("a"),
+      NOPERM("c"),
+    ]);
+    await client.run("o", "LOGOUT");
+  });
+
+  test("a shared Mailbox's letters are cut to its Permissions", async () => {
+    const shelf = await setOf(
+      bob,
+      [
+        "Mailbox/set",
+        {
+          accountId: bob.accountId,
+          create: {
+            s: {
+              name: "Shelf",
+              shareWith: {
+                [carol.accountId]: {
+                  mayAddItems: true,
+                  mayCreateChild: false,
+                  mayDelete: false,
+                  mayReadItems: true,
+                  mayRemoveItems: true,
+                  mayRename: false,
+                  maySetKeywords: true,
+                  maySetSeen: true,
+                  mayShare: false,
+                  maySubmit: false,
+                },
+              },
+            },
+          },
+        },
+        "0",
+      ],
+      [CORE, MAIL, MAIL_SHARE]
+    );
+    expect(shelf).toHaveProperty(["created", "s"]);
+    await runInDurableObject(accountStub(bob.accountId), (instance: Account) =>
+      instance.alarm?.()
+    );
+    const name = `"Other Users/bob@example.com/Shelf"`;
+    const rights = async (allow: string[]) => {
+      const client = await imapLogin(await restricted(carol, allow));
+      const [line] = await client.run("r", `MYRIGHTS ${name}`);
+      await client.run("o", "LOGOUT");
+      return line;
+    };
+    expect(await rights(["mail:send", "read"])).toBe(`* MYRIGHTS ${name} lr`);
+    expect(await rights(["mail:organise", "read"])).toBe(
+      `* MYRIGHTS ${name} lrswi`
+    );
+    expect(await rights(["mail:destroy", "read"])).toBe(
+      `* MYRIGHTS ${name} lrted`
+    );
+  });
+});
+
+/** MAIL FROM Alice's address in an SMTP submission session logged in as `login`. */
+const mailFrom = async (login: Login) => {
+  const socket = SELF.connect("submission:465");
+  const client = new SmtpClient(socket.readable, socket.writable);
+  client.write(preamble(bindings.IMAP_PREAMBLE_SECRET ?? "", binding));
+  await client.reply();
+  await client.send("EHLO client.example");
+  forgetCredentials(bindings);
+  expect(
+    await client.send(`AUTH PLAIN ${plain(alice.address, login.secret)}`)
+  ).toBe("235 2.7.0 Authentication successful");
+  return client.send(`MAIL FROM:<${alice.address}>`);
+};
+
+describe("a restricted app password over SMTP submission", () => {
+  test("sends with mail:send, and without it authenticates but sends as no Account", async () => {
+    expect(await mailFrom(organiser)).toBe("250 2.1.0 Sender OK");
+    expect(await mailFrom(composer)).toBe(
       "550 5.7.1 Not authorised to send as this address"
     );
   });

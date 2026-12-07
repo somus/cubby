@@ -4,7 +4,6 @@
 // `prepareSubmission` (header check, assembly, one R2 put) and one `submit`. Commands run strictly
 // in order; replies are flushed whenever the parser has no further command (RFC 2920 §3.1).
 /* oxlint-disable max-classes-per-file -- the session and the errors that end its commands */
-import { writesNothing } from "@cubby/directory";
 import {
   CommandParser,
   dataRefusalReply,
@@ -143,11 +142,11 @@ const replyLine = (line: string): Uint8Array => {
 
 /**
  * Only a member or admin sends as an Account (ADR 0001): a Grant of either role, its owner's
- * implicit one included, so never a read-only app password (ADR 0056), nor a restricted one until
- * SMTP enforces its Permissions (ADR 0065).
+ * implicit one included, so never a read-only app password (ADR 0056), nor a restricted one
+ * without mail:send (ADR 0065).
  */
 const maySend = (caller: VerifiedCaller, accountId: string): boolean =>
-  !writesNothing(caller.scope) &&
+  (caller.scope?.allow?.includes("mail:send") ?? true) &&
   (caller.roles[accountId] === "member" || caller.roles[accountId] === "admin");
 
 export class SmtpSession {
@@ -556,12 +555,7 @@ export class SmtpSession {
       role: null,
       userId: caller.userId,
     };
-    return {
-      ...accountContext(base, caller, accountId),
-      // A restricted app password sends nothing over SMTP yet (ADR 0065).
-      ...(writesNothing(caller.scope) ? { readOnly: true } : {}),
-      via: "smtp",
-    };
+    return { ...accountContext(base, caller, accountId), via: "smtp" };
   }
 
   /** One op on an Account: a call that fails is unanswered, a stale contract ends the session. */

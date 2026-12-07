@@ -114,7 +114,7 @@ import {
 } from "../http/rpc";
 import { capabilitiesForRole, capabilityNames } from "../http/session";
 import { capabilityAllows, issueCapability } from "../imap/copy-capability";
-import { IMAP_CONTRACT, imapWrites } from "../imap/ops";
+import { IMAP_CONTRACT, imapWrites, opLacks } from "../imap/ops";
 import type {
   CopyInMessage,
   ImapAnswer,
@@ -147,8 +147,10 @@ import type { DqsLookup } from "./dqs";
 import {
   actorOf,
   answerImap,
+  cappedViewer,
   heldLetters,
   imapViewer,
+  liftedRights,
   refusalOf,
   subscriberOf,
 } from "./imap";
@@ -2578,13 +2580,16 @@ export class Account extends DurableObject<Env> implements AccountRpc {
       this.#guard(ctx, false, true);
       return Promise.resolve({ stale: true });
     }
-    // A sharee's viewer reads their shares, so it is made in the queue.
+    // A sharee's viewer reads their shares, so it is made in the queue; a restricted app password
+    // holds it within its ceiling (`cappedViewer`).
     const viewer = () => imapViewer(ctx, () => this.#shareAccess(ctx));
     if (op.op === "append") {
-      return this.#imapAppend(ctx, op, viewer);
+      return this.#imapAppend(ctx, op, () =>
+        liftedRights(ctx, viewer(), { letters: "sw", mailboxId: op.mailboxId })
+      );
     }
     if (op.op === "copyIn") {
-      return this.#imapCopyIn(ctx, op, viewer);
+      return this.#imapCopyIn(ctx, op, () => cappedViewer(ctx, viewer()));
     }
     const answered = this.#run(
       ctx,
@@ -2724,24 +2729,21 @@ export class Account extends DurableObject<Env> implements AccountRpc {
   async #imapAppend(
     ctx: InternalContext,
     op: Extract<ImapOp, { op: "append" }>,
-    viewerOf: () => ImapViewer
+    rightsOf: () => { viewer: ImapViewer; held: Letters }
   ): Promise<ImapAnswer<"append">> {
     const { blobId } = op.upload;
     let appender: ImapViewer = { kind: "owner" };
     const recorded = await this.#run(ctx, (_settings, epoch) => {
       // APPEND needs `i` on the Mailbox, from the Role or a Mailbox share (ADR 0057 R11), as the
       // store's `appendIn` holds it again; refused here as it would be, before the literal is
-      // prepared. An app password that writes nothing over IMAP is refused first (ADR 0056, ADR 0065).
-      if (ctx.readOnly === true) {
+      // prepared. A read-only app password is refused first (ADR 0056), as is a restricted one
+      // without mail:compose (ADR 0065), which `i` alone does not show.
+      if (ctx.readOnly === true || opLacks(ctx.allow, "append")) {
         return { epoch, refused: "noPerm" as const };
       }
-      const viewer = viewerOf();
+      const { viewer, held } = rightsOf();
       appender = viewer;
-      const target = imapAppendTarget(
-        op.mailboxId,
-        viewer,
-        heldLetters(ctx, viewer)
-      );
+      const target = imapAppendTarget(op.mailboxId, viewer, held);
       if (target.isErr()) {
         return { epoch, refused: refusalOf(target.error) };
       }
@@ -2778,14 +2780,14 @@ export class Account extends DurableObject<Env> implements AccountRpc {
         return await this.#run(ctx, (_settings, epoch) => {
           try {
             const { outcome } = prepared;
-            const viewer = viewerOf();
+            const { viewer, held } = rightsOf();
             const committed = outcome.isOk()
               ? commitAppend(
                   { db: this.#db, store: this.#store },
                   outcome.value,
                   {
                     flags: op.flags,
-                    letters: heldLetters(ctx, viewer),
+                    letters: held,
                     mailboxId: op.mailboxId,
                     receivedAt: op.receivedAt,
                     viewer,
@@ -2844,8 +2846,9 @@ export class Account extends DurableObject<Env> implements AccountRpc {
       Date.now()
     );
     const checked = await this.#run(ctx, (_settings, epoch) => {
-      // An app password that writes nothing over IMAP copies nothing in (ADR 0056, ADR 0065).
-      if (!allowed || ctx.readOnly === true) {
+      // A read-only app password copies nothing in (ADR 0056), nor a restricted one without
+      // mail:compose (ADR 0065).
+      if (!allowed || ctx.readOnly === true || opLacks(ctx.allow, "copyIn")) {
         return { epoch, refused: "noPerm" as const };
       }
       const viewer = viewerOf();

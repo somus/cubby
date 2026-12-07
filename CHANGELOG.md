@@ -11,9 +11,11 @@ Before 1.0, a minor version may break compatibility.
   `mail:destroy`, `mail:send`, `contacts:write`, `calendars:write` and `manage`, `read` always among them (ADR 0065).
   JMAP mail enforces them: a call whose method needs a Permission the password lacks is `forbidden`, as is each
   create, update or destroy of a `/set` that does, while the rest of the call proceeds; a Mailbox's `myRights`
-  show only what the Permissions give, and HTTP upload and download follow them too. IMAP, SMTP, CalDAV, CardDAV
-  and JMAP's Contacts and Calendars writes still take such a password as read only, whatever it names, until
-  each route enforces them in a later version. The JMAP Session names the Permissions in each Account's
+  show only what the Permissions give, and HTTP upload and download follow them too. IMAP enforces them as
+  RFC 4314 rights (`NO [NOPERM]` past them), MOVE within an Account needing only `mail:organise`, and SMTP
+  submission sends only with `mail:send`. A full mail client editing drafts over IMAP needs `mail:destroy` as
+  well. CalDAV, CardDAV and JMAP's Contacts and Calendars writes still take such a password as read only,
+  whatever it names, until they enforce them in a later version. The JMAP Session names the Permissions in each Account's
   `urn:cubby:ext` as `appPassword.allow`, and `app-password list` shows `allow`.
   Directory migration v7 adds one column; a Directory dump from before it cannot be restored into this build.
 - For builders: `docs/admin-api.md` describes the admin HTTP API (`/admin/*`, `/account/*`): every route, who may

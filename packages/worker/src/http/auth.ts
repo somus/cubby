@@ -150,8 +150,8 @@ export const verifySecret = async (
 
 /**
  * The caller as a route that does not enforce a restricted app password's Permissions yet takes it
- * (IMAP, SMTP and DAV, ADR 0065): each Role a reader's, as a read-only password's are, so it
- * writes nothing there. Its context is read only there too (`writesNothing`).
+ * (DAV, ADR 0065): each Role a reader's, as a read-only password's are, so it writes nothing there.
+ * Its context is read only there too (`writesNothing`).
  */
 export const readerUntilOpen = (caller: VerifiedCaller): VerifiedCaller =>
   caller.scope?.allow

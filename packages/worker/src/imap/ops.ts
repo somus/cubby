@@ -2,6 +2,7 @@
 // carries the contract version; an Account built for another answers `{ stale: true }`. Every
 // answer carries the Account's Epoch, and those about one Mailbox its UIDVALIDITY, so a session
 // ends rather than mix UIDs from before and after a Restore.
+import type { Permission } from "@cubby/model";
 import type {
   Appended,
   Copied,
@@ -178,6 +179,43 @@ const WRITES: ReadonlySet<string> = new Set([
 
 export const imapWrites = (op: unknown): boolean =>
   WRITES.has((op as { op?: string } | null)?.op ?? "");
+
+/**
+ * What each op needs of a restricted app password (ADR 0065), beside the letters its Permissions
+ * leave it on each Mailbox (`mailboxCeiling`): the splits letters cannot express, adding an
+ * existing Email against making one (both `i`) and a subscription, which no letter guards. STORE
+ * writes the flags its letters allow; a backfill is the server's own. The session and the Account
+ * both refuse by it.
+ */
+const OP_NEEDS: Readonly<Record<ImapOp["op"], readonly Permission[]>> = {
+  acl: ["read"],
+  append: ["mail:compose"],
+  copyIn: ["mail:compose"],
+  copyMove: ["mail:organise"],
+  delta: ["read"],
+  expunge: ["mail:destroy"],
+  fetchMeta: ["read"],
+  list: ["read"],
+  mailboxSet: ["manage"],
+  putStructure: [],
+  quota: ["read"],
+  search: ["read"],
+  seen: ["mail:organise"],
+  select: ["read"],
+  setAcl: ["manage"],
+  status: ["read"],
+  store: [],
+  subscribe: ["mail:organise"],
+};
+
+/** Whether a restricted app password's `allow` lacks what an op needs; never for any other. */
+export const opLacks = (
+  allow: readonly Permission[] | null | undefined,
+  op: ImapOp["op"]
+): boolean =>
+  allow !== null &&
+  allow !== undefined &&
+  OP_NEEDS[op].some((permission) => !allow.includes(permission));
 
 /** What a Mailbox op answers when the Mailbox is gone or not readable. */
 interface Missing {

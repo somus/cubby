@@ -58,7 +58,7 @@ The 220 greeting and EHLO's first line name `mail.host`, the host clients dial, 
 | P8 | Limits: 50 recipients, 2 KiB command lines, 64 KiB DATA lines, 100 transactions, shorter timeouts | RFC 5321 §4.5.3; RFC 6409 §5.3 | Deviation (recipients) |
 | A1 | AUTH only over TLS, only with an app password; no unauthenticated postmaster | RFC 4954 §4, §6; RFC 6409 §4.3, §6.4 | Narrowing |
 | A2 | Three failed AUTHs end the session; failures are rate limited | RFC 4954 §4 | Interpretation |
-| A3 | A read-only or restricted app password authenticates and sends as no Account: MAIL is `550 5.7.1` | RFC 6409 §6.1 | Extension |
+| A3 | A read-only app password, or a restricted one without `mail:send`, authenticates and sends as no Account: MAIL is `550 5.7.1` | RFC 6409 §6.1 | Extension |
 | E1 | The From Identity, not MAIL FROM, is the envelope sender | RFC 6409 §6.1 | Interpretation |
 | E2 | No Received trace header is added | RFC 5321 §4.4 | Deviation |
 | E3 | Recipients see the provider's Message-ID | RFC 6409 §8.3 | Deviation |
@@ -176,8 +176,9 @@ The 220 greeting and EHLO's first line name `mail.host`, the host clients dial, 
   MAIL FROM and each RCPT's sending check take the Account of the address and need a member or admin Role there as
   the scope leaves it, the owner's implicit admin Grant included: a read-only password, or one whose Accounts do
   not include the sender's, is `550 5.7.1 Not authorised to send as this address`, as a reader Grant is. So is a
-  password restricted to named Permissions ([ADR 0065](adr/0065-app-passwords-may-be-restricted-to-named-permissions.md)), `mail:send` included, in this version: its Roles are a reader's
-  until SMTP enforces its Permissions.
+  password restricted to named Permissions ([ADR 0065](adr/0065-app-passwords-may-be-restricted-to-named-permissions.md))
+  without `mail:send`, checked by the session and again by the Account; with it, the Role decides as for any
+  password. The Sent copy and any DSN are the server's own writes and need no other Permission.
 - Why: one rule for every protocol; a read-only credential has nothing to submit.
 
 ## Envelope and message

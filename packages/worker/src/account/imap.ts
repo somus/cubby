@@ -1,10 +1,13 @@
 // The Account's side of `imap(ctx, op)` (ADR 0034): each op to its store call, run in the
 // operation queue. The session holds no rights of its own; the viewer comes from the context the
 // edge built, as for JMAP.
+import { mailboxCeiling } from "@cubby/jmap";
 import type { Result } from "@cubby/result";
 import {
+  intersect,
   minus,
   roleLetters,
+  shareKey,
   shareLetters,
   union,
   withChild,
@@ -19,6 +22,7 @@ import type {
 } from "@cubby/store";
 
 import type { InternalContext } from "../contracts";
+import { opLacks } from "../imap/ops";
 import type { ImapAnswer, ImapOp, Refusal } from "../imap/ops";
 import { searchHeaderValues } from "../imap/search";
 import { StatusError } from "../status-error";
@@ -49,6 +53,60 @@ export const imapViewer = (
   }
   throw new StatusError(403, "forbidden: no Grant or share on the Account");
 };
+
+/** The letters a restricted app password's Permissions leave of any Mailbox's (ADR 0065), or null. */
+const ceilingOf = (ctx: InternalContext): Letters | null =>
+  ctx.allow === undefined ? null : mailboxCeiling(ctx.allow);
+
+/** A Mailbox whose letters a restricted app password's ceiling lets through beside its own. */
+interface Lift {
+  mailboxId: string;
+  letters: Letters;
+}
+
+/**
+ * `viewer` as a restricted app password holds it (ADR 0065): each Mailbox share within its
+ * ceiling, and the share of `lift`'s Mailbox within it and `lift`'s letters (`liftedRights`).
+ */
+export const cappedViewer = (
+  ctx: InternalContext,
+  viewer: ImapViewer,
+  lift?: Lift
+): ImapViewer => {
+  const ceiling = ceilingOf(ctx);
+  if (ceiling === null || viewer.kind === "owner" || !viewer.access) {
+    return viewer;
+  }
+  const liftedKey = lift && shareKey("Mailbox", lift.mailboxId);
+  const shares = new Map(
+    [...viewer.access.shares].map(([key, letters]) => [
+      key,
+      intersect(
+        letters,
+        key === liftedKey ? union(ceiling, lift?.letters ?? "") : ceiling
+      ),
+    ])
+  );
+  return { ...viewer, access: { ...viewer.access, shares } };
+};
+
+/**
+ * What a restricted app password holds on one Mailbox for one write whose Permission its letters
+ * cannot show (ADR 0065): the ceiling lifted by `lift`'s letters there, never past what its Role or
+ * share held. A MOVE with mail:organise alone takes the source's `t e`; an APPEND with
+ * mail:compose writes its flags with the message, `s w`, as a JMAP create writes its keywords.
+ */
+export const liftedRights = (
+  ctx: InternalContext,
+  uncapped: ImapViewer,
+  lift: Lift
+): { viewer: ImapViewer; held: Letters } => ({
+  held: union(
+    heldLetters(ctx, uncapped),
+    intersect(heldLetters(ctx, uncapped, null), lift.letters)
+  ),
+  viewer: cappedViewer(ctx, uncapped, lift),
+});
 
 /** A store or import refusal as the session's: each tagged error, or a JMAP SetError's type. */
 const REFUSALS: Readonly<Record<string, Refusal>> = {
@@ -104,6 +162,8 @@ interface Writer {
   epoch: number;
   /** The Role's letters, which the Account's own checks read. */
   letters: Letters;
+  /** The viewer before a restricted app password's ceiling (`cappedViewer`), for `copyMove`. */
+  uncapped: ImapViewer;
   /**
    * The letters the store takes: the Role's for a Grant holder, every letter for a sharee, which
    * the store cuts to their share's (ADR 0035).
@@ -305,15 +365,21 @@ const mailboxWrite = (
   if (set.action !== "destroy") {
     return placeWrite(w, creator, set);
   }
+  // A restricted app password destroys the Emails a Mailbox holds only with mail:destroy (ADR
+  // 0065); without it, a Mailbox that holds any is refused as its letters would be.
+  const removes = w.ctx.allow?.includes("mail:destroy") ?? true;
   const destroyed = w.store.destroyMailbox(
     set.mailboxId,
-    true,
+    removes,
     actorOf(w.ctx),
     undefined,
     creator
   );
-  return destroyed.isOk()
-    ? null
+  if (destroyed.isOk()) {
+    return null;
+  }
+  return destroyed.error._tag === "mailboxHasEmail"
+    ? "noPerm"
     : writeRefusal(w, creator, destroyed.error, set.mailboxId);
 };
 
@@ -393,12 +459,21 @@ const WRITES: {
   [K in WriteOp]: (w: Writer, op: Extract<ImapOp, { op: K }>) => ImapAnswer<K>;
 } = {
   copyMove: (w, op) => {
+    // A restricted app password copies and moves with mail:organise alone, Trash included (ADR
+    // 0065's recorded deviation): the ceiling is lifted by `t e` on the source alone.
+    const source =
+      w.ctx.allow !== undefined && op.target.mailboxId !== op.mailboxId
+        ? liftedRights(w.ctx, w.uncapped, {
+            letters: "te",
+            mailboxId: op.mailboxId,
+          })
+        : { held: w.held, viewer: w.viewer };
     const args = [
       op.mailboxId,
       op.uids,
       op.target,
-      w.viewer,
-      { source: w.held, target: w.held },
+      source.viewer,
+      { source: source.held, target: w.held },
     ] as const;
     const copied = op.move
       ? w.store.moveByUids(...args)
@@ -478,13 +553,18 @@ const WRITES: {
 
 /**
  * The letters the store takes: the Role's for a Grant holder, every letter for a sharee, which the
- * store cuts to their share's (ADR 0035).
+ * store cuts to their share's (ADR 0035); within a restricted app password's ceiling (ADR 0065)
+ * unless `ceiling` is null.
  */
 export const heldLetters = (
   ctx: InternalContext,
-  viewer: ImapViewer
-): Letters =>
-  viewer.kind === "sharee" ? roleLetters("admin") : roleLetters(ctx.role);
+  viewer: ImapViewer,
+  ceiling = ceilingOf(ctx)
+): Letters => {
+  const held =
+    viewer.kind === "sharee" ? roleLetters("admin") : roleLetters(ctx.role);
+  return ceiling === null ? held : intersect(held, ceiling);
+};
 
 /** One write but APPEND. */
 const answerWrite = (
@@ -503,13 +583,28 @@ const answerWrite = (
   if (write === undefined) {
     throw new StatusError(400, "unknown IMAP op");
   }
-  // A read-only app password writes nothing (ADR 0056): no `\Seen`, no subscription either.
-  if (ctx.readOnly === true) {
+  // A read-only app password writes nothing (ADR 0056): no `\Seen`, no subscription either; a
+  // restricted one only what its Permissions allow (ADR 0065).
+  if (ctx.readOnly === true || opLacks(ctx.allow, op.op)) {
     return { epoch, refused: "noPerm" } as ImapAnswer<WriteOp>;
   }
-  const letters = roleLetters(ctx.role);
-  const held = heldLetters(ctx, viewer);
-  return write({ ctx, epoch, held, letters, store, viewer }, op);
+  const ceiling = ceilingOf(ctx);
+  const letters =
+    ceiling === null
+      ? roleLetters(ctx.role)
+      : intersect(roleLetters(ctx.role), ceiling);
+  return write(
+    {
+      ctx,
+      epoch,
+      held: heldLetters(ctx, viewer),
+      letters,
+      store,
+      uncapped: viewer,
+      viewer: cappedViewer(ctx, viewer),
+    },
+    op
+  );
 };
 
 /**
@@ -550,17 +645,19 @@ const mailboxAcl = (
 };
 
 /**
- * Answers one op as `viewer` (`imapViewer` of the call's context), in the operation's Epoch;
- * `sharing` is false while the Operator has sharing switched off.
+ * Answers one op as `uncapped` (`imapViewer` of the call's context) within a restricted app
+ * password's ceiling (`cappedViewer`), in the operation's Epoch; `sharing` is false while the
+ * Operator has sharing switched off.
  */
 export const answerImap = (
   store: AccountStore,
   ctx: InternalContext,
   op: ImapOp,
-  viewer: ImapViewer,
+  uncapped: ImapViewer,
   epoch: number,
   sharing: boolean
 ): ImapAnswer<ImapOp["op"]> => {
+  const viewer = cappedViewer(ctx, uncapped);
   const missing = { epoch, missing: true } as const;
   switch (op.op) {
     case "list": {
@@ -644,7 +741,7 @@ export const answerImap = (
       return { epoch };
     }
     default: {
-      return answerWrite(store, ctx, op, viewer, epoch);
+      return answerWrite(store, ctx, op, uncapped, epoch);
     }
   }
 };

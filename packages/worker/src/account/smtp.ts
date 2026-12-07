@@ -58,11 +58,13 @@ const refuse = (
 
 /**
  * Only a member or admin sends as an Account (ADR 0001): a Grant of either role, its owner's
- * implicit one included. A reader, a read-only app password (ADR 0056), a restricted one until SMTP
- * enforces its Permissions (ADR 0065), or a caller reaching it by Object shares alone, never does.
+ * implicit one included. A reader, a read-only app password (ADR 0056), a restricted one without
+ * mail:send (ADR 0065), or a caller reaching it by Object shares alone, never does.
  */
 const maySend = (ctx: InternalContext): boolean =>
-  ctx.readOnly !== true && (ctx.role === "member" || ctx.role === "admin");
+  ctx.readOnly !== true &&
+  (ctx.allow?.includes("mail:send") ?? true) &&
+  (ctx.role === "member" || ctx.role === "admin");
 
 const SUSPENDED = "sending is suspended for this Account";
 const BUDGET_SPENT = "recipient budget reached";
