@@ -1,4 +1,5 @@
 /* oxlint-disable node/callback-return -- Hono next() is awaited before response headers are finalized */
+import { SEND_ONLY, sendOnly } from "@cubby/model";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { cors } from "hono/cors";
@@ -522,6 +523,18 @@ app.use("/admin/*", async (c, next) => {
       },
       403
     );
+  }
+  await next();
+});
+
+// A send-only app password (ADR 0065) reaches SMTP submission alone: everything behind this gate
+// refuses it, DAV in the plain text of its other credential refusal. After the admin gate, so the
+// admin API keeps its own answer.
+app.use("*", async (c, next) => {
+  if (sendOnly(c.get("caller").scope?.allow)) {
+    return c.req.path === "/dav" || c.req.path.startsWith("/dav/")
+      ? c.text(SEND_ONLY, 403)
+      : c.json({ code: "forbidden", message: SEND_ONLY }, 403);
   }
   await next();
 });

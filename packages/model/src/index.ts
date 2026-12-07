@@ -22,6 +22,17 @@ export type Permission = (typeof PERMISSIONS)[number];
 export const isPermission = (name: unknown): name is Permission =>
   (PERMISSIONS as readonly unknown[]).includes(name);
 
+/**
+ * Whether a set of Permissions is `mail:send` alone, the one set without `read` (ADR 0065): its
+ * password reaches SMTP submission only, and every other route refuses it at login (`SEND_ONLY`).
+ */
+export const sendOnly = (
+  allow: readonly Permission[] | null | undefined
+): boolean => allow?.length === 1 && allow[0] === "mail:send";
+
+/** Every route but SMTP submission refuses a send-only app password with this (`sendOnly`). */
+export const SEND_ONLY = "This app password may only send mail";
+
 /** A parsed address with optional display name. */
 export interface MailAddress {
   name: string | null;
