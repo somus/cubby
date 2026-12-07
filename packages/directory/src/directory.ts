@@ -1450,7 +1450,7 @@ export class DirectoryStore {
         return notFound(`unknown Account ${id}`);
       }
       if (row.disabled === 0) {
-        return conflict("accountDisabled", `Account ${id} is not deleted`);
+        return conflict("accountNotDeleted", `Account ${id} is not deleted`);
       }
       if (row.erasing === 1) {
         return conflict("accountErasing", `Account ${id} is being erased`);

@@ -114,7 +114,7 @@ Common codes:
 | 403 | `forbidden` | The credential's User may not do this, or a scoped password, or a cross-origin write |
 | 404 | `notFound` | An unknown record (`unknown User x1`), resource (`Unknown resource x`) or action (`Unknown action x`) |
 | 405 | `invalidMethod` | A method the route does not take (`PUT /admin/users`, or `GET /admin/accounts/:id/hold`: "Use POST for hold") |
-| 409 | various | A state conflict: `duplicateAddress`, `alreadySetup`, `accountDisabled`, `personalAccount`, `ownerGrant`, `moveInProgress`, `grantTargetMismatch`, `idempotencyMismatch`, ... |
+| 409 | various | A state conflict: `duplicateAddress`, `alreadySetup`, `accountDisabled`, `accountNotDeleted`, `personalAccount`, `ownerGrant`, `moveInProgress`, `grantTargetMismatch`, `idempotencyMismatch`, ... |
 | 429 | `rateLimit` | More than 10 failed authentications a minute from one IP; `Retry-After: 60` |
 | 501, 502, 503 | `metricsNotConfigured`, `accountProtocolError`, `cloudflareUnavailable`, `unavailable` | A dependency is missing or failed; `Retry-After: 1` on a lost Durable Object call |
 
@@ -395,8 +395,8 @@ a deleted one 409 `accountDisabled`. It takes the same `eraseAfterMs` body.
 | `eraseAfterMs` | number | no | Milliseconds until erasure, at least 0 |
 
 `POST /admin/accounts/:id/undelete` restores a deleted Account and its remembered Grants while `eraseAfter` has not
-passed (or a hold is set). After the window it is 403; on an Account that is not deleted it is 409 `accountDisabled`
-("is not deleted").
+passed (or a hold is set). After the window it is 403; on an Account that is not deleted it is 409
+`accountNotDeleted`.
 
 `hold` and `unhold` set and clear a legal hold: a deleted Account is not erased while it is held, and a restore is
 refused while it is held. They take no body and answer the Account.
@@ -771,7 +771,6 @@ a password to `cubby mcp`.
 What the code does today where it is uneven. Each is written down as it behaves, not as it should; any of them may
 change.
 
-- `POST /admin/accounts/:id/undelete` on an Account that is not deleted is 409 with the code `accountDisabled`.
 - `GET /admin/audit` with a `since` or `until` that is not a number answers 200 and an empty list, not 400.
 - `DELETE /admin/shares/:id` with an unknown id answers 200 (the id is in `notDestroyed`) and still writes an audit
   row; `DELETE /admin/object-shares/:accountId` answers 404 for an unknown share.
