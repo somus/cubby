@@ -7,6 +7,7 @@ import {
   DEFAULT_LIMITS,
   destroyCardOriginals,
   destroyEventOriginals,
+  ceilingOf,
   destroyOriginals,
   emailPushMatches,
   handleRequest,
@@ -36,7 +37,7 @@ import type {
   PreparedImports,
   RemoteAccount,
 } from "@cubby/jmap";
-import type { DeliveryRecord } from "@cubby/model";
+import type { DeliveryRecord, Permission } from "@cubby/model";
 import { Result } from "@cubby/result";
 import { durableObjectDb } from "@cubby/sql/durable-object";
 import type { MeteredDb } from "@cubby/sql/durable-object";
@@ -57,7 +58,6 @@ import {
   roleLetters,
   schemaVersion,
   searchBudget,
-  shareKey,
   union,
 } from "@cubby/store";
 import type {
@@ -421,14 +421,19 @@ const requireWriter = (ctx: InternalContext): void => {
 
 /**
  * What a restricted app password keeps of an Object share's letters (ADR 0065): a Mailbox share's
- * all, which Mail caps by its Permissions where it reads them (`mailboxRightsOf`), and an Address
- * book's or a Calendar's a read, as a read-only password's, until Contacts and Calendars enforce
- * them.
+ * all, which Mail caps by its Permissions where it reads them (`mailboxRightsOf`, IMAP's ceiling),
+ * and an Address book's or a Calendar's what its Permissions leave (`ceilingOf`).
  */
-const restrictedLetters = (key: string, letters: Letters): Letters =>
-  key.startsWith(shareKey("Mailbox", ""))
+const restrictedLetters = (
+  key: string,
+  letters: Letters,
+  allow: readonly Permission[]
+): Letters => {
+  const kind = key.slice(0, key.indexOf(":")) as ShareKind;
+  return kind === "Mailbox"
     ? letters
-    : intersect(letters, READ_ONLY_LETTERS);
+    : intersect(letters, ceilingOf(kind, allow));
+};
 
 /** Whether an alarm set at `current`, if any, fires by `time`. */
 const firesBy = (current: number | null, time: number): boolean =>
@@ -2088,7 +2093,8 @@ export class Account extends DurableObject<Env> implements AccountRpc {
       return undefined;
     }
     const access = this.#store.shareAccess(principalId, userId);
-    if (ctx.readOnly !== true && ctx.allow === undefined) {
+    const { allow } = ctx;
+    if (ctx.readOnly !== true && allow === undefined) {
       return access;
     }
     return {
@@ -2096,9 +2102,9 @@ export class Account extends DurableObject<Env> implements AccountRpc {
       shares: new Map(
         [...access.shares].map(([key, letters]) => [
           key,
-          ctx.readOnly === true
+          allow === undefined
             ? intersect(letters, READ_ONLY_LETTERS)
-            : restrictedLetters(key, letters),
+            : restrictedLetters(key, letters, allow),
         ])
       ),
     };

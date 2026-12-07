@@ -59,6 +59,11 @@ export interface ScheduleMode {
   forceReply?: boolean;
   /** SCHEDULE-FORCE-SEND=REQUEST: these attendees, by lowercased calendar address, are sent a REQUEST. */
   forceRequest?: ReadonlySet<string>;
+  /**
+   * Nothing goes: in a lenient change every recipient is `Unsent` with `5.3`, as for an app
+   * password without `mail:send` (ADR 0065).
+   */
+  sendNothing?: boolean;
 }
 
 /**
@@ -377,6 +382,9 @@ export const scheduleIn = (
     return Result.ok([]);
   }
   const lenient = mode.lenient === true;
+  if (lenient && mode.sendNothing === true) {
+    return Result.ok(allUnsent(messages));
+  }
   const origin = isOrigin ? checkOrigin(event, own) : Result.ok();
   if (origin.isErr()) {
     return lenient ? Result.ok(allUnsent(messages)) : Result.err(origin.error);

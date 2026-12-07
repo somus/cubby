@@ -2,26 +2,11 @@
 // needs, the refusal of one object by what its create, update or destroy adds, and the letters a
 // set of Permissions leaves of a Mailbox's rights. Every check runs on data the call already holds.
 import type { Permission } from "@cubby/model";
-import type { Letters } from "@cubby/store";
+import type { Letters, ShareKind } from "@cubby/store";
 
 import { jmapError } from "./errors";
 import type { JmapError } from "./errors";
 import type { MethodNeeds } from "./types";
-
-/**
- * The writes not open to a restricted app password in this version, whatever it holds: Contacts'
- * and Calendars', which open with their DAV routes (ADR 0065's stages).
- */
-const NOT_YET_OPEN: ReadonlySet<string> = new Set([
-  "AddressBook/set",
-  "Calendar/set",
-  "CalendarEvent/copy",
-  "CalendarEvent/set",
-  "CalendarEventNotification/set",
-  "ContactCard/copy",
-  "ContactCard/set",
-  "ParticipantIdentity/set",
-]);
 
 /** Whether a set of Permissions allows no write at all: `read` alone, or nothing it can read. */
 export const allowsNoWrite = (allow: readonly Permission[]): boolean =>
@@ -60,7 +45,7 @@ export const lacking = (
  * The refusal of a whole call to `name` by a restricted app password, or null when it may run and
  * each object is judged on its own. `accountReadOnly` when the set allows no write and the method
  * may write, as for a read-only password (ADR 0056); else `forbidden` for a method the table does
- * not classify, one not open yet (`NOT_YET_OPEN`), or one whose `all` or `any` the set lacks.
+ * not classify, or one whose `all` or `any` the set lacks.
  */
 export const restrictedRefusal = (
   allow: readonly Permission[],
@@ -76,12 +61,6 @@ export const restrictedRefusal = (
   if (writes(needs) && allowsNoWrite(allow)) {
     return jmapError("accountReadOnly");
   }
-  if (NOT_YET_OPEN.has(name)) {
-    return jmapError(
-      "forbidden",
-      `${name} is not open to a restricted app password yet`
-    );
-  }
   const refused = lacking(allow, needs.all);
   if (refused !== null) {
     return refused;
@@ -92,18 +71,52 @@ export const restrictedRefusal = (
     : lacks(`one of ${needs.any.join(", ")}`);
 };
 
-/** The RFC 4314 letters each Permission leaves of a Mailbox's rights (ADR 0065). */
-const MAILBOX_LETTERS: Readonly<Record<Permission, Letters>> = {
-  "calendars:write": "",
-  "contacts:write": "",
-  "mail:compose": "i",
-  "mail:destroy": "te",
-  "mail:organise": "swi",
-  "mail:send": "p",
-  manage: "kxa",
-  read: "lr0",
+/**
+ * The RFC 4314 letters each Permission leaves of a collection's rights (ADR 0065). An Address book
+ * or a Calendar is written and destroyed with its type's write Permission (`w i t e x`, and a
+ * Calendar's own-write, private and RSVP digits) and shared (`a`) with `manage`.
+ */
+const LETTERS: Readonly<
+  Record<ShareKind, Readonly<Record<Permission, Letters>>>
+> = {
+  AddressBook: {
+    "calendars:write": "",
+    "contacts:write": "witex",
+    "mail:compose": "",
+    "mail:destroy": "",
+    "mail:organise": "",
+    "mail:send": "",
+    manage: "a",
+    read: "lr",
+  },
+  Calendar: {
+    "calendars:write": "witex123",
+    "contacts:write": "",
+    "mail:compose": "",
+    "mail:destroy": "",
+    "mail:organise": "",
+    "mail:send": "",
+    manage: "a",
+    read: "lr0",
+  },
+  Mailbox: {
+    "calendars:write": "",
+    "contacts:write": "",
+    "mail:compose": "i",
+    "mail:destroy": "te",
+    "mail:organise": "swi",
+    "mail:send": "p",
+    manage: "kxa",
+    read: "lr0",
+  },
 };
+
+/** The ceiling a set of Permissions puts on a collection's letters, its Role's and its shares' alike. */
+export const ceilingOf = (
+  kind: ShareKind,
+  allow: readonly Permission[]
+): Letters => allow.map((permission) => LETTERS[kind][permission]).join("");
 
 /** The ceiling a set of Permissions puts on a Mailbox's letters, its Role's and its shares' alike. */
 export const mailboxCeiling = (allow: readonly Permission[]): Letters =>
-  allow.map((permission) => MAILBOX_LETTERS[permission]).join("");
+  ceilingOf("Mailbox", allow);

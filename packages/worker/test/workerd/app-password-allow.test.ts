@@ -4,9 +4,8 @@ import { durableObjectDb } from "@cubby/sql/durable-object";
 import { AccountStore } from "@cubby/store";
 /// <reference types="@cloudflare/vitest-plugin/types" />
 // Restricted app passwords (ADR 0065) through the real Worker, Directory, Account and Push hub
-// objects. JMAP mail, over HTTP and WebSocket with upload and download, IMAP and SMTP submission
-// enforce their Permissions; Contacts' and Calendars' JMAP writes still write nothing for them, as
-// for a read-only password (ADR 0056), and the admin API refuses them. The Session names them.
+// objects. JMAP, over HTTP and WebSocket with upload and download, IMAP, SMTP submission, CardDAV
+// and CalDAV enforce their Permissions, and the admin API refuses them. The Session names them.
 import {
   createExecutionContext,
   env,
@@ -37,6 +36,8 @@ const MAIL = "urn:ietf:params:jmap:mail";
 const SUBMISSION = "urn:ietf:params:jmap:submission";
 const MAIL_SHARE = "urn:ietf:params:jmap:mail:share";
 const EXT = "urn:cubby:ext";
+const CONTACTS = "urn:ietf:params:jmap:contacts";
+const CALENDARS = "urn:ietf:params:jmap:calendars";
 
 const ORGANISE = ["mail:organise", "mail:send", "read"];
 
@@ -213,6 +214,18 @@ const deliver = async (accountId: string, n: number, role = "inbox") => {
 const keywordsOf = (accountId: string, emailId: string) =>
   inAccount(accountId, (store) => store.getEmail(emailId)?.keywords ?? null);
 
+/** How many `send` jobs the Account has queued. */
+const sendJobs = (accountId: string) =>
+  runInDurableObject(
+    accountStub(accountId),
+    (_instance: Account, state) =>
+      state.storage.sql
+        .exec<{ n: number }>(
+          "SELECT count(*) AS n FROM jobs WHERE kind = 'send'"
+        )
+        .one().n
+  );
+
 /** Whether a method's needs ask for more than `read`: whether it may write. */
 const writes = (needs: MethodNeeds): boolean =>
   [
@@ -277,7 +290,8 @@ describe("a restricted app password over JMAP", () => {
     expect(own?.accountCapabilities[EXT]?.appPassword).toEqual({
       allow: ORGANISE,
     });
-    // Without manage: no Sieve, no mail sharing, no Mailbox made; no Address book or Calendar yet.
+    // Without manage: no Sieve, no mail sharing, no Mailbox made; no Address book or Calendar
+    // without their Permissions.
     expect(own?.accountCapabilities).not.toHaveProperty([
       "urn:ietf:params:jmap:sieve",
     ]);
@@ -505,45 +519,6 @@ describe("a restricted app password over JMAP", () => {
     expect(refused.status).toBe(403);
   });
 
-  test("Contacts' and Calendars' writes stay refused whatever it holds", async () => {
-    const everything = await restricted(alice, [
-      "calendars:write",
-      "contacts:write",
-      "mail:compose",
-      "mail:destroy",
-      "mail:organise",
-      "mail:send",
-      "manage",
-      "read",
-    ]);
-    const using = await everyCapability();
-    const methods = [
-      "AddressBook/set",
-      "ContactCard/set",
-      "Calendar/set",
-      "CalendarEvent/set",
-    ];
-    const answers = await jmap(
-      everything,
-      methods.map((name, i) => [
-        name,
-        { accountId: alice.accountId, create: {} },
-        String(i),
-      ]),
-      using
-    );
-    expect(answers).toEqual(
-      methods.map((name, i) => [
-        "error",
-        {
-          description: `${name} is not open to a restricted app password yet`,
-          type: "forbidden",
-        },
-        String(i),
-      ])
-    );
-  });
-
   test("never holds more than its User: a reader Grant destroys nothing, a share writes only with organising, and an Account outside its list is not found", async () => {
     const teamEmail = await deliver(team, 5);
     const destroyer = await restricted(alice, ["mail:destroy", "read"]);
@@ -735,6 +710,410 @@ describe("a restricted app password over JMAP", () => {
       headers: bearer(organiser),
     });
     expect(admin.status).toBe(403);
+  });
+});
+
+/** The id of the first collection `get` lists in the Account: its default book or Calendar. */
+const firstOf = async (login: Login, accountId: string, get: string) => {
+  const [got] = await jmap(
+    login,
+    [[get, { accountId }, "0"]],
+    [CORE, CONTACTS, CALENDARS]
+  );
+  return String((got?.[1].list as { id: string }[] | undefined)?.[0]?.id);
+};
+
+/** A ContactCard/set and a CalendarEvent/set creating one each in Alice's defaults. */
+const writeBoth = async (login: Login, book: string, calendar: string) =>
+  await jmap(
+    login,
+    [
+      [
+        "ContactCard/set",
+        {
+          accountId: alice.accountId,
+          create: {
+            c: { addressBookIds: { [book]: true }, name: { full: "Agent" } },
+          },
+        },
+        "0",
+      ],
+      [
+        "CalendarEvent/set",
+        {
+          accountId: alice.accountId,
+          create: {
+            e: {
+              calendarIds: { [calendar]: true },
+              duration: "PT1H",
+              start: "2026-12-10T10:00:00",
+              timeZone: "Europe/Berlin",
+              title: "Planning",
+            },
+          },
+        },
+        "1",
+      ],
+    ],
+    [CORE, CONTACTS, CALENDARS]
+  );
+
+/** A CardDAV or CalDAV request with Basic, as a client sends it. */
+const dav = async (
+  login: Login,
+  method: string,
+  path: string,
+  init: { body?: string; headers?: Record<string, string> } = {}
+) =>
+  await fetchWorker(path, {
+    method,
+    ...(init.body === undefined ? {} : { body: init.body }),
+    headers: {
+      authorization: `Basic ${btoa(`${login.address}:${login.secret}`)}`,
+      ...init.headers,
+    },
+  });
+
+/** The status a CardDAV or CalDAV request answers. */
+const davStatus = async (...args: Parameters<typeof dav>) => {
+  const response = await dav(...args);
+  return response.status;
+};
+
+const PRIVILEGES = `<?xml version="1.0" encoding="UTF-8"?>\n<A:propfind xmlns:A="DAV:"><A:prop><A:current-user-privilege-set/></A:prop></A:propfind>`;
+
+/** The privileges a PROPFIND of `path` lists for the login. */
+const privilegesAt = async (login: Login, path: string) => {
+  const response = await dav(login, "PROPFIND", path, {
+    body: PRIVILEGES,
+    headers: { "content-type": "text/xml", depth: "0" },
+  });
+  return await response.text();
+};
+
+const vcard = (uid: string) =>
+  `BEGIN:VCARD\r\nVERSION:3.0\r\nFN:${uid}\r\nN:${uid};;;;\r\nUID:${uid}\r\nEND:VCARD\r\n`;
+
+/** An event `organizer` organizes with bob@example.net invited, as a CalDAV client PUTs it. */
+const invitation = (uid: string, organizer: string) =>
+  [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Test//EN",
+    "BEGIN:VEVENT",
+    `UID:${uid}`,
+    "DTSTAMP:20261202T090000Z",
+    "DTSTART:20261210T100000Z",
+    "DTEND:20261210T110000Z",
+    "SUMMARY:Planning",
+    `ORGANIZER:mailto:${organizer}`,
+    `ATTENDEE;PARTSTAT=ACCEPTED:mailto:${organizer}`,
+    "ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:bob@example.net",
+    "END:VEVENT",
+    "END:VCALENDAR",
+    "",
+  ].join("\r\n");
+
+describe("a restricted app password on Contacts and Calendars", () => {
+  let contactsOnly: Login;
+  let calendarsOnly: Login;
+  let book = "";
+  let calendar = "";
+
+  beforeAll(async () => {
+    contactsOnly = await restricted(alice, ["contacts:write", "read"]);
+    calendarsOnly = await restricted(alice, ["calendars:write", "read"]);
+    book = await firstOf(alice, alice.accountId, "AddressBook/get");
+    calendar = await firstOf(alice, alice.accountId, "Calendar/get");
+  });
+
+  test("the Session lets it make only the collections its Permissions write", async () => {
+    const contactsSession = await session(contactsOnly);
+    const contacts = contactsSession.accounts[alice.accountId];
+    expect(contacts?.isReadOnly).toBe(false);
+    expect(contacts?.accountCapabilities[CONTACTS]?.mayCreateAddressBook).toBe(
+      true
+    );
+    expect(contacts?.accountCapabilities[CALENDARS]?.mayCreateCalendar).toBe(
+      false
+    );
+    const calendarsSession = await session(calendarsOnly);
+    const calendars = calendarsSession.accounts[alice.accountId];
+    expect(calendars?.accountCapabilities[CONTACTS]?.mayCreateAddressBook).toBe(
+      false
+    );
+    expect(calendars?.accountCapabilities[CALENDARS]?.mayCreateCalendar).toBe(
+      true
+    );
+  });
+
+  test("over JMAP, contacts:write writes cards and no events, calendars:write the reverse, and organising mail neither", async () => {
+    const [card, refusedEvent] = await writeBoth(contactsOnly, book, calendar);
+    expect(card?.[1]).toHaveProperty(["created", "c"]);
+    expect(refusedEvent?.[1]).toEqual(lacks("calendars:write"));
+    const [refusedCard, event] = await writeBoth(calendarsOnly, book, calendar);
+    expect(refusedCard?.[1]).toEqual(lacks("contacts:write"));
+    expect(event?.[1]).toHaveProperty(["created", "e"]);
+    const neither = await writeBoth(organiser, book, calendar);
+    expect(neither.map(([, args]) => args)).toEqual([
+      lacks("contacts:write"),
+      lacks("calendars:write"),
+    ]);
+
+    // myRights follow the ceiling: no write without the Permission, no sharing without manage.
+    const [books] = await jmap(
+      calendarsOnly,
+      [["AddressBook/get", { accountId: alice.accountId, ids: [book] }, "0"]],
+      [CORE, CONTACTS]
+    );
+    expect(books?.[1].list).toMatchObject([
+      {
+        myRights: {
+          mayDelete: false,
+          mayRead: true,
+          mayShare: false,
+          mayWrite: false,
+        },
+      },
+    ]);
+    const [calendars] = await jmap(
+      calendarsOnly,
+      [["Calendar/get", { accountId: alice.accountId, ids: [calendar] }, "0"]],
+      [CORE, CALENDARS]
+    );
+    expect(calendars?.[1].list).toMatchObject([
+      { myRights: { mayShare: false, mayWriteAll: true } },
+    ]);
+  });
+
+  test("a shareWith change needs manage, and scheduling messages mail:send", async () => {
+    const share = (login: Login) =>
+      setOf(
+        login,
+        [
+          "AddressBook/set",
+          {
+            accountId: alice.accountId,
+            update: {
+              [book]: {
+                [`shareWith/${bob.accountId}`]: {
+                  mayDelete: false,
+                  mayRead: true,
+                  mayShare: false,
+                  mayWrite: false,
+                },
+              },
+            },
+          },
+          "0",
+        ],
+        [CORE, CONTACTS]
+      );
+    expect(await share(contactsOnly)).toMatchObject({
+      notUpdated: { [book]: lacks("manage") },
+    });
+    const manager = await restricted(alice, [
+      "contacts:write",
+      "manage",
+      "read",
+    ]);
+    expect(await share(manager)).toHaveProperty(["updated", book]);
+
+    const before = await sendJobs(alice.accountId);
+    expect(
+      await setOf(
+        calendarsOnly,
+        [
+          "CalendarEvent/set",
+          {
+            accountId: alice.accountId,
+            create: {
+              e: {
+                calendarIds: { [calendar]: true },
+                participants: {
+                  bob: { calendarAddress: "mailto:bob@example.net" },
+                },
+                start: "2026-12-11T10:00:00",
+                title: "Scheduled",
+              },
+            },
+            sendSchedulingMessages: true,
+          },
+          "0",
+        ],
+        [CORE, CALENDARS]
+      )
+    ).toEqual({ error: lacks("mail:send") });
+    expect(await sendJobs(alice.accountId)).toBe(before);
+  });
+
+  test("over CardDAV and CalDAV, each writes only its own resources, as its privileges say", async () => {
+    const books = `/dav/${alice.accountId}/addressbooks/${book}/`;
+    const calendars = `/dav/${alice.accountId}/calendars/${calendar}/`;
+    const outbox = `/dav/${alice.accountId}/calendars/outbox/`;
+    const putCard = (login: Login, uid: string) =>
+      davStatus(login, "PUT", `${books}${uid}.vcf`, {
+        body: vcard(uid),
+        headers: { "content-type": "text/vcard" },
+      });
+    const event = (uid: string) => ({
+      body: invitation(uid, alice.address),
+      headers: { "content-type": "text/calendar" },
+    });
+    const putEvent = (login: Login, uid: string) =>
+      davStatus(login, "PUT", `${calendars}${uid}.ics`, event(uid));
+
+    expect(await privilegesAt(contactsOnly, books)).toContain(
+      "<D:write-content/>"
+    );
+    expect(await privilegesAt(contactsOnly, calendars)).not.toContain(
+      "<D:write"
+    );
+    expect(await putCard(contactsOnly, "dav-card")).toBe(201);
+    const refusedEvent = await dav(
+      contactsOnly,
+      "PUT",
+      `${calendars}dav-refused.ics`,
+      event("dav-refused")
+    );
+    expect(refusedEvent.status).toBe(403);
+    expect(await refusedEvent.text()).toContain("<D:need-privileges>");
+
+    expect(await privilegesAt(calendarsOnly, calendars)).toContain(
+      "<D:write-content/>"
+    );
+    expect(await privilegesAt(calendarsOnly, books)).not.toContain("<D:write");
+    // Without mail:send its Outbox asks for free/busy and sends nothing.
+    const outboxPrivileges = await privilegesAt(calendarsOnly, outbox);
+    expect(outboxPrivileges).toContain("<C:schedule-send-freebusy/>");
+    expect(outboxPrivileges).not.toContain("<C:schedule-send/>");
+    expect(await putCard(calendarsOnly, "dav-refused")).toBe(403);
+    expect(
+      await davStatus(calendarsOnly, "DELETE", `${books}dav-card.vcf`)
+    ).toBe(403);
+    expect(await putEvent(calendarsOnly, "dav-event")).toBe(201);
+    expect(
+      await davStatus(calendarsOnly, "DELETE", `${calendars}dav-event.ics`)
+    ).toBe(204);
+    expect(
+      await davStatus(contactsOnly, "DELETE", `${books}dav-card.vcf`)
+    ).toBe(204);
+
+    // Organising mail writes neither.
+    expect(await putCard(organiser, "dav-refused")).toBe(403);
+    expect(await putEvent(organiser, "dav-refused")).toBe(403);
+    const sender = await restricted(alice, [
+      "calendars:write",
+      "mail:send",
+      "read",
+    ]);
+    expect(await privilegesAt(sender, outbox)).toContain("<C:schedule-send/>");
+  });
+
+  test("never more than its User: a share keeps its write only with the Permission, and a reader Grant gains nothing", async () => {
+    const bobBook = await firstOf(bob, bob.accountId, "AddressBook/get");
+    const shared = await setOf(
+      bob,
+      [
+        "AddressBook/set",
+        {
+          accountId: bob.accountId,
+          update: {
+            [bobBook]: {
+              [`shareWith/${alice.accountId}`]: {
+                mayDelete: false,
+                mayRead: true,
+                mayShare: false,
+                mayWrite: true,
+              },
+            },
+          },
+        },
+        "0",
+      ],
+      [CORE, CONTACTS]
+    );
+    expect(shared).toHaveProperty(["updated", bobBook]);
+    await runInDurableObject(accountStub(bob.accountId), (instance: Account) =>
+      instance.alarm?.()
+    );
+    const rightsOf = async (login: Login) => {
+      const [got] = await jmap(
+        login,
+        [
+          [
+            "AddressBook/get",
+            { accountId: bob.accountId, ids: [bobBook] },
+            "0",
+          ],
+        ],
+        [CORE, CONTACTS]
+      );
+      const [listed] = (got?.[1].list ?? []) as {
+        myRights: Record<string, boolean>;
+      }[];
+      return listed?.myRights;
+    };
+    expect(await rightsOf(contactsOnly)).toMatchObject({ mayWrite: true });
+    expect(await rightsOf(calendarsOnly)).toMatchObject({ mayWrite: false });
+    const card = (login: Login) =>
+      setOf(
+        login,
+        [
+          "ContactCard/set",
+          {
+            accountId: bob.accountId,
+            create: {
+              c: {
+                addressBookIds: { [bobBook]: true },
+                name: { full: "Shared" },
+              },
+            },
+          },
+          "0",
+        ],
+        [CORE, CONTACTS]
+      );
+    expect(await card(contactsOnly)).toHaveProperty(["created", "c"]);
+    expect(await card(calendarsOnly)).toEqual({
+      error: lacks("contacts:write"),
+    });
+
+    // Alice reads the team Account by a reader Grant: every Permission writes nothing there.
+    const everything = await restricted(alice, [
+      "calendars:write",
+      "contacts:write",
+      "manage",
+      "read",
+    ]);
+    const teamCalendar = await firstOf(everything, team, "Calendar/get");
+    const answer = await setOf(
+      everything,
+      [
+        "CalendarEvent/set",
+        {
+          accountId: team,
+          create: {
+            e: {
+              calendarIds: { [teamCalendar]: true },
+              start: "2026-12-12T10:00:00",
+              title: "Team",
+            },
+          },
+        },
+        "0",
+      ],
+      [CORE, CALENDARS]
+    );
+    expect(answer).not.toHaveProperty(["created", "e"]);
+    const [teamRights] = await jmap(
+      everything,
+      [["Calendar/get", { accountId: team, ids: [teamCalendar] }, "0"]],
+      [CORE, CALENDARS]
+    );
+    expect(teamRights?.[1].list).toMatchObject([
+      { myRights: { mayShare: false, mayWriteAll: false } },
+    ]);
   });
 });
 
@@ -1106,5 +1485,76 @@ describe("a restricted app password over SMTP submission", () => {
     expect(await mailFrom(composer)).toBe(
       "550 5.7.1 Not authorised to send as this address"
     );
+  });
+});
+
+describe("a restricted app password's CalDAV write that schedules", () => {
+  let dana: Login;
+  let calendars = "";
+
+  beforeAll(async () => {
+    dana = await inDirectory(async (store) => {
+      const { id } = store.addDomain("sends.example", "zone-sends").unwrap();
+      for (const status of ["routing", "routed", "sending", "ready"] as const) {
+        store.recordDomainStep(id, { name: status, status }).unwrap();
+      }
+      const address = "dana@sends.example";
+      const created = store
+        .createUser({ address, displayName: "Dana" })
+        .unwrap();
+      store.recordPlacement(created.account.id, PLACED).unwrap();
+      const password = await newAppPassword();
+      store.createAppPassword(created.user.id, "all", password.hash).unwrap();
+      return {
+        accountId: created.account.id,
+        address,
+        secret: password.secret,
+        userId: created.user.id,
+      };
+    });
+    const calendar = await firstOf(dana, dana.accountId, "Calendar/get");
+    calendars = `/dav/${dana.accountId}/calendars/${calendar}/`;
+  });
+
+  /** Bob's scheduleStatus on the stored event of `uid`. */
+  const bobStatus = (uid: string) =>
+    inAccount(dana.accountId, (store) => {
+      const id = String(store.eventHolder(uid)?.id);
+      const participants = (store.getEvents([id], { owner: true }).get(id)
+        ?.event.participants ?? {}) as Record<
+        string,
+        { email?: string; scheduleStatus?: string[] }
+      >;
+      return Object.values(participants).find(
+        (p) => p.email === "bob@example.net"
+      )?.scheduleStatus;
+    });
+
+  const put = (login: Login, uid: string) =>
+    davStatus(login, "PUT", `${calendars}${uid}.ics`, {
+      body: invitation(uid, dana.address),
+      headers: { "content-type": "text/calendar" },
+    });
+
+  test("without mail:send it is stored, each recipient marked 5.3, and nothing is sent; with it, it sends", async () => {
+    const calendarsOnly = await restricted(dana, ["calendars:write", "read"]);
+    const before = await sendJobs(dana.accountId);
+    expect(await put(calendarsOnly, "unsent")).toBe(201);
+    expect(await bobStatus("unsent")).toEqual(["5.3"]);
+    expect(await sendJobs(dana.accountId)).toBe(before);
+    // A DELETE that would CANCEL sends nothing either.
+    expect(
+      await davStatus(calendarsOnly, "DELETE", `${calendars}unsent.ics`)
+    ).toBe(204);
+    expect(await sendJobs(dana.accountId)).toBe(before);
+
+    const sender = await restricted(dana, [
+      "calendars:write",
+      "mail:send",
+      "read",
+    ]);
+    expect(await put(sender, "sent")).toBe(201);
+    expect(await bobStatus("sent")).not.toEqual(["5.3"]);
+    expect(await sendJobs(dana.accountId)).toBeGreaterThan(before);
   });
 });

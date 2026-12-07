@@ -6,7 +6,10 @@ import {
   CALENDARS_PARSE,
   calendarMethods,
 } from "./calendars/calendar";
-import { calendarEventMethods } from "./calendars/calendar-event";
+import {
+  CALENDAR_EVENT_SET_NEEDS,
+  calendarEventMethods,
+} from "./calendars/calendar-event";
 import { calendarEventCopyMethods } from "./calendars/calendar-event-copy";
 import { calendarEventParse } from "./calendars/calendar-event-parse";
 import { calendarEventQueryMethods } from "./calendars/calendar-event-query";
@@ -24,6 +27,7 @@ import { READ_NEEDS } from "./core/types";
 import type { MethodDefinition, MethodNeeds } from "./core/types";
 import { BLOB, blobMethods } from "./mail/blob";
 import { blobLookup } from "./mail/blob-lookup";
+import { SHARE_WITH_NEEDS } from "./mail/collection";
 import { changesHandler, MAIL } from "./mail/common";
 import { emailGetMethod } from "./mail/email-get";
 import {
@@ -158,7 +162,7 @@ export const METHODS: ReadonlyMap<string, MethodDefinition> = new Map<
     "AddressBook/set",
     on(CONTACTS, addressBookMethods.set, {
       ...CONTACTS_WRITE,
-      when: { shareWith: ["manage"] },
+      when: { shareWith: SHARE_WITH_NEEDS },
     }),
   ],
   ["ContactCard/get", read(CONTACTS, contactCardMethods.get)],
@@ -179,17 +183,14 @@ export const METHODS: ReadonlyMap<string, MethodDefinition> = new Map<
     "Calendar/set",
     on(CALENDARS, calendarMethods.set, {
       ...CALENDARS_WRITE,
-      when: { shareWith: ["manage"] },
+      when: { shareWith: SHARE_WITH_NEEDS },
     }),
   ],
   ["CalendarEvent/get", read(CALENDARS, calendarEventMethods.get)],
   ["CalendarEvent/changes", read(CALENDARS, calendarEventMethods.changes)],
   [
     "CalendarEvent/set",
-    on(CALENDARS, calendarEventMethods.set, {
-      ...CALENDARS_WRITE,
-      when: { sendSchedulingMessages: ["mail:send"] },
-    }),
+    on(CALENDARS, calendarEventMethods.set, CALENDAR_EVENT_SET_NEEDS),
   ],
   [
     "CalendarEvent/copy",

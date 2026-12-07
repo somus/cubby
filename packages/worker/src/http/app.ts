@@ -1,5 +1,4 @@
 /* oxlint-disable node/callback-return -- Hono next() is awaited before response headers are finalized */
-import { writesNothing } from "@cubby/directory";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { cors } from "hono/cors";
@@ -25,7 +24,6 @@ import {
   callerReaching,
   forgetCredentials,
   invalidateCredential,
-  readerUntilOpen,
   unauthorized,
 } from "./auth";
 import { autoconfig } from "./autoconfig";
@@ -708,8 +706,7 @@ app.all("/account/*", async (c) => {
  * refused everything. A stale op contract is a 503 with Retry-After, as any refusal for now is.
  */
 const davRoute = async (c: Context<HttpEnv>): Promise<Response> => {
-  // A restricted app password writes nothing over DAV yet (ADR 0065).
-  const caller = readerUntilOpen(c.get("caller"));
+  const caller = c.get("caller");
   const accountId = caller.principalId;
   if (caller.accounts[accountId]?.isPersonal !== true) {
     return c.text(
@@ -719,7 +716,6 @@ const davRoute = async (c: Context<HttpEnv>): Promise<Response> => {
   }
   const ctx: InternalContext = {
     ...accountContext(c.get("internal"), caller, accountId),
-    ...(writesNothing(caller.scope) ? { readOnly: true } : {}),
     via: "dav",
   };
   const rpc = account(c.env, accountId, caller.objects?.[accountId]);
@@ -729,7 +725,8 @@ const davRoute = async (c: Context<HttpEnv>): Promise<Response> => {
       accountId,
       displayName: caller.displayName || caller.primaryAddress,
       freeBusy: outboxFreeBusy(c.env, ctx, caller),
-      readOnly: writesNothing(caller.scope),
+      readOnly: caller.scope?.readOnly === true,
+      ...(caller.scope?.allow ? { allow: caller.scope.allow } : {}),
     },
     async (op) => {
       const result = await rpc.dav(ctx, {

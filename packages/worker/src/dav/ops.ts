@@ -5,6 +5,7 @@
 // from vCard and iCalendar. Each op is one Account request in its
 // operation queue, its work bounded by the pages below.
 import type { ForceSend, JSCalendarEvent } from "@cubby/calendar";
+import type { Permission } from "@cubby/model";
 import type { Card } from "@cubby/store";
 
 /**
@@ -142,11 +143,12 @@ export type DavRequest =
 export type DavOp = { contract: number } & DavRequest;
 
 /**
- * Why an op is refused before it changes anything: `readOnly`, a read-only app password writes
- * nothing (ADR 0056); `forbidden`, the caller is not this Personal Account's owner, or a create
- * would take a derived name; `notFound`, the book does not exist; `invalid`, the card or the op is
- * malformed; `tooLarge`, the card passes its size limit; `overQuota`, the Account's limits;
- * `nameTaken`, another card holds the name.
+ * Why an op is refused before it changes anything: `readOnly`, the app password may not make this
+ * write, being read only (ADR 0056) or without the Permission it needs (`DAV_OP_NEEDS`, ADR 0065);
+ * `forbidden`, the caller is not this Personal Account's owner, or a create would take a derived
+ * name; `notFound`, the book does not exist; `invalid`, the card or the op is malformed;
+ * `tooLarge`, the card passes its size limit; `overQuota`, the Account's limits; `nameTaken`,
+ * another card holds the name.
  */
 export type DavRefusalKind =
   | "readOnly"
@@ -326,18 +328,43 @@ export type DavResult =
   | DavCalendarUserAddresses
   | { set: true };
 
-const WRITES: ReadonlySet<string> = new Set([
-  "put",
-  "delete",
-  "setMeCard",
-  "setBook",
-  "calendarPut",
-  "calendarDelete",
-  "calendarMove",
-  "setCalendar",
-  "deleteCalendar",
-]);
+/**
+ * What each op needs of a restricted app password (ADR 0065): a read `read`, a write of a card, a
+ * book or the me-card `contacts:write`, and of an event or a Calendar `calendars:write`. A write
+ * that schedules without `mail:send` stores its events and sends nothing (`answerDav`). The edge
+ * refuses by method and the Account by this table.
+ */
+export const DAV_OP_NEEDS: Readonly<Record<DavRequest["op"], Permission>> = {
+  books: "read",
+  calendarDelete: "calendars:write",
+  calendarGet: "read",
+  calendarMembers: "read",
+  calendarMove: "calendars:write",
+  calendarMultiget: "read",
+  calendarPut: "calendars:write",
+  calendarQuery: "read",
+  calendarSync: "read",
+  calendarUserAddresses: "read",
+  calendars: "read",
+  delete: "contacts:write",
+  deleteCalendar: "calendars:write",
+  freeBusy: "read",
+  get: "read",
+  meCard: "read",
+  members: "read",
+  multiget: "read",
+  put: "contacts:write",
+  setBook: "contacts:write",
+  setCalendar: "calendars:write",
+  setMeCard: "contacts:write",
+  sync: "read",
+};
 
 /** Whether an op writes: a write is sent once, a read may be hedged (ADR 0042). */
-export const davWrites = (op: unknown): boolean =>
-  WRITES.has((op as { op?: string } | null)?.op ?? "");
+export const davWrites = (op: unknown): boolean => {
+  const name = (op as { op?: string } | null)?.op ?? "";
+  return (
+    Object.hasOwn(DAV_OP_NEEDS, name) &&
+    DAV_OP_NEEDS[name as DavRequest["op"]] !== "read"
+  );
+};

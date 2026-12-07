@@ -552,19 +552,46 @@ describe("the gate", () => {
     expect(await statusOf(ada, "GET", `${book}me.vcf`)).toBe(200);
   });
 
-  test("a restricted app password is refused every write until CardDAV enforces its Permissions", async () => {
-    const agent = await scoped(ada, {
+  test("a restricted app password writes cards only with contacts:write, and its privileges say so", async () => {
+    const privilegesOf = async (login: Login) => {
+      const props = await request(login, "PROPFIND", book, {
+        body: `${XML}<A:propfind xmlns:A="DAV:"><A:prop><A:current-user-privilege-set/></A:prop></A:propfind>`,
+        headers: { depth: "0" },
+      });
+      return await props.text();
+    };
+    const writer = await scoped(ada, {
       accountIds: null,
       allow: ["contacts:write", "read"],
       readOnly: false,
     });
-    expect(await statusOf(agent, "GET", `${book}me.vcf`)).toBe(200);
-    const refused = await request(agent, "PUT", `${book}agent.vcf`, {
+    expect(await privilegesOf(writer)).toContain("<D:write-content/>");
+    const put = await request(writer, "PUT", `${book}agent.vcf`, {
       body: appleCard("agent", "Agent", "+1"),
+      headers: { "content-type": "text/vcard" },
     });
-    expect(refused.status).toBe(403);
-    expect(await refused.text()).toContain("<D:need-privileges>");
-    expect(await statusOf(agent, "DELETE", `${book}me.vcf`)).toBe(403);
+    expect(put.status).toBe(201);
+    expect(await statusOf(writer, "DELETE", `${book}agent.vcf`)).toBe(204);
+
+    // Calendars' Permission, or organising mail, writes no card.
+    const refusesWrites = async (allow: string[]) => {
+      const other = await scoped(ada, {
+        accountIds: null,
+        allow,
+        readOnly: false,
+      });
+      expect(await privilegesOf(other)).not.toContain("<D:write");
+      const refused = await request(other, "PUT", `${book}agent.vcf`, {
+        body: appleCard("agent", "Agent", "+1"),
+        headers: { "content-type": "text/vcard" },
+      });
+      expect(refused.status).toBe(403);
+      expect(await refused.text()).toContain("<D:need-privileges>");
+      expect(await statusOf(other, "DELETE", `${book}me.vcf`)).toBe(403);
+    };
+    await refusesWrites(["calendars:write", "read"]);
+    await refusesWrites(["mail:organise", "read"]);
+    expect(await statusOf(ada, "GET", `${book}me.vcf`)).toBe(200);
   });
 
   test("a scope that leaves out the Personal Account is refused everything, OPTIONS included", async () => {

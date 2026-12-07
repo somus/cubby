@@ -7,6 +7,7 @@ import {
   calendarLetters,
   calendarRights,
   heldOn,
+  intersect,
 } from "@cubby/store";
 import type {
   CalendarAccess,
@@ -17,6 +18,7 @@ import type {
   ShareAccess,
 } from "@cubby/store";
 
+import { ceilingOf } from "../core/permissions";
 import { rightsPerObject } from "../core/share-with";
 import type { SharedType } from "../core/share-with";
 import type { MethodContext } from "../core/types";
@@ -116,21 +118,28 @@ export const calendarAccess = (ctx: Ctx): CalendarAccess | undefined => {
 
 /**
  * The caller's CalendarRights on a Calendar: their Role's (none with shares alone) and their
- * share's. `mayShare` holds only while the Operator lets Users share (`sharing.objects`); the
- * default Calendar cannot be destroyed (CAL1).
+ * share's, within a restricted app password's ceiling (`ceilingOf`, ADR 0065). `mayShare` holds
+ * only while the Operator lets Users share (`sharing.objects`); the default Calendar cannot be
+ * destroyed (CAL1).
  */
 export const calendarRightsOf = (
-  ctx: Pick<MethodContext, "role" | "shares" | "sharesOnly" | "sharing">,
+  ctx: Pick<
+    MethodContext,
+    "allow" | "role" | "shares" | "sharesOnly" | "sharing"
+  >,
   calendarId: string,
   isDefault: boolean
 ): CalendarRights => {
+  const held = heldOn(
+    ctx.sharesOnly === true ? null : ctx.role,
+    ctx.shares ?? null,
+    "Calendar",
+    calendarId
+  );
   const rights = calendarRights(
-    heldOn(
-      ctx.sharesOnly === true ? null : ctx.role,
-      ctx.shares ?? null,
-      "Calendar",
-      calendarId
-    ),
+    ctx.allow === undefined
+      ? held
+      : intersect(held, ceilingOf("Calendar", ctx.allow)),
     isDefault
   );
   return ctx.sharing?.enabled === true

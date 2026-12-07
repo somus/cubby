@@ -52,6 +52,7 @@ import type {
   XmlElement,
   XmlNode,
 } from "@cubby/dav";
+import type { Permission } from "@cubby/model";
 import type { Card as StoredCard } from "@cubby/store";
 import { cardOf, vcardOf } from "@cubby/vcard";
 import type { Card } from "@cubby/vcard";
@@ -118,6 +119,8 @@ export interface DavCaller {
   accountId: string;
   displayName: string;
   readOnly: boolean;
+  /** A restricted app password's Permissions (ADR 0065); absent, every write a read-write one makes. */
+  allow?: readonly Permission[];
   /** The edge's free/busy of an address, for an Outbox POST; absent, every one is unavailable. */
   freeBusy?: FreeBusyLookup;
 }
@@ -508,6 +511,33 @@ const READ_ONLY_KINDS: ReadonlySet<ResourceKind> = new Set([
   "scheduleOutbox",
 ]);
 
+/**
+ * The Permission a write to a resource of each kind needs of a restricted app password (ADR 0065),
+ * as `DAV_OP_NEEDS` has the Account judge the op: the principal's one writable property is the
+ * me-card, and the root has none.
+ */
+const WRITE_NEEDS: Readonly<Record<ResourceKind, Permission>> = {
+  addressObject: "contacts:write",
+  addressbook: "contacts:write",
+  addressbookHome: "contacts:write",
+  calendar: "calendars:write",
+  calendarHome: "calendars:write",
+  calendarObject: "calendars:write",
+  principal: "contacts:write",
+  root: "contacts:write",
+  scheduleInbox: "calendars:write",
+  scheduleOutbox: "calendars:write",
+};
+
+/** Whether the caller may write a resource of `kind`, as its app password's scope says. */
+const mayWrite = (caller: DavCaller, kind: ResourceKind): boolean =>
+  !caller.readOnly && (caller.allow?.includes(WRITE_NEEDS[kind]) ?? true);
+
+/** Whether the caller may send scheduling messages: write Calendars, and with `mail:send`. */
+const schedules = (caller: DavCaller): boolean =>
+  mayWrite(caller, "scheduleOutbox") &&
+  (caller.allow?.includes("mail:send") ?? true);
+
 const privilegesOf = (kind: ResourceKind, writable: boolean): string[] => {
   const read = ["read", "read-current-user-privilege-set"];
   if (!writable || READ_ONLY_KINDS.has(kind)) {
@@ -524,8 +554,8 @@ const privilegesOf = (kind: ResourceKind, writable: boolean): string[] => {
 
 /**
  * RFC 6638 §6: who may deliver to the Inbox, and the owner's sending through the Outbox: all of
- * it (`schedule-send` and the three it contains), or with a read-only password its free/busy
- * requests alone, which write nothing. The contained privileges are listed beside the aggregate,
+ * it (`schedule-send` and the three it contains), or with a read-only password, or a restricted one
+ * that cannot send (`schedules`), its free/busy requests alone, which write nothing. The contained privileges are listed beside the aggregate,
  * as RFC 3744 §5.4 allows, so a client need not know which `schedule-send` holds.
  */
 const schedulingPrivileges = (
@@ -615,10 +645,11 @@ const COMPUTED: ReadonlyMap<string, Computed> = new Map<string, Computed>([
   [
     `{${NS.dav}}current-user-privilege-set`,
     (session, resource) => [
-      ...privilegesOf(resource.kind, !session.caller.readOnly).map((p) =>
-        dav("privilege", [dav(p)])
-      ),
-      ...schedulingPrivileges(resource.kind, !session.caller.readOnly),
+      ...privilegesOf(
+        resource.kind,
+        mayWrite(session.caller, resource.kind)
+      ).map((p) => dav("privilege", [dav(p)])),
+      ...schedulingPrivileges(resource.kind, schedules(session.caller)),
     ],
   ],
   [
@@ -2691,6 +2722,16 @@ const post = (
     ? outboxPost(request, new Session(caller, call))
     : plain(405, "Method Not Allowed", { Allow: ALLOW });
 
+/** The privilege each write method needs beside `write-content`. */
+const WRITE_PRIVILEGE: Readonly<Record<string, string>> = {
+  MOVE: "unbind",
+  PROPPATCH: "write-properties",
+};
+
+/** A write the caller's app password may not make: 403 naming the privilege it lacks. */
+const methodRefused = (method: string, path: string): Response =>
+  needPrivileges(path, WRITE_PRIVILEGE[method] ?? "write-content");
+
 /**
  * One CardDAV or CalDAV request on the caller's own Personal Account. `pageSize` bounds an
  * addressbook-query's or a calendar-query's matches (`DAV_PAGE`; tests pass less).
@@ -2710,11 +2751,7 @@ export const serveDav = async (
     });
   }
   if (WRITES.has(method) && caller.readOnly) {
-    const privilege: Record<string, string> = {
-      MOVE: "unbind",
-      PROPPATCH: "write-properties",
-    };
-    return needPrivileges(path, privilege[method] ?? "write-content");
+    return methodRefused(method, path);
   }
   if (method === "POST") {
     return await post(request, caller, call, path);
@@ -2729,6 +2766,9 @@ export const serveDav = async (
   const target = targetOf(path, caller.accountId);
   if (!target) {
     return notFound();
+  }
+  if (WRITES.has(method) && !mayWrite(caller, target.kind)) {
+    return methodRefused(method, path);
   }
   const session = new Session(caller, call);
   switch (method) {

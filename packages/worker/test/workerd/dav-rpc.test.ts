@@ -2,7 +2,8 @@
 // Account.dav through the Durable Object (ADR 0061): a route of another deploy is answered stale;
 // the owner's books, members, multiget and sync; PUT and DELETE with their preconditions as typed
 // results; no-uid-conflict; the merge of a PUT into the stored card; the me-card; and the refusals
-// of a read-only app password and of anyone but the owner.
+// of a read-only app password, of a restricted one by its Permissions, and of anyone but the owner.
+import type { Permission } from "@cubby/model";
 import { env } from "cloudflare:test";
 import { expect, test } from "vitest";
 
@@ -389,6 +390,40 @@ test("a read-only app password reads and is refused every write; anyone but the 
     description: expect.any(String),
     refused: "forbidden",
   });
+});
+
+/** The owner's context with a restricted app password's Permissions. */
+const as = (allow: Permission[]): InternalContext => ({
+  ...owner,
+  allow,
+});
+
+test("a restricted app password writes only what its Permissions allow, as the Account judges each op", async () => {
+  const { dav, book } = await account("dav-rpc-restricted");
+  const put = {
+    bookId: book,
+    card: card("w"),
+    name: "w.vcf",
+    op: "put",
+    version: "3.0",
+  } as const;
+  expect(await dav(put, as(["calendars:write", "read"]))).toEqual({
+    description: "this app password lacks contacts:write",
+    refused: "readOnly",
+  });
+  expect(
+    await dav(
+      { calendarId: "1", op: "deleteCalendar" },
+      as(["contacts:write", "read"])
+    )
+  ).toEqual({
+    description: "this app password lacks calendars:write",
+    refused: "readOnly",
+  });
+  expect(await dav(put, as(["contacts:write", "read"]))).toMatchObject({
+    created: true,
+  });
+  expect(await dav({ op: "books" }, as(["read"]))).toHaveProperty("books");
 });
 
 test("a multiget reads its cards until their JSON passes 4 MiB and leaves the rest for another call", async () => {

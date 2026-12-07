@@ -14,9 +14,12 @@ Before 1.0, a minor version may break compatibility.
   show only what the Permissions give, and HTTP upload and download follow them too. IMAP enforces them as
   RFC 4314 rights (`NO [NOPERM]` past them), MOVE within an Account needing only `mail:organise`, and SMTP
   submission sends only with `mail:send`. A full mail client editing drafts over IMAP needs `mail:destroy` as
-  well. CalDAV, CardDAV and JMAP's Contacts and Calendars writes still take such a password as read only,
-  whatever it names, until they enforce them in a later version. The JMAP Session names the Permissions in each Account's
-  `urn:cubby:ext` as `appPassword.allow`, and `app-password list` shows `allow`.
+  well. CardDAV and JMAP's Contacts writes need `contacts:write`, CalDAV and JMAP's Calendars writes
+  `calendars:write` (403 `DAV:need-privileges` over DAV, with `current-user-privilege-set` to match), a `shareWith`
+  change `manage`; CalendarEvent/set with `sendSchedulingMessages` needs `mail:send`, and a CalDAV write that
+  schedules without it is stored with each recipient's SCHEDULE-STATUS `5.3` and sends nothing. Every route
+  enforces them. The JMAP Session names the Permissions in each Account's `urn:cubby:ext` as `appPassword.allow`,
+  and `app-password list` shows `allow`.
   Directory migration v7 adds one column; a Directory dump from before it cannot be restored into this build.
 - For builders: `docs/admin-api.md` describes the admin HTTP API (`/admin/*`, `/account/*`): every route, who may
   call it and with which credential, its body and query fields, its answers and errors, idempotency and what is
