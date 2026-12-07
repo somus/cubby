@@ -670,6 +670,18 @@ delete of an unknown id is 404 `notFound` and writes no audit row. **run**
 |---|---|---|---|
 | `accountId` | string | yes | |
 
+#### `GET /admin/shares/:id` query
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `accountId` | string | yes | |
+
+#### `DELETE /admin/shares/:id` query
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `accountId` | string | yes | |
+
 **Object shares** (`/admin/object-shares`, [ADR 0031](adr/0031-objects-are-shared-per-collection-on-top-of-account-grants.md))
 are a Mailbox, Calendar or Address book shared with another User. `GET /admin/object-shares?accountId=` answers
 `{shares: [...]}` (an Account never used has none). `DELETE /admin/object-shares/:accountId` with `kind`, `objectId`
@@ -773,8 +785,6 @@ a password to `cubby mcp`.
 What the code does today where it is uneven. Each is written down as it behaves, not as it should; any of them may
 change.
 
-- `GET /admin/shares/:id` without `accountId` is not refused as a missing argument: it answers a 410
-  `application/problem+json` ("Account not found").
 - `POST /admin/grants` answers 201 when it only changes the Role of a Grant that exists.
 - An `import/start` refusal's `message` is the validator's multi-line text.
 

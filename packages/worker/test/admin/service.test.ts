@@ -1879,6 +1879,21 @@ describe("release and local-development routes", () => {
     );
     expect(shares.status).toBe(200);
     expect(JSON.stringify(shares.body)).toContain('"list":[]');
+    // One share, as the list and the delete, needs the Account named.
+    for (const method of ["GET", "DELETE"]) {
+      expect(
+        await handleAdmin(
+          store,
+          accountEnv,
+          ctx,
+          { id: "s1", method, resource: "shares" },
+          db
+        )
+      ).toEqual({
+        body: { code: "invalidArguments", message: "accountId is required" },
+        status: 400,
+      });
+    }
     // Nothing to cancel or destroy either: answered here too.
     const cancel = await handleAdmin(
       store,

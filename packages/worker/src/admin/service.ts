@@ -1477,17 +1477,15 @@ const getOne = async (
       );
     }
     case "shares": {
-      return {
-        body: await accountJmap(
-          store,
-          env,
-          ctx,
-          accountIdFor(store, request) as string,
-          "Share/get",
-          { ids: [id] }
-        ),
-        status: 200,
-      };
+      const accountId = accountIdFor(store, request);
+      return accountId
+        ? {
+            body: await accountJmap(store, env, ctx, accountId, "Share/get", {
+              ids: [id],
+            }),
+            status: 200,
+          }
+        : problem(400, "invalidArguments", "accountId is required");
     }
     default: {
       return problem(404, "notFound", `Unknown resource ${request.resource}`);
