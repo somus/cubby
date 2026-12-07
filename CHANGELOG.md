@@ -6,6 +6,13 @@ Before 1.0, a minor version may break compatibility.
 
 ## [Unreleased]
 
+- An app password may be created restricted to named Permissions (`cubby app-password create <label> --allow
+  read,mail:organise`, or `allow` on `POST /admin/app-passwords`): `read`, `mail:organise`, `mail:compose`,
+  `mail:destroy`, `mail:send`, `contacts:write`, `calendars:write` and `manage`, `read` always among them (ADR 0065).
+  In this version such a password reads only, exactly as a `--read-only` one does, whatever it names: no route
+  enforces the Permissions yet, so it cannot yet file, send or write anything. The JMAP Session names the
+  Permissions in each Account's `urn:cubby:ext` as `appPassword.allow`, and `app-password list` shows `allow`.
+  Directory migration v7 adds one column; a Directory dump from before it cannot be restored into this build.
 - For builders: `docs/admin-api.md` describes the admin HTTP API (`/admin/*`, `/account/*`): every route, who may
   call it and with which credential, its body and query fields, its answers and errors, idempotency and what is
   delayed or destructive, with a worked example run against a local deployment. It is documented, not promised:

@@ -23,7 +23,7 @@ Kinds used below:
 | X2 | Extensions not offered: NOTIFY, SEARCHRES, CONTEXT, CATENATE, MULTIAPPEND, URLAUTH, METADATA, QUOTASET | various | Narrowing |
 | X3 | Logins only over TLS, with an app password, by LOGIN or AUTHENTICATE PLAIN | RFC 3501 §6.2, RFC 9051 §11.2 | Narrowing |
 | X4 | Limits: input caps, 24 connections per User, idle and renewal ends with BYE | RFC 3501 §5.4, RFC 7888 | Interpretation |
-| X5 | A scoped app password reaches only its Accounts; a read-only one selects as EXAMINE and writes nothing; one without the Personal Account is `NO [AUTHORIZATIONFAILED]` | RFC 5530 §3 | Extension |
+| X5 | A scoped app password reaches only its Accounts; a read-only or restricted one selects as EXAMINE and writes nothing; one without the Personal Account is `NO [AUTHORIZATIONFAILED]` | RFC 5530 §3 | Extension |
 | X6 | COMPRESS=DEFLATE after login: level 1 with a 2^13 window out, a sync flush per response batch | RFC 4978 | Interpretation |
 | N1 | Three namespaces: Personal, Other Users and Shared; a sharee's Mailbox under a hidden parent sits at the top of its Account | RFC 2342, RFC 4314 | Interpretation |
 | N2 | A `/` inside a Mailbox name is shown as U+2215; two names shown alike get ` (2)` | RFC 3501 §5.1 | Interpretation |
@@ -106,7 +106,7 @@ Kinds used below:
 ### X5. A scoped app password
 
 - RFC 5530 §3: `AUTHORIZATIONFAILED` is for an authentication that succeeded whose identity may not act as asked.
-- Cubby: an app password may be read only, limited to some Accounts, or both ([ADR 0056](adr/0056-app-passwords-carry-a-fixed-scope.md)). A limited one lists, selects and copies across only its Accounts. A read-only one writes nothing: SELECT answers as EXAMINE does (`[READ-ONLY]`, `PERMANENTFLAGS ()`), so a body FETCH sets no `\Seen`, and STORE of any flag, `\Seen` included, SUBSCRIBE, UNSUBSCRIBE, APPEND, COPY, MOVE, EXPUNGE, CREATE, DELETE and RENAME are `NO [NOPERM]`. The Personal namespace is the Personal Account's, so a scope that leaves it out cannot log in: LOGIN and AUTHENTICATE answer `NO [AUTHORIZATIONFAILED]`, which does not count as a failed login.
+- Cubby: an app password may be read only, limited to some Accounts, or both ([ADR 0056](adr/0056-app-passwords-carry-a-fixed-scope.md)). A limited one lists, selects and copies across only its Accounts. A read-only one writes nothing: SELECT answers as EXAMINE does (`[READ-ONLY]`, `PERMANENTFLAGS ()`), so a body FETCH sets no `\Seen`, and STORE of any flag, `\Seen` included, SUBSCRIBE, UNSUBSCRIBE, APPEND, COPY, MOVE, EXPUNGE, CREATE, DELETE and RENAME are `NO [NOPERM]`. A password restricted to named Permissions ([ADR 0065](adr/0065-app-passwords-may-be-restricted-to-named-permissions.md)) is answered as a read-only one in this version, whatever it names; IMAP opens to its Permissions in a later release. The Personal namespace is the Personal Account's, so a scope that leaves it out cannot log in: LOGIN and AUTHENTICATE answer `NO [AUTHORIZATIONFAILED]`, which does not count as a failed login.
 - Effect on clients: a client given a read-only password reads mail and changes nothing, not even what it has read.
 - Code: `packages/worker/src/imap/session.ts` (`#loginWith`), `packages/directory/src/directory.ts` (`scopedReach`).
 
