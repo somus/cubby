@@ -4,9 +4,9 @@ import { durableObjectDb } from "@cubby/sql/durable-object";
 import { AccountStore } from "@cubby/store";
 /// <reference types="@cloudflare/vitest-plugin/types" />
 // Restricted app passwords (ADR 0065) through the real Worker, Directory, Account and Push hub
-// objects. JMAP mail, over HTTP and WebSocket with upload and download, IMAP and SMTP submission
-// enforce their Permissions; Contacts' and Calendars' JMAP writes still write nothing for them, as
-// for a read-only password (ADR 0056), and the admin API refuses them. The Session names them.
+// objects. JMAP, over HTTP and WebSocket with upload and download, IMAP and SMTP submission enforce
+// their Permissions; CalDAV and CardDAV still write nothing for them, as for a read-only password
+// (ADR 0056), and the admin API refuses them. The Session names them.
 import {
   createExecutionContext,
   env,
@@ -37,6 +37,8 @@ const MAIL = "urn:ietf:params:jmap:mail";
 const SUBMISSION = "urn:ietf:params:jmap:submission";
 const MAIL_SHARE = "urn:ietf:params:jmap:mail:share";
 const EXT = "urn:cubby:ext";
+const CONTACTS = "urn:ietf:params:jmap:contacts";
+const CALENDARS = "urn:ietf:params:jmap:calendars";
 
 const ORGANISE = ["mail:organise", "mail:send", "read"];
 
@@ -213,6 +215,18 @@ const deliver = async (accountId: string, n: number, role = "inbox") => {
 const keywordsOf = (accountId: string, emailId: string) =>
   inAccount(accountId, (store) => store.getEmail(emailId)?.keywords ?? null);
 
+/** How many `send` jobs the Account has queued. */
+const sendJobs = (accountId: string) =>
+  runInDurableObject(
+    accountStub(accountId),
+    (_instance: Account, state) =>
+      state.storage.sql
+        .exec<{ n: number }>(
+          "SELECT count(*) AS n FROM jobs WHERE kind = 'send'"
+        )
+        .one().n
+  );
+
 /** Whether a method's needs ask for more than `read`: whether it may write. */
 const writes = (needs: MethodNeeds): boolean =>
   [
@@ -277,7 +291,8 @@ describe("a restricted app password over JMAP", () => {
     expect(own?.accountCapabilities[EXT]?.appPassword).toEqual({
       allow: ORGANISE,
     });
-    // Without manage: no Sieve, no mail sharing, no Mailbox made; no Address book or Calendar yet.
+    // Without manage: no Sieve, no mail sharing, no Mailbox made; no Address book or Calendar
+    // without their Permissions.
     expect(own?.accountCapabilities).not.toHaveProperty([
       "urn:ietf:params:jmap:sieve",
     ]);
@@ -505,45 +520,6 @@ describe("a restricted app password over JMAP", () => {
     expect(refused.status).toBe(403);
   });
 
-  test("Contacts' and Calendars' writes stay refused whatever it holds", async () => {
-    const everything = await restricted(alice, [
-      "calendars:write",
-      "contacts:write",
-      "mail:compose",
-      "mail:destroy",
-      "mail:organise",
-      "mail:send",
-      "manage",
-      "read",
-    ]);
-    const using = await everyCapability();
-    const methods = [
-      "AddressBook/set",
-      "ContactCard/set",
-      "Calendar/set",
-      "CalendarEvent/set",
-    ];
-    const answers = await jmap(
-      everything,
-      methods.map((name, i) => [
-        name,
-        { accountId: alice.accountId, create: {} },
-        String(i),
-      ]),
-      using
-    );
-    expect(answers).toEqual(
-      methods.map((name, i) => [
-        "error",
-        {
-          description: `${name} is not open to a restricted app password yet`,
-          type: "forbidden",
-        },
-        String(i),
-      ])
-    );
-  });
-
   test("never holds more than its User: a reader Grant destroys nothing, a share writes only with organising, and an Account outside its list is not found", async () => {
     const teamEmail = await deliver(team, 5);
     const destroyer = await restricted(alice, ["mail:destroy", "read"]);
@@ -735,6 +711,291 @@ describe("a restricted app password over JMAP", () => {
       headers: bearer(organiser),
     });
     expect(admin.status).toBe(403);
+  });
+});
+
+/** The id of the first collection `get` lists in the Account: its default book or Calendar. */
+const firstOf = async (login: Login, accountId: string, get: string) => {
+  const [got] = await jmap(
+    login,
+    [[get, { accountId }, "0"]],
+    [CORE, CONTACTS, CALENDARS]
+  );
+  return String((got?.[1].list as { id: string }[] | undefined)?.[0]?.id);
+};
+
+/** A ContactCard/set and a CalendarEvent/set creating one each in Alice's defaults. */
+const writeBoth = async (login: Login, book: string, calendar: string) =>
+  await jmap(
+    login,
+    [
+      [
+        "ContactCard/set",
+        {
+          accountId: alice.accountId,
+          create: {
+            c: { addressBookIds: { [book]: true }, name: { full: "Agent" } },
+          },
+        },
+        "0",
+      ],
+      [
+        "CalendarEvent/set",
+        {
+          accountId: alice.accountId,
+          create: {
+            e: {
+              calendarIds: { [calendar]: true },
+              duration: "PT1H",
+              start: "2026-12-10T10:00:00",
+              timeZone: "Europe/Berlin",
+              title: "Planning",
+            },
+          },
+        },
+        "1",
+      ],
+    ],
+    [CORE, CONTACTS, CALENDARS]
+  );
+
+describe("a restricted app password on Contacts and Calendars", () => {
+  let contactsOnly: Login;
+  let calendarsOnly: Login;
+  let book = "";
+  let calendar = "";
+
+  beforeAll(async () => {
+    contactsOnly = await restricted(alice, ["contacts:write", "read"]);
+    calendarsOnly = await restricted(alice, ["calendars:write", "read"]);
+    book = await firstOf(alice, alice.accountId, "AddressBook/get");
+    calendar = await firstOf(alice, alice.accountId, "Calendar/get");
+  });
+
+  test("the Session lets it make only the collections its Permissions write", async () => {
+    const contactsSession = await session(contactsOnly);
+    const contacts = contactsSession.accounts[alice.accountId];
+    expect(contacts?.isReadOnly).toBe(false);
+    expect(contacts?.accountCapabilities[CONTACTS]?.mayCreateAddressBook).toBe(
+      true
+    );
+    expect(contacts?.accountCapabilities[CALENDARS]?.mayCreateCalendar).toBe(
+      false
+    );
+    const calendarsSession = await session(calendarsOnly);
+    const calendars = calendarsSession.accounts[alice.accountId];
+    expect(calendars?.accountCapabilities[CONTACTS]?.mayCreateAddressBook).toBe(
+      false
+    );
+    expect(calendars?.accountCapabilities[CALENDARS]?.mayCreateCalendar).toBe(
+      true
+    );
+  });
+
+  test("over JMAP, contacts:write writes cards and no events, calendars:write the reverse, and organising mail neither", async () => {
+    const [card, refusedEvent] = await writeBoth(contactsOnly, book, calendar);
+    expect(card?.[1]).toHaveProperty(["created", "c"]);
+    expect(refusedEvent?.[1]).toEqual(lacks("calendars:write"));
+    const [refusedCard, event] = await writeBoth(calendarsOnly, book, calendar);
+    expect(refusedCard?.[1]).toEqual(lacks("contacts:write"));
+    expect(event?.[1]).toHaveProperty(["created", "e"]);
+    const neither = await writeBoth(organiser, book, calendar);
+    expect(neither.map(([, args]) => args)).toEqual([
+      lacks("contacts:write"),
+      lacks("calendars:write"),
+    ]);
+
+    // myRights follow the ceiling: no write without the Permission, no sharing without manage.
+    const [books] = await jmap(
+      calendarsOnly,
+      [["AddressBook/get", { accountId: alice.accountId, ids: [book] }, "0"]],
+      [CORE, CONTACTS]
+    );
+    expect(books?.[1].list).toMatchObject([
+      {
+        myRights: {
+          mayDelete: false,
+          mayRead: true,
+          mayShare: false,
+          mayWrite: false,
+        },
+      },
+    ]);
+    const [calendars] = await jmap(
+      calendarsOnly,
+      [["Calendar/get", { accountId: alice.accountId, ids: [calendar] }, "0"]],
+      [CORE, CALENDARS]
+    );
+    expect(calendars?.[1].list).toMatchObject([
+      { myRights: { mayShare: false, mayWriteAll: true } },
+    ]);
+  });
+
+  test("a shareWith change needs manage, and scheduling messages mail:send", async () => {
+    const share = (login: Login) =>
+      setOf(
+        login,
+        [
+          "AddressBook/set",
+          {
+            accountId: alice.accountId,
+            update: {
+              [book]: {
+                [`shareWith/${bob.accountId}`]: {
+                  mayDelete: false,
+                  mayRead: true,
+                  mayShare: false,
+                  mayWrite: false,
+                },
+              },
+            },
+          },
+          "0",
+        ],
+        [CORE, CONTACTS]
+      );
+    expect(await share(contactsOnly)).toMatchObject({
+      notUpdated: { [book]: lacks("manage") },
+    });
+    const manager = await restricted(alice, [
+      "contacts:write",
+      "manage",
+      "read",
+    ]);
+    expect(await share(manager)).toHaveProperty(["updated", book]);
+
+    const before = await sendJobs(alice.accountId);
+    expect(
+      await setOf(
+        calendarsOnly,
+        [
+          "CalendarEvent/set",
+          {
+            accountId: alice.accountId,
+            create: {
+              e: {
+                calendarIds: { [calendar]: true },
+                participants: {
+                  bob: { calendarAddress: "mailto:bob@example.net" },
+                },
+                start: "2026-12-11T10:00:00",
+                title: "Scheduled",
+              },
+            },
+            sendSchedulingMessages: true,
+          },
+          "0",
+        ],
+        [CORE, CALENDARS]
+      )
+    ).toEqual({ error: lacks("mail:send") });
+    expect(await sendJobs(alice.accountId)).toBe(before);
+  });
+
+  test("never more than its User: a share keeps its write only with the Permission, and a reader Grant gains nothing", async () => {
+    const bobBook = await firstOf(bob, bob.accountId, "AddressBook/get");
+    const shared = await setOf(
+      bob,
+      [
+        "AddressBook/set",
+        {
+          accountId: bob.accountId,
+          update: {
+            [bobBook]: {
+              [`shareWith/${alice.accountId}`]: {
+                mayDelete: false,
+                mayRead: true,
+                mayShare: false,
+                mayWrite: true,
+              },
+            },
+          },
+        },
+        "0",
+      ],
+      [CORE, CONTACTS]
+    );
+    expect(shared).toHaveProperty(["updated", bobBook]);
+    await runInDurableObject(accountStub(bob.accountId), (instance: Account) =>
+      instance.alarm?.()
+    );
+    const rightsOf = async (login: Login) => {
+      const [got] = await jmap(
+        login,
+        [
+          [
+            "AddressBook/get",
+            { accountId: bob.accountId, ids: [bobBook] },
+            "0",
+          ],
+        ],
+        [CORE, CONTACTS]
+      );
+      const [listed] = (got?.[1].list ?? []) as {
+        myRights: Record<string, boolean>;
+      }[];
+      return listed?.myRights;
+    };
+    expect(await rightsOf(contactsOnly)).toMatchObject({ mayWrite: true });
+    expect(await rightsOf(calendarsOnly)).toMatchObject({ mayWrite: false });
+    const card = (login: Login) =>
+      setOf(
+        login,
+        [
+          "ContactCard/set",
+          {
+            accountId: bob.accountId,
+            create: {
+              c: {
+                addressBookIds: { [bobBook]: true },
+                name: { full: "Shared" },
+              },
+            },
+          },
+          "0",
+        ],
+        [CORE, CONTACTS]
+      );
+    expect(await card(contactsOnly)).toHaveProperty(["created", "c"]);
+    expect(await card(calendarsOnly)).toEqual({
+      error: lacks("contacts:write"),
+    });
+
+    // Alice reads the team Account by a reader Grant: every Permission writes nothing there.
+    const everything = await restricted(alice, [
+      "calendars:write",
+      "contacts:write",
+      "manage",
+      "read",
+    ]);
+    const teamCalendar = await firstOf(everything, team, "Calendar/get");
+    const answer = await setOf(
+      everything,
+      [
+        "CalendarEvent/set",
+        {
+          accountId: team,
+          create: {
+            e: {
+              calendarIds: { [teamCalendar]: true },
+              start: "2026-12-12T10:00:00",
+              title: "Team",
+            },
+          },
+        },
+        "0",
+      ],
+      [CORE, CALENDARS]
+    );
+    expect(answer).not.toHaveProperty(["created", "e"]);
+    const [teamRights] = await jmap(
+      everything,
+      [["Calendar/get", { accountId: team, ids: [teamCalendar] }, "0"]],
+      [CORE, CALENDARS]
+    );
+    expect(teamRights?.[1].list).toMatchObject([
+      { myRights: { mayShare: false, mayWriteAll: false } },
+    ]);
   });
 });
 

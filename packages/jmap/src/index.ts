@@ -24,6 +24,7 @@ export {
 export type { ParseAllowance } from "./core/parse-allowance";
 export {
   allowsNoWrite,
+  ceilingOf,
   lacking,
   mailboxCeiling,
   restrictedRefusal,

@@ -57,30 +57,15 @@ describe("a restricted app password in the Account", () => {
       })
     ).toEqual(["error", lacks("mail:send")]);
 
-    // Contacts' and Calendars' writes are not open to any restricted password yet.
-    const everything = restricted(
-      [
-        "read",
-        "mail:organise",
-        "mail:compose",
-        "mail:destroy",
-        "mail:send",
-        "contacts:write",
-        "calendars:write",
-        "manage",
-      ],
-      "a4"
-    );
+    // Contacts' and Calendars' writes each need their own Permission.
+    const contacts = restricted(["read", "contacts:write"], "a4");
     expect(
-      await call(everything, "ContactCard/set", { create: { c: {} } })
-    ).toEqual([
-      "error",
-      {
-        description:
-          "ContactCard/set is not open to a restricted app password yet",
-        type: "forbidden",
-      },
-    ]);
+      await call(contacts, "CalendarEvent/set", { create: { e: {} } })
+    ).toEqual(["error", lacks("calendars:write")]);
+    const calendars = restricted(["read", "calendars:write"], "a6");
+    expect(
+      await call(calendars, "ContactCard/set", { create: { c: {} } })
+    ).toEqual(["error", lacks("contacts:write")]);
 
     // A stored set the build cannot read grants nothing, not even a read.
     const none = restricted([], "a5");
@@ -201,6 +186,51 @@ describe("a restricted app password in the Account", () => {
       mayShare: false,
       maySubmit: true,
     });
+  });
+
+  it("writes contacts and calendars by their Permissions; shareWith needs manage, scheduling mail:send", async () => {
+    const a = restricted(["read", "contacts:write", "calendars:write"]);
+    const [book] = (
+      (await ok(a, "AddressBook/get", {})) as { list: { id: string }[] }
+    ).list;
+    const created = await ok(a, "ContactCard/set", {
+      create: {
+        c: {
+          addressBookIds: { [String(book?.id)]: true },
+          name: { full: "Ada" },
+        },
+      },
+    });
+    expect(created).toHaveProperty(["created", "c"]);
+    const books = await ok(a, "AddressBook/set", {
+      create: {
+        shared: { name: "Shared", shareWith: { b1: { mayRead: true } } },
+        plain: { name: "Plain" },
+      },
+    });
+    expect(books).toMatchObject({
+      created: { plain: { myRights: { mayShare: false, mayWrite: true } } },
+      notCreated: { shared: lacks("manage") },
+    });
+    const [calendar] = (
+      (await ok(a, "Calendar/get", {})) as { list: { id: string }[] }
+    ).list;
+    const event = {
+      calendarIds: { [String(calendar?.id)]: true },
+      duration: "PT1H",
+      start: "2026-12-10T10:00:00",
+      timeZone: "Europe/Berlin",
+      title: "Planning",
+    };
+    expect(
+      await ok(a, "CalendarEvent/set", { create: { e: event } })
+    ).toHaveProperty(["created", "e"]);
+    expect(
+      await call(a, "CalendarEvent/set", {
+        create: { f: event },
+        sendSchedulingMessages: true,
+      })
+    ).toEqual(["error", lacks("mail:send")]);
   });
 
   it("Email/copy destroys the originals only with mail:destroy", async () => {

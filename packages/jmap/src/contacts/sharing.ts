@@ -7,6 +7,7 @@ import {
   addressBookRights,
   EVERY_USER,
   heldOn,
+  intersect,
 } from "@cubby/store";
 import type {
   AddressBookRights,
@@ -15,6 +16,7 @@ import type {
   StateView,
 } from "@cubby/store";
 
+import { ceilingOf } from "../core/permissions";
 import type { SharedType } from "../core/share-with";
 import type { MethodContext } from "../core/types";
 import { changesHandler, subscriberOf } from "../mail/common";
@@ -27,24 +29,34 @@ export const contactsView = (
   ctx: Pick<MethodContext, "shares" | "subscriber">
 ): StateView => (ctx.shares === undefined ? EVERY_USER : subscriberOf(ctx));
 
-/** The letters the caller holds on a book: their Role's, unless they have none here, and their share's. */
+/**
+ * The letters the caller holds on a book: their Role's, unless they have none here, and their
+ * share's, within a restricted app password's ceiling (`ceilingOf`, ADR 0065).
+ */
 const bookLetters = (
-  ctx: Pick<MethodContext, "role" | "shares" | "sharesOnly">,
+  ctx: Pick<MethodContext, "allow" | "role" | "shares" | "sharesOnly">,
   bookId: string
-): Letters =>
-  heldOn(
+): Letters => {
+  const held = heldOn(
     ctx.sharesOnly === true ? null : ctx.role,
     ctx.shares ?? null,
     "AddressBook",
     bookId
   );
+  return ctx.allow === undefined
+    ? held
+    : intersect(held, ceilingOf("AddressBook", ctx.allow));
+};
 
 /**
  * The caller's AddressBookRights on a book. `mayShare` holds only while the Operator lets Users
  * share (`sharing.objects`); the default book cannot be destroyed (K3).
  */
 export const bookRights = (
-  ctx: Pick<MethodContext, "role" | "shares" | "sharesOnly" | "sharing">,
+  ctx: Pick<
+    MethodContext,
+    "allow" | "role" | "shares" | "sharesOnly" | "sharing"
+  >,
   bookId: string,
   isDefault: boolean
 ): AddressBookRights => {

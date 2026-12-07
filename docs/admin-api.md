@@ -22,7 +22,7 @@ response by the fields you need, ignore fields you do not know, and match an err
 
 Most likely to change, from the [roadmap](../README.md#roadmap) and the
 [known inconsistencies](#known-inconsistencies): the audit log (it gains sends, moves and destroys, and has no paging
-over HTTP today), app password scopes (`allow`, enforced over JMAP mail, IMAP and SMTP and read only over DAV until it enforces it), Shared Account management (planned from JMAP and MCP as
+over HTTP today), app password scopes (`allow`, enforced over JMAP, IMAP and SMTP and read only over DAV until it enforces it), Shared Account management (planned from JMAP and MCP as
 well), and the error shape (two forms today, see [Errors](#errors)).
 
 ## Calling it
@@ -648,7 +648,7 @@ refused on the create.
 | `label` | string | yes | |
 | `readOnly` | boolean | no | Default false; writes nothing on any Account |
 | `accountIds` | array of string | no | 1 to 100 Accounts the User reaches; absent or null for all |
-| `allow` | array of string | no | The only Permissions it holds: `read` (required in the list), `mail:organise`, `mail:compose`, `mail:destroy`, `mail:send`, `contacts:write`, `calendars:write`, `manage`. Absent or null for every right; with `readOnly: true`, an unknown name or without `read`, 400 `invalidArguments`. In this version JMAP mail, IMAP and SMTP enforce them; DAV and JMAP's Contacts and Calendars writes take it as read only |
+| `allow` | array of string | no | The only Permissions it holds: `read` (required in the list), `mail:organise`, `mail:compose`, `mail:destroy`, `mail:send`, `contacts:write`, `calendars:write`, `manage`. Absent or null for every right; with `readOnly: true`, an unknown name or without `read`, 400 `invalidArguments`. In this version JMAP, IMAP and SMTP enforce them; CalDAV and CardDAV take it as read only |
 
 #### `GET /admin/app-passwords` query
 

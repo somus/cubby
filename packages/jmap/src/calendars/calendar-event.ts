@@ -22,8 +22,14 @@ import { overBudget } from "../core/budget";
 import { jmapError } from "../core/errors";
 import type { JmapError } from "../core/errors";
 import { applyPatch, checkPaths } from "../core/patch";
+import { lacking } from "../core/permissions";
 import { rightsPerObject } from "../core/share-with";
-import type { Args, MethodContext, MethodResult } from "../core/types";
+import type {
+  Args,
+  MethodContext,
+  MethodNeeds,
+  MethodResult,
+} from "../core/types";
 import {
   changesHandler,
   createEach,
@@ -590,6 +596,16 @@ const destroyOne = (
   return replaced.isErr() ? replaced : Result.ok();
 };
 
+/**
+ * What a restricted app password needs for CalendarEvent/set (ADR 0065): `sendSchedulingMessages`,
+ * an argument of the whole call, also `mail:send`, so without it the call is refused rather than
+ * stored unsent.
+ */
+export const CALENDAR_EVENT_SET_NEEDS = {
+  all: ["calendars:write"],
+  when: { sendSchedulingMessages: ["mail:send"] },
+} as const satisfies MethodNeeds;
+
 const calendarEventSet = (args: Args, ctx: MethodContext): MethodResult => {
   const parsed = parseArgs(SetArgs, args);
   if (parsed.isErr()) {
@@ -597,6 +613,12 @@ const calendarEventSet = (args: Args, ctx: MethodContext): MethodResult => {
   }
   const { create, update, destroy } = parsed.value;
   const send = parsed.value.sendSchedulingMessages ?? false;
+  const refused = send
+    ? lacking(ctx.allow, CALENDAR_EVENT_SET_NEEDS.when.sendSchedulingMessages)
+    : null;
+  if (refused !== null) {
+    return Result.err(refused);
+  }
   if (send && rightsPerObject(ctx)) {
     // Scheduling as the owner is send-as, a Grant power (ADR 0031, conformance item SH14).
     return Result.err(

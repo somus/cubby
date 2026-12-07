@@ -1,12 +1,14 @@
 // A collection type with one default, Address books (RFC 9610 §2) and Calendars
 // (JMAP Calendars §4): their /set, with `onSuccessSetIsDefault` and a destroy that may take the
 // contents along, over the store's own create, update, destroy and default.
+import type { Permission } from "@cubby/model";
 import { Result } from "@cubby/result";
 import type { ChangeType, StateView } from "@cubby/store";
 import { z } from "zod";
 
 import { jmapError } from "../core/errors";
 import type { JmapError, TaggedLike } from "../core/errors";
+import { lacking } from "../core/permissions";
 import type { Args, MethodContext, MethodResult } from "../core/types";
 import {
   createEach,
@@ -98,6 +100,19 @@ export interface CollectionSpec<V extends { id: string; isDefault: boolean }> {
   setDefault: (ctx: MethodContext, id: string) => StoreResult<string[]>;
 }
 
+/** What a restricted app password needs, beside its type's write, to change `shareWith` (ADR 0065). */
+export const SHARE_WITH_NEEDS: readonly Permission[] = ["manage"];
+
+/**
+ * The refusal of a create's or an update's `shareWith` paths by a restricted app password, checked
+ * before anything is written; null when it has none or may share.
+ */
+const shareWithRefusal = (
+  ctx: MethodContext,
+  shares: Record<string, unknown>
+): JmapError | null =>
+  Object.keys(shares).length > 0 ? lacking(ctx.allow, SHARE_WITH_NEEDS) : null;
+
 /** Whether a property path writes `shareWith`, whole or one sharee. */
 const isShareWith = (path: string): boolean =>
   path === "shareWith" || path.startsWith("shareWith/");
@@ -185,6 +200,10 @@ const createOne = <V extends { id: string; isDefault: boolean }>(
   input: Record<string, unknown>
 ): Result<Args, JmapError> => {
   const { rest: raw, shares } = splitShareWith(input);
+  const refused = shareWithRefusal(ctx, shares);
+  if (refused !== null) {
+    return Result.err(refused);
+  }
   const shareWith = Object.keys(shares).length > 0 ? spec.shareWith : undefined;
   const checked = shareWith?.check(ctx, shares);
   if (checked?.isErr()) {
@@ -217,6 +236,10 @@ const updateOne = <V extends { id: string; isDefault: boolean }>(
     return Result.err(jmapError("notFound"));
   }
   const { rest: raw, shares } = splitShareWith(input);
+  const refused = shareWithRefusal(ctx, shares);
+  if (refused !== null) {
+    return Result.err(refused);
+  }
   const patch = withoutUnchanged(
     raw,
     spec.render(current, ctx),

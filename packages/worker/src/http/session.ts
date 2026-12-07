@@ -263,14 +263,13 @@ const shareCapabilitiesFor = (
 
 /**
  * The collection a capability makes, as its `may` member names it, and the Permission that lets a
- * restricted app password make it (ADR 0065). Address books and Calendars have none until Contacts
- * and Calendars enforce Permissions.
+ * restricted app password make it (ADR 0065).
  */
 const MAY_CREATE_WITH: Readonly<
-  Record<string, { member: string; needs: Permission | null }>
+  Record<string, { member: string; needs: Permission }>
 > = {
-  [CALENDARS]: { member: "mayCreateCalendar", needs: null },
-  [CONTACTS]: { member: "mayCreateAddressBook", needs: null },
+  [CALENDARS]: { member: "mayCreateCalendar", needs: "calendars:write" },
+  [CONTACTS]: { member: "mayCreateAddressBook", needs: "contacts:write" },
   [MAIL]: { member: "mayCreateTopLevelMailbox", needs: "manage" },
 };
 
@@ -295,8 +294,7 @@ const withAllow = (
           return [name, { ...(value as object), appPassword: { allow } }];
         }
         const create = MAY_CREATE_WITH[name];
-        return create === undefined ||
-          (create.needs !== null && allow.includes(create.needs))
+        return create === undefined || allow.includes(create.needs)
           ? [name, value]
           : [name, { ...(value as object), [create.member]: false }];
       })
