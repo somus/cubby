@@ -14,10 +14,14 @@ import type {
   Json,
   JsonObject,
 } from "@cubby/directory";
-import { isReadOnlyMethod } from "@cubby/jmap";
+import { checkImportCreate, isReadOnlyMethod } from "@cubby/jmap";
 import type { Role } from "@cubby/model";
 import { Conflict, Result } from "@cubby/result";
 
+import {
+  importPrivateHostsAllowed,
+  refuseImportHost,
+} from "../account/import/host";
 import type { AccountObject, InternalContext } from "../contracts";
 import { enqueueEffects, readinessEffects } from "../directory/outbox";
 import {
@@ -1089,7 +1093,7 @@ const workerVersions = (
   }
   if (request.method !== "POST") {
     return problem(
-      400,
+      405,
       "invalidMethod",
       `Unsupported method ${request.method}`
     );
@@ -1124,6 +1128,20 @@ const REFUSAL_STATUS: Readonly<Record<string, number>> = {
   notFound: 404,
 };
 
+/**
+ * The one-line message of an Import refused for its properties, naming them, with the reason when
+ * that is one line too: the validator's own text runs to several.
+ */
+const invalidImportMessage = (
+  properties: Json[],
+  description: Json
+): string => {
+  const named = `Invalid import: ${properties.join(", ")}`;
+  return typeof description === "string" && !description.includes("\n")
+    ? `${named} (${description})`
+    : named;
+};
+
 /** A SetError as an admin problem: its type as the code, with its properties and existingId. */
 const refusal = (refused: JsonObject, method: string): AdminResponse => {
   const type = typeof refused.type === "string" ? refused.type : "invalid";
@@ -1138,7 +1156,14 @@ const refusal = (refused: JsonObject, method: string): AdminResponse => {
     typeof refused.description === "string"
       ? refused.description
       : `${method} refused the Import`;
-  return problem(REFUSAL_STATUS[type] ?? 400, type, description, details);
+  return problem(
+    REFUSAL_STATUS[type] ?? 400,
+    type,
+    type === "invalidProperties" && Array.isArray(refused.properties)
+      ? invalidImportMessage(refused.properties, refused.description ?? null)
+      : description,
+    Object.keys(details).length > 0 ? details : undefined
+  );
 };
 
 /** The first method response's arguments, or a problem for an error or a refused object. */
@@ -1218,6 +1243,13 @@ const importStart = async (call: ImportCall): Promise<AdminResponse> => {
   const create = Object.fromEntries(
     Object.entries(call.body).filter(([key]) => IMPORT_START_KEYS.has(key))
   );
+  // Import/set's own checks of the object, before the start hints or wakes an Account never used.
+  const checked = checkImportCreate(create, (host) =>
+    refuseImportHost(host, importPrivateHostsAllowed(call.env))
+  );
+  if (checked.isErr()) {
+    return refusal(checked.error as JsonObject, "Import/set");
+  }
   const answer = importAnswer(
     await accountJmap(
       call.store,
@@ -1310,6 +1342,40 @@ const checkToken = async (store: DirectoryStore, env: Env) => {
   }
 };
 
+/**
+ * `GET /admin/audit`. No `limit` or `beforeId` is passed, so the route answers the 100 newest
+ * matching rows and older ones are out of reach over HTTP, though `listAudit` pages (up to 1,000).
+ * A known gap.
+ */
+const auditList = (
+  store: DirectoryStore,
+  query: Record<string, string>
+): AdminResponse => {
+  const since = query.since ? Number(query.since) : undefined;
+  const until = query.until ? Number(query.until) : undefined;
+  if (
+    [since, until].some(
+      (value) => value !== undefined && !Number.isSafeInteger(value)
+    )
+  ) {
+    return problem(
+      400,
+      "invalidArguments",
+      "since and until must be integer epoch milliseconds"
+    );
+  }
+  return {
+    body: store.listAudit({
+      ...(query.actor ? { actorUserId: query.actor } : {}),
+      ...(query.action ? { action: query.action } : {}),
+      ...(query.resourceType ? { resourceType: query.resourceType } : {}),
+      ...(since === undefined ? {} : { since }),
+      ...(until === undefined ? {} : { until }),
+    }),
+    status: 200,
+  };
+};
+
 const list = async (
   store: DirectoryStore,
   env: Env,
@@ -1375,24 +1441,7 @@ const list = async (
       return { body: publicSettings(store, env), status: 200 };
     }
     case "audit": {
-      // No `limit` or `beforeId` is passed, so the route answers the 100 newest matching rows and
-      // older ones are out of reach over HTTP, though `listAudit` pages (up to 1,000). A known gap.
-      return {
-        body: store.listAudit({
-          ...(request.query?.actor ? { actorUserId: request.query.actor } : {}),
-          ...(request.query?.action ? { action: request.query.action } : {}),
-          ...(request.query?.resourceType
-            ? { resourceType: request.query.resourceType }
-            : {}),
-          ...(request.query?.since
-            ? { since: Number(request.query.since) }
-            : {}),
-          ...(request.query?.until
-            ? { until: Number(request.query.until) }
-            : {}),
-        }),
-        status: 200,
-      };
+      return auditList(store, request.query ?? {});
     }
     case "shares": {
       const accountId = request.query?.accountId;
@@ -1444,22 +1493,71 @@ const getOne = async (
       );
     }
     case "shares": {
-      return {
-        body: await accountJmap(
-          store,
-          env,
-          ctx,
-          accountIdFor(store, request) as string,
-          "Share/get",
-          { ids: [id] }
-        ),
-        status: 200,
-      };
+      const accountId = accountIdFor(store, request);
+      return accountId
+        ? {
+            body: await accountJmap(store, env, ctx, accountId, "Share/get", {
+              ids: [id],
+            }),
+            status: 200,
+          }
+        : problem(400, "invalidArguments", "accountId is required");
     }
     default: {
       return problem(404, "notFound", `Unknown resource ${request.resource}`);
     }
   }
+};
+
+/** `POST /admin/grants`: 201 when it created the Grant, 200 when it changed the Role of one. */
+const createGrant = (
+  store: DirectoryStore,
+  db: Db,
+  ctx: InternalContext,
+  request: AdminRequest,
+  body: JsonObject
+): AdminResponse => {
+  const input = body as unknown as GrantInput;
+  if (!(
+    typeof input.userId === "string" &&
+    typeof input.accountId === "string" &&
+    ROLES.has(input.role)
+  )) {
+    return problem(
+      400,
+      "invalidArguments",
+      "userId, accountId and a valid role are required"
+    );
+  }
+  let created = false;
+  const result = audited(
+    store,
+    db,
+    ctx,
+    request,
+    () =>
+      store.grant(input.userId, input.accountId, input.role).map((value) => {
+        ({ created } = value);
+        return {
+          after: json(value.grant),
+          resourceId: value.grant.id ?? `${input.userId}:${input.accountId}`,
+          value: value.grant,
+        };
+      }),
+    // A new Grant starts from the default Mailbox subscriptions (ADR 0015,
+    // docs/adr/0015-per-user-mailbox-state-and-buffered-limits.md).
+    () => ({
+      affectedAccountIds: [input.accountId],
+      ...(created
+        ? {
+            createdGrants: [
+              { accountId: input.accountId, userId: input.userId },
+            ],
+          }
+        : {}),
+    })
+  );
+  return responseOf(result, created ? 201 : 200);
 };
 
 const create = async (
@@ -1516,50 +1614,7 @@ const create = async (
       return createAddress(store, db, ctx, request, body);
     }
     case "grants": {
-      const input = body as unknown as GrantInput;
-      if (!(
-        typeof input.userId === "string" &&
-        typeof input.accountId === "string" &&
-        ROLES.has(input.role)
-      )) {
-        return problem(
-          400,
-          "invalidArguments",
-          "userId, accountId and a valid role are required"
-        );
-      }
-      let created = false;
-      result = audited(
-        store,
-        db,
-        ctx,
-        request,
-        () =>
-          store
-            .grant(input.userId, input.accountId, input.role)
-            .map((value) => {
-              ({ created } = value);
-              return {
-                after: json(value.grant),
-                resourceId:
-                  value.grant.id ?? `${input.userId}:${input.accountId}`,
-                value: value.grant,
-              };
-            }),
-        // A new Grant starts from the default Mailbox subscriptions (ADR 0015,
-        // docs/adr/0015-per-user-mailbox-state-and-buffered-limits.md).
-        () => ({
-          affectedAccountIds: [input.accountId],
-          ...(created
-            ? {
-                createdGrants: [
-                  { accountId: input.accountId, userId: input.userId },
-                ],
-              }
-            : {}),
-        })
-      );
-      break;
+      return createGrant(store, db, ctx, request, body);
     }
     case "app-passwords":
     case "self-app-passwords": {
@@ -1802,6 +1857,27 @@ const patch = async (
   return responseOf(result);
 };
 
+/** Null when a `Share/set` answer destroyed the share `id`; else its refusal, 404 for an unknown one. */
+const shareNotDestroyed = (
+  value: unknown,
+  id: string
+): AdminResponse | null => {
+  // `jmapFailure` checked the answer has a Share/set method response first.
+  const methodResponses = object(value)?.methodResponses as unknown[];
+  const args = object((methodResponses[0] as unknown[])[1]) ?? {};
+  if (Array.isArray(args.destroyed) && args.destroyed.includes(id)) {
+    return null;
+  }
+  const type = object(object(args.notDestroyed)?.[id])?.type;
+  return typeof type === "string" && type !== "notFound"
+    ? problem(
+        REFUSAL_STATUS[type] ?? 400,
+        type,
+        `Share/set refused to destroy ${id}`
+      )
+    : problem(404, "notFound", "No such share");
+};
+
 const remove = async (
   store: DirectoryStore,
   env: Env,
@@ -1815,7 +1891,14 @@ const remove = async (
     return problem(400, "invalidArguments", "id is required");
   }
   if (request.resource === "domains") {
-    return action(store, env, ctx, { ...request, action: "remove" }, db);
+    // DELETE is the remove action under its REST name.
+    return action(
+      store,
+      env,
+      ctx,
+      { ...request, action: "remove", method: "POST" },
+      db
+    );
   }
   let result: Result<unknown, unknown>;
   switch (request.resource) {
@@ -1968,7 +2051,8 @@ const remove = async (
       const value = await accountJmap(store, env, ctx, accountId, "Share/set", {
         destroy: [id],
       });
-      const failure = jmapFailure(value, "Share/set");
+      const failure =
+        jmapFailure(value, "Share/set") ?? shareNotDestroyed(value, id);
       if (failure) {
         return failure;
       }
@@ -2018,6 +2102,29 @@ const grantPairs = (store: DirectoryStore, accountId: string): string[] => {
   ].map(({ accountId: grantAccountId, userId }) =>
     JSON.stringify({ accountId: grantAccountId, userId })
   );
+};
+
+/** `POST /admin/domains/:id/catch-all`: a Directory write alone, so it needs no Cloudflare client. */
+const domainCatchAll = (
+  store: DirectoryStore,
+  db: Db,
+  ctx: InternalContext,
+  request: AdminRequest,
+  id: string,
+  body: JsonObject
+): AdminResponse => {
+  const { accountId } = body;
+  if (!(typeof accountId === "string" || accountId === null)) {
+    return problem(
+      400,
+      "invalidArguments",
+      "accountId is required: an Account id, or null to clear"
+    );
+  }
+  const domain = store.getDomain(id);
+  return domain.isErr()
+    ? fromError(domain.error)
+    : setDomainCatchAll(store, db, ctx, request, domain.value, accountId);
 };
 
 const action = async (
@@ -2177,6 +2284,9 @@ const action = async (
       ? fromError(result.error)
       : { body: result.value, status: 200 };
   }
+  if (request.resource === "domains" && actionName === "catch-all") {
+    return domainCatchAll(store, db, ctx, request, id, body);
+  }
   if (request.resource === "domains") {
     const settings = settingsRecord(store);
     let client: CloudflareAdminClient;
@@ -2229,16 +2339,6 @@ const action = async (
         ...discoveryWarnings(domain.value, settings),
       ];
       return responseOf(checked.map((value) => ({ ...value, warnings })));
-    }
-    if (actionName === "catch-all") {
-      return setDomainCatchAll(
-        store,
-        db,
-        ctx,
-        request,
-        domain.value,
-        string(body, "accountId")
-      );
     }
     if (actionName === "remove") {
       if (store.listAddresses({ domainId: id }).length > 0) {
@@ -2384,7 +2484,7 @@ const execute = async (
   if (request.method === "DELETE") {
     return remove(store, env, ctx, request, db);
   }
-  return problem(400, "invalidMethod", `Unsupported method ${request.method}`);
+  return problem(405, "invalidMethod", `Unsupported method ${request.method}`);
 };
 
 export const handleAdmin = async (

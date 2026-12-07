@@ -316,7 +316,9 @@ describe("accounts", () => {
     ok(dir.setHold(team.id, true));
     clock.now += DAY;
     expect(ok(dir.undeleteAccount(team.id)).disabled).toBe(false);
-    expect(tag(dir.undeleteAccount(team.id))).toBe("conflict:accountDisabled");
+    expect(tag(dir.undeleteAccount(team.id))).toBe(
+      "conflict:accountNotDeleted"
+    );
   });
 
   test("the erasure delay comes from settings and a negative override is refused", () => {

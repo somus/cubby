@@ -3,10 +3,11 @@
 The HTTP routes under `/admin/*` and `/account/*` that administer a deployment: Users, Accounts, Addresses, Domains,
 Grants, app passwords, settings, the audit log, backups, restores and moves. The `cubby` CLI is their main client,
 and this page describes what it sends and gets back, for builders who want to call them directly. It describes the
-code of 0.1.0 as read on 2026-12-06. Every `GET` under `/admin` and the writes marked **run** below were called with
-curl as the Operator against a local deployment (`bun run conformance --serve`, see
-[building.md](building.md#a-local-deployment)) the same day, with the common errors; the rest is written from the
-code. Nothing here was run against a deployed Worker. The Domain writes, the metrics views, the Directory restore
+code after 0.2.0 as read on 2026-12-07. Every `GET` under `/admin` and the writes marked **run** below were called
+with curl as the Operator against a local deployment (`bun run conformance --serve`, see
+[building.md](building.md#a-local-deployment)) on 2026-12-06, with the common errors; the answers changed since then
+(the error shape, 405, and the routes the CHANGELOG lists after 0.2.0) are covered by tests and were not called by
+hand again; the rest is written from the code. Nothing here was run against a deployed Worker. The Domain writes, the metrics views, the Directory restore
 and switch, `/auth/login` with a real Access JWT and `/account/*` with a session token need Cloudflare or Access, or
 would end the local run, so they are written from the code. `packages/worker/test/admin/admin-api-doc.test.ts` reads
 this file and fails when the route table, or the required fields of a body or query table, stop matching what the
@@ -20,10 +21,9 @@ during 0.x. This page describes the API as it is; it does not promise it. Build 
 response by the fields you need, ignore fields you do not know, and match an error on its `code`, never on its
 `message`.
 
-Most likely to change, from the [roadmap](../README.md#roadmap) and the
-[known inconsistencies](#known-inconsistencies): the audit log (it gains sends, moves and destroys, and has no paging
-over HTTP today), app password scopes (`allow`, enforced on every route), Shared Account management (planned from JMAP and MCP as
-well), and the error shape (two forms today, see [Errors](#errors)).
+Most likely to change, from the [roadmap](../README.md#roadmap): the audit log (it gains sends, moves and destroys,
+and has no paging over HTTP today), app password scopes (`allow`, enforced on every route), and Shared Account
+management (planned from JMAP and MCP as well).
 
 ## Calling it
 
@@ -90,17 +90,17 @@ alarm continues. Every response carries an `X-Request-Id`, which the audit log r
 
 ### Errors
 
-An error is JSON with an HTTP status and a `code`, in one of two forms:
+An error is JSON with an HTTP status, a `code` and a one-line `message`, and `details` only when there is something
+in it (the conflicts of a Domain plan, the properties an Import refused):
 
 ```json
 {"code": "notFound", "message": "unknown User x1"}
-{"code": "unauthorized", "details": null, "message": "Missing or invalid credential"}
+{"code": "invalidProperties", "details": {"properties": ["host"]}, "message": "Invalid import: host"}
 ```
 
-The first comes from the admin dispatch inside the Directory and has `details` only when there is something in it
-(the conflicts of a Domain plan, the properties an Import refused). The second, with `details: null`, comes from the
-Worker's edge before the dispatch: 401 `unauthorized`, 429 `rateLimit`, 400 `notJSON`, 400 `invalidArguments`
-("Invalid JSON"), 403 `forbidden` (cross-origin, scoped password, session token required), and 503 `unavailable`.
+The admin dispatch inside the Directory and the Worker's edge before it answer the same shape. The edge answers 401
+`unauthorized`, 429 `rateLimit`, 400 `notJSON`, 400 `invalidArguments` ("Invalid JSON"), 403 `forbidden`
+(cross-origin, scoped password, session token required), and 503 `unavailable`.
 A refusal of the Durable Object itself (a frozen Directory during a switch, a migration) is an
 `application/problem+json` body (`{"detail", "status", "type": "about:blank"}`), 503 with `Retry-After: 2`.
 
@@ -110,16 +110,13 @@ Common codes:
 |---|---|---|
 | 400 | `invalidArguments` | A required field is missing or has the wrong type, or a query argument is missing |
 | 400 | `notJSON` | The body is not typed `application/json` |
-| 400 | `invalidMethod` | A method the resource does not take (`PUT /admin/users`) |
 | 401 | `unauthorized` | No credential, or an unknown, revoked or expired one; carries `WWW-Authenticate: Basic realm="cubby", Bearer realm="cubby"` |
 | 403 | `forbidden` | The credential's User may not do this, or a scoped password, or a cross-origin write |
 | 404 | `notFound` | An unknown record (`unknown User x1`), resource (`Unknown resource x`) or action (`Unknown action x`) |
-| 405 | `invalidMethod` | A method an action route does not take (`GET /admin/accounts/:id/hold`: "Use POST for hold") |
-| 409 | various | A state conflict: `duplicateAddress`, `alreadySetup`, `accountDisabled`, `personalAccount`, `ownerGrant`, `moveInProgress`, `grantTargetMismatch`, `idempotencyMismatch`, ... |
+| 405 | `invalidMethod` | A method the route does not take (`PUT /admin/users`, or `GET /admin/accounts/:id/hold`: "Use POST for hold") |
+| 409 | various | A state conflict: `duplicateAddress`, `alreadySetup`, `accountDisabled`, `accountNotDeleted`, `personalAccount`, `ownerGrant`, `moveInProgress`, `grantTargetMismatch`, `idempotencyMismatch`, ... |
 | 429 | `rateLimit` | More than 10 failed authentications a minute from one IP; `Retry-After: 60` |
 | 501, 502, 503 | `metricsNotConfigured`, `accountProtocolError`, `cloudflareUnavailable`, `unavailable` | A dependency is missing or failed; `Retry-After: 1` on a lost Durable Object call |
-
-Unsupported methods are not uniform: a resource route answers 400 `invalidMethod`, an action route 405.
 
 ### Idempotency
 
@@ -200,8 +197,9 @@ session token; **Boot** is the bootstrap token. The CLI column names the `cubby`
 | `POST` | `/admin/domains/:id/check-token` | Op | `domain check-token` | 200, the token check |
 | `POST` | `/admin/domains/:id/catch-all` | Op | `domain set-catch-all` | 200, Domain |
 | `POST` | `/admin/domains/:id/remove` | Op | `domain remove` | 200, `null` |
+| `DELETE` | `/admin/domains/:id` | Op | none | 200, `null`, as `remove` |
 | `GET` | `/admin/grants` | Admin | `grant list` | 200, Grant[] |
-| `POST` | `/admin/grants` | Admin | `grant create` | 201, Grant |
+| `POST` | `/admin/grants` | Admin | `grant create` | 201 or 200, Grant |
 | `PATCH` | `/admin/grants/:id` | Admin | `grant patch` | 200, Grant |
 | `DELETE` | `/admin/grants/:id` | Admin | `grant delete` | 200, `null` |
 | `GET` | `/admin/app-passwords` | Op | `app-password list` | 200, AppPassword[] |
@@ -397,8 +395,8 @@ a deleted one 409 `accountDisabled`. It takes the same `eraseAfterMs` body.
 | `eraseAfterMs` | number | no | Milliseconds until erasure, at least 0 |
 
 `POST /admin/accounts/:id/undelete` restores a deleted Account and its remembered Grants while `eraseAfter` has not
-passed (or a hold is set). After the window it is 403; on an Account that is not deleted it is 409 `accountDisabled`
-("is not deleted").
+passed (or a hold is set). After the window it is 403; on an Account that is not deleted it is 409
+`accountNotDeleted`.
 
 `hold` and `unhold` set and clear a legal hold: a deleted Account is not erased while it is held, and a restore is
 refused while it is held. They take no body and answer the Account.
@@ -433,8 +431,11 @@ also revokes the app passwords of every User with a Grant on the Account.
 ### Import
 
 The pull import from another IMAP server, run as the Account's `Import/set` with the Operator as `admin`; all three
-routes are `POST`. `import/start` answers 201 with the Import object (without the password); its fields are checked
-by the Account and a refusal is that SetError, for example 400 `invalidProperties` with `details.properties`.
+routes are `POST`. `import/start` answers 201 with the Import object (without the password). Its fields, port, host
+and provider are checked before the Account is reached, so a refused start never creates the object of an Account
+never used; the Account checks them again, and whether another Import is running. A refusal is that SetError, for
+example 400 `invalidProperties` with `details.properties` and the message `Invalid import: host, username`, followed by
+the reason in parentheses when there is a one-line one.
 `import/status` answers `{imports: [...]}`, each with its status, per-folder progress and last error.
 `import/cancel` answers `{importId, status: "canceled"}` and deletes the stored password. An Account member can start
 the same import through JMAP; see [parity.md](parity.md) note 18.
@@ -559,8 +560,8 @@ mail to any unknown address of its Domain.
 
 ## Domains
 
-Written from the code: every route but the list and the read needs the `CLOUDFLARE_API_TOKEN` secret and the
-`cloudflare.accountId` and `cloudflare.workerName` settings, and answers 400 (`cloudflareConfiguration` or
+Written from the code: every route but the list, the read and `catch-all` needs the `CLOUDFLARE_API_TOKEN` secret
+and the `cloudflare.accountId` and `cloudflare.workerName` settings, and answers 400 (`cloudflareConfiguration` or
 `cloudflareError`) without them, as the local deployment does. **run**: `GET /admin/domains` and that refusal.
 
 `POST /admin/domains` plans a Domain: it reads the zone, records the Domain as `planned` and answers `{domain, plan}`
@@ -581,8 +582,7 @@ conflicts in `details`. Cubby edits only records it created ([ADR 0017](adr/0017
 `degraded`) and answers the Domain with `warnings`. `check-token` (on a Domain, or `POST /admin/check-token` without
 one) reports the API token's missing permissions; Email Sending off is 409 `emailSendingDisabled`.
 `POST /admin/domains/:id/remove` removes what Cubby created at Cloudflare and the Domain row, and answers `null`; a
-Domain with Addresses is 409 `domainInUse`. `DELETE /admin/domains/:id` is answered 405 ("Use POST for remove"); use
-`remove`.
+Domain with Addresses is 409 `domainInUse`. `DELETE /admin/domains/:id` does the same.
 
 `POST /admin/domains/:id/catch-all` sets or clears the Account that receives mail for unknown local parts. A Domain
 routed by Address rules has none: 422 `catchAllUnsupported`.
@@ -591,7 +591,7 @@ routed by Address rules has none: 422 `catchAllUnsupported`.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `accountId` | string | no | An Account id; `null` or absent clears the catch-all |
+| `accountId` | string | yes | An Account id, or `null` to clear the catch-all |
 
 ## Grants
 
@@ -608,8 +608,8 @@ else the User's, the owner's implicit Grant included.
 | `accountId` | string | no | One of the two is required; an Account admin must pass this |
 | `userId` | string | no | |
 
-`POST /admin/grants` creates the Grant, or changes the Role of the one the pair already has, and answers 201 either
-way. A Grant to an Account's owner is 409 `ownerGrant`. A new Grant starts subscribed to the Account's Mailboxes by
+`POST /admin/grants` creates the Grant and answers 201, or changes the Role of the one the pair already has and
+answers 200. A Grant to an Account's owner is 409 `ownerGrant`. A new Grant starts subscribed to the Account's Mailboxes by
 default (a Shared Account's all, another User's Personal Account none).
 
 #### `POST /admin/grants` body
@@ -662,10 +662,22 @@ Two kinds, with separate routes.
 
 **Share links** (`/admin/shares`) are the download links of an Account's `Share` objects. Every route takes
 `accountId` in the query and answer the Account's JMAP response as it is: `GET` a `Share/get` (`{methodResponses:
-[["Share/get", {list, notFound, state, ...}, "admin"]]}`), `DELETE /admin/shares/:id` a `Share/set` destroy. An
-unknown id is not an HTTP error: it is 200 with the id in `notDestroyed`. **run**
+[["Share/get", {list, notFound, state, ...}, "admin"]]}`), `DELETE /admin/shares/:id` a `Share/set` destroy. A
+delete of an unknown id is 404 `notFound` and writes no audit row. **run**
 
 #### `GET /admin/shares` query
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `accountId` | string | yes | |
+
+#### `GET /admin/shares/:id` query
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `accountId` | string | yes | |
+
+#### `DELETE /admin/shares/:id` query
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -700,7 +712,7 @@ outbox. Server settings are not in the contract either; the CLI README describes
 
 `GET /admin/audit` answers the 100 newest audit rows that match every filter given, newest first. There is no paging
 over HTTP: older rows are out of reach. The log records admin API writes and Object share changes, not sends, moves
-or destroys over JMAP. **run**
+or destroys over JMAP. A `since` or `until` that is not an integer is 400 `invalidArguments`. **run**
 
 #### `GET /admin/audit` query
 
@@ -709,7 +721,7 @@ or destroys over JMAP. **run**
 | `actor` | string | no | A User id |
 | `action` | string | no | `post`, `patch`, `delete`, or an action name |
 | `resourceType` | string | no | `users`, `accounts`, `grants`, ... |
-| `since` | number | no | Epoch ms, inclusive; a value that is not a number matches nothing |
+| `since` | number | no | Epoch ms, inclusive |
 | `until` | number | no | Epoch ms, exclusive |
 
 ## Metrics and versions
@@ -762,34 +774,12 @@ curl -s -H "Authorization: Bearer $AGENT_TOKEN" "$CUBBY_URL/.well-known/jmap" |
   jq -c '{username, accounts: (.accounts | map_values({name, isReadOnly}))}'
 # {"username":"triage@example.com","accounts":{"gxlsgdnuivtwy2257u7kytj5oi":{"name":"Triage agent","isReadOnly":true}}}
 curl -s -H "Authorization: Bearer $AGENT_TOKEN" "$CUBBY_URL/admin/users"
-# {"code":"forbidden","details":null,"message":"A scoped app password cannot use the admin API"}
+# {"code":"forbidden","message":"A scoped app password cannot use the admin API"}
 ```
 
 To let it file or send, give it a Grant instead of `readOnly` (`POST /admin/grants` with `role: "member"`), and to
 take it away, `DELETE /admin/app-passwords/<id>`. [building.md section 5](building.md#5-agents-through-mcp) hands such
 a password to `cubby mcp`.
-
-## Known inconsistencies
-
-What the code does today where it is uneven. Each is written down as it behaves, not as it should; any of them may
-change.
-
-- `DELETE /admin/domains/:id` is routed to the `remove` action, which refuses every method but `POST`: it answers
-  405. Use `POST /admin/domains/:id/remove`.
-- Errors come in two shapes: with `details: null` from the edge, and without `details` from the dispatch
-  ([Errors](#errors)). An unsupported method is 400 on a resource route and 405 on an action route.
-- `POST /admin/accounts/:id/undelete` on an Account that is not deleted is 409 with the code `accountDisabled`.
-- `GET /admin/audit` with a `since` or `until` that is not a number answers 200 and an empty list, not 400.
-- `DELETE /admin/shares/:id` with an unknown id answers 200 (the id is in `notDestroyed`) and still writes an audit
-  row; `DELETE /admin/object-shares/:accountId` answers 404 for an unknown share.
-- `POST /admin/domains/:id/catch-all` needs the Cloudflare credentials although it only writes the Directory, and a
-  body without `accountId` clears the catch-all.
-- `POST /admin/accounts/:id/import/start` that the Account refuses (for example a missing `host`) still creates the
-  object of an Account never used, as its first use, with no entry colo recorded.
-- `GET /admin/shares/:id` without `accountId` is not refused as a missing argument: it answers a 410
-  `application/problem+json` ("Account not found").
-- `POST /admin/grants` answers 201 when it only changes the Role of a Grant that exists.
-- An `import/start` refusal's `message` is the validator's multi-line text.
 
 ## How this page is checked
 
@@ -801,8 +791,8 @@ and fails when:
 - a route in the table no longer reaches a handler of the admin dispatch (it answers as a route of a made-up name
   does);
 - a body or query field the table marks required is no longer refused when it is left out, or the required fields
-  alone are refused (400); `import/start` (checked by the Account), setup, the dev seed and the Grant list's query
-  (one of two fields) are left out of this check;
+  alone are refused (400); setup, the dev seed and the Grant list's query (one of two fields) are left out of this
+  check;
 - the Account admin keys or the `import/start` fields stop matching `ACCOUNT_ADMIN_PATCHES` and `IMPORT_START_KEYS`.
 
 It cannot find a route the dispatch answers that no table or HTTP route names, since the dispatch in

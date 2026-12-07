@@ -15,6 +15,7 @@ import {
   cleanUp,
   cloudflareEnv,
   configureCloudflare,
+  env,
   examplePlan,
   ok,
   setup,
@@ -163,6 +164,74 @@ describe("domain removal and subdomains", () => {
     expect(removed.status).toBe(200);
     expect(calls).toEqual([]);
     expect(store.getDomain(planned.id).isErr()).toBe(true);
+  });
+
+  test("DELETE removes a Domain as the remove action does", async () => {
+    const { ctx, db, result, store } = await bootstrap();
+    configureCloudflare(store, ctx.userId as string);
+    const planned = store.addDomain("other.example", "zone-2").unwrap();
+    stubCloudflare();
+    const send = (id: string) =>
+      handleAdmin(
+        store,
+        cloudflareEnv,
+        ctx,
+        { id, method: "DELETE", resource: "domains" },
+        db
+      );
+
+    expect(await send(planned.id)).toEqual({ body: null, status: 200 });
+    expect(store.getDomain(planned.id).isErr()).toBe(true);
+    expect(store.listAudit({ resourceType: "domains" })[0]).toMatchObject({
+      action: "remove",
+      resourceId: planned.id,
+    });
+    // The setup Domain holds the Operator's Address.
+    expect(await send(result.domain.id)).toMatchObject({
+      body: { code: "domainInUse" },
+      status: 409,
+    });
+  });
+
+  test("sets and clears the catch-all without Cloudflare credentials, and requires accountId", async () => {
+    const { ctx, db, result, store } = await bootstrap();
+    const calls = stubCloudflare();
+    const catchAll = (body: Record<string, unknown>) =>
+      handleAdmin(
+        store,
+        env,
+        ctx,
+        {
+          action: "catch-all",
+          body,
+          id: result.domain.id,
+          method: "POST",
+          resource: "domains",
+        },
+        db
+      );
+
+    expect(await catchAll({ accountId: result.account.id })).toMatchObject({
+      body: { catchAllAccountId: result.account.id },
+      status: 200,
+    });
+    for (const body of [{}, { accountId: 1 }]) {
+      expect(await catchAll(body)).toEqual({
+        body: {
+          code: "invalidArguments",
+          message: "accountId is required: an Account id, or null to clear",
+        },
+        status: 400,
+      });
+    }
+    expect(store.getDomain(result.domain.id).unwrap().catchAllAccountId).toBe(
+      result.account.id
+    );
+    expect(await catchAll({ accountId: null })).toMatchObject({
+      body: { catchAllAccountId: null },
+      status: 200,
+    });
+    expect(calls).toEqual([]);
   });
 
   test("tears down zone routing only for an apex Domain whose row records enabling it", async () => {

@@ -118,12 +118,19 @@ const SAMPLES: Record<string, Record<string, unknown>> = {
     objectId: "m1",
     principalId: "p1",
   },
+  "DELETE /admin/shares/:id": { accountId: "@account" },
   "GET /admin/app-passwords": { userId: "@user" },
   "GET /admin/shares": { accountId: "@account" },
+  "GET /admin/shares/:id": { accountId: "@account" },
   "PATCH /admin/grants/:id": { role: "reader" },
   "POST /account/app-passwords": { label: "client" },
   "POST /admin/accounts": { name: "team" },
   "POST /admin/accounts/:id/import/cancel": { importId: "i1" },
+  "POST /admin/accounts/:id/import/start": {
+    host: "imap.example.com",
+    password: "secret",
+    username: "alice",
+  },
   "POST /admin/accounts/:id/move": { region: "weur" },
   "POST /admin/addresses": {
     accountId: "@account",
@@ -134,6 +141,7 @@ const SAMPLES: Record<string, Record<string, unknown>> = {
   "POST /admin/directory/restore": { from: "2026-12-01", into: "rehearsal" },
   "POST /admin/directory/switch": { into: "rehearsal" },
   "POST /admin/domains": { name: "example.org" },
+  "POST /admin/domains/:id/catch-all": { accountId: "@account" },
   "POST /admin/grants": {
     accountId: "@account",
     role: "reader",
@@ -142,11 +150,9 @@ const SAMPLES: Record<string, Record<string, unknown>> = {
   "POST /admin/users": { address: "new@example.com" },
 };
 
-// Tables this check cannot judge: fields checked by the Account's Import/set, by setup and the dev
-// seed, which run before any User exists, and a query that needs one of two fields, which a
-// required column cannot say.
+// Tables this check cannot judge: fields checked by setup and the dev seed, which run before any
+// User exists, and a query that needs one of two fields, which a required column cannot say.
 const UNCHECKED = new Set([
-  "POST /admin/accounts/:id/import/start",
   "POST /admin/setup",
   "POST /admin/dev/seed",
   "GET /admin/grants",

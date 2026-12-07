@@ -91,6 +91,7 @@ export {
   validEmailPushProperties,
 } from "./mail/email-push";
 export { mimeBuilder } from "./mail/email-build";
+export { checkImportCreate } from "./mail/import";
 export { overQuota, restoreDraft, storeMessage } from "./mail/email-store";
 export { SUBMISSION } from "./mail/identity";
 export { CUBBY_EXT } from "./mail/share";

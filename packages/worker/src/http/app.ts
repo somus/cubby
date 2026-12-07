@@ -71,7 +71,6 @@ const notJson = () =>
   Response.json(
     {
       code: "notJSON",
-      details: null,
       message: "The request content type is not application/json",
     },
     { status: 400 }
@@ -107,7 +106,7 @@ const readJsonBody = async (
   return parsed.error.status === 413
     ? problemResponse(parsed.error)
     : Response.json(
-        { code: "invalidArguments", details: null, message: "Invalid JSON" },
+        { code: "invalidArguments", message: "Invalid JSON" },
         { status: 400 }
       );
 };
@@ -200,7 +199,6 @@ const sameOriginWrites = async (
     return c.json(
       {
         code: "forbidden",
-        details: null,
         message: "Cross-origin writes are refused",
       },
       403
@@ -342,7 +340,6 @@ app.onError((fault, c) => {
   return c.json(
     {
       code: "unavailable",
-      details: null,
       message: "Service temporarily unavailable",
     },
     503,
@@ -367,7 +364,6 @@ app.post("/auth/login", async (c) => {
     return c.json(
       {
         code: "accessNotConfigured",
-        details: null,
         message: "Access is not configured",
       },
       503
@@ -378,7 +374,6 @@ app.post("/auth/login", async (c) => {
     return c.json(
       {
         code: "accessNotConfigured",
-        details: null,
         message: "Access certs URL must use HTTPS",
       },
       503
@@ -411,7 +406,6 @@ app.post("/auth/login", async (c) => {
     ? c.json(
         {
           code: "notLinked",
-          details: null,
           message: "External identity is not linked",
         },
         403
@@ -454,7 +448,6 @@ app.post("/admin/dev/seed", async (c) => {
     return c.json(
       {
         code: "forbidden",
-        details: null,
         message: "Seeding is only available in dev",
       },
       403
@@ -525,7 +518,6 @@ app.use("/admin/*", async (c, next) => {
     return c.json(
       {
         code: "forbidden",
-        details: null,
         message: "A scoped app password cannot use the admin API",
       },
       403
@@ -651,7 +643,6 @@ app.post("/jmap/ws-ticket", async (c) => {
     return c.json(
       {
         code: "forbidden",
-        details: null,
         message: "Bearer credential required",
       },
       403
@@ -668,7 +659,7 @@ app.post("/jmap/ws-ticket", async (c) => {
 app.post("/auth/logout", async (c) => {
   if (c.get("caller").kind !== "sessionToken") {
     return c.json(
-      { code: "forbidden", details: null, message: "Session token required" },
+      { code: "forbidden", message: "Session token required" },
       403
     );
   }
@@ -684,7 +675,7 @@ app.post("/auth/logout", async (c) => {
 app.all("/account/*", async (c) => {
   if (c.get("caller").kind !== "sessionToken") {
     return c.json(
-      { code: "forbidden", details: null, message: "Session token required" },
+      { code: "forbidden", message: "Session token required" },
       403
     );
   }
@@ -789,7 +780,6 @@ app.all("/admin/*", async (c) => {
     return c.json(
       {
         code: "notFound",
-        details: null,
         message: `Unknown resource ${resource}`,
       },
       404

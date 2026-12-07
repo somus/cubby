@@ -12,6 +12,7 @@ export type ConflictReason =
   | "grantCap"
   | "ownerGrant"
   | "accountDisabled"
+  | "accountNotDeleted"
   | "personalAccount"
   | "domainNotRouted"
   | "workerVersionSchema"

@@ -494,7 +494,7 @@ describe("admin authorization and writes", () => {
         method: "POST",
         resource: "grants",
       });
-    expect((await grant("reader")).status).toBeLessThan(300);
+    expect((await grant("reader")).status).toBe(201);
     const newGrants = () =>
       pendingEffects(db).filter((row) => row.kind === "newGrant");
     expect(newGrants()).toEqual([
@@ -502,7 +502,8 @@ describe("admin authorization and writes", () => {
     ]);
     db.run("DELETE FROM do_outbox");
 
-    expect((await grant("member")).status).toBeLessThan(300);
+    // A role change creates no Grant: 200, not 201.
+    expect((await grant("member")).status).toBe(200);
     expect(newGrants()).toEqual([]);
 
     expect(
@@ -1682,6 +1683,51 @@ describe("release and local-development routes", () => {
     );
   });
 
+  test("the audit list refuses a since or until that is not integer epoch milliseconds", async () => {
+    const { db, store, ctx } = await bootstrap();
+    const audit = (query: Record<string, string>) =>
+      handleAdmin(
+        store,
+        env,
+        ctx,
+        { method: "GET", query, resource: "audit" },
+        db
+      );
+    for (const query of [{ since: "yesterday" }, { until: "1.5" }]) {
+      expect(await audit(query)).toEqual({
+        body: {
+          code: "invalidArguments",
+          message: "since and until must be integer epoch milliseconds",
+        },
+        status: 400,
+      });
+    }
+    expect(
+      await audit({ since: "0", until: String(Date.now() + 1) })
+    ).toMatchObject({
+      body: [{ resourceType: "setup" }],
+      status: 200,
+    });
+  });
+
+  test("a method a resource route does not take is 405, as on an action route", async () => {
+    const { db, store, ctx } = await bootstrap();
+    for (const request of [
+      { method: "PUT", resource: "users" },
+      { method: "DELETE", resource: "worker-versions" },
+    ]) {
+      expect(
+        await handleAdmin(store, versioned("v"), ctx, request, db)
+      ).toEqual({
+        body: {
+          code: "invalidMethod",
+          message: `Unsupported method ${request.method}`,
+        },
+        status: 405,
+      });
+    }
+  });
+
   test("worker versions and the account-level token check are Operator-only", async () => {
     const { db, store, ctx } = await bootstrap();
     const member = await handleAdmin(
@@ -1834,6 +1880,21 @@ describe("release and local-development routes", () => {
     );
     expect(shares.status).toBe(200);
     expect(JSON.stringify(shares.body)).toContain('"list":[]');
+    // One share, as the list and the delete, needs the Account named.
+    for (const method of ["GET", "DELETE"]) {
+      expect(
+        await handleAdmin(
+          store,
+          accountEnv,
+          ctx,
+          { id: "s1", method, resource: "shares" },
+          db
+        )
+      ).toEqual({
+        body: { code: "invalidArguments", message: "accountId is required" },
+        status: 400,
+      });
+    }
     // Nothing to cancel or destroy either: answered here too.
     const cancel = await handleAdmin(
       store,
@@ -1861,10 +1922,67 @@ describe("release and local-development routes", () => {
       },
       db
     );
-    expect(JSON.stringify(destroyed.body)).toContain(
-      '"notDestroyed":{"s1":{"type":"notFound"}}'
-    );
+    expect(destroyed).toEqual({
+      body: { code: "notFound", message: "No such share" },
+      status: 404,
+    });
+    expect(store.listAudit({ resourceType: "shares" })).toEqual([]);
     expect(get).not.toHaveBeenCalled();
+  });
+
+  test("a share delete is audited when the Account destroyed it and 404 when it did not", async () => {
+    const { db, store, ctx, result } = await bootstrap();
+    store
+      .recordPlacement(result.account.id, {
+        at: 1,
+        colo: null,
+        continent: null,
+        via: "jmap",
+      })
+      .unwrap();
+    const answers = [
+      { destroyed: ["s1"], notDestroyed: null },
+      { destroyed: [], notDestroyed: { s2: { type: "notFound" } } },
+    ];
+    const accountEnv = {
+      ...env,
+      ACCOUNT: {
+        get: () => ({
+          jmap: () =>
+            Promise.resolve({
+              methodResponses: [["Share/set", answers.shift(), "admin"]],
+            }),
+        }),
+        idFromName: (name: string) => name,
+      },
+    } as unknown as Env;
+    const destroy = (id: string) =>
+      handleAdmin(
+        store,
+        accountEnv,
+        ctx,
+        {
+          id,
+          method: "DELETE",
+          query: { accountId: result.account.id },
+          resource: "shares",
+        },
+        db
+      );
+
+    expect(await destroy("s1")).toMatchObject({
+      body: {
+        methodResponses: [["Share/set", { destroyed: ["s1"] }, "admin"]],
+      },
+      status: 200,
+    });
+    expect(await destroy("s2")).toEqual({
+      body: { code: "notFound", message: "No such share" },
+      status: 404,
+    });
+    expect(store.listAudit({ resourceType: "shares" })).toEqual([
+      expect.objectContaining({ resourceId: "s1" }),
+    ]);
   });
 
   test("import start, status and cancel call the Account's Import methods and audit no password", async () => {
@@ -1899,6 +2017,22 @@ describe("release and local-development routes", () => {
                   description: "the Account already has an Import",
                   existingId: "i1",
                   type: "alreadyExists",
+                },
+              },
+            },
+            "admin",
+          ],
+        ],
+      },
+      {
+        methodResponses: [
+          [
+            "Import/set",
+            {
+              notCreated: {
+                start: {
+                  description: "Gmail needs an app password",
+                  type: "unsupportedProvider",
                 },
               },
             },
@@ -2000,6 +2134,14 @@ describe("release and local-development routes", () => {
       body: { code: "alreadyExists", details: { existingId: "i1" } },
       status: 409,
     });
+    // A refusal with nothing to add has no `details`.
+    expect(await post("import/start", start)).toEqual({
+      body: {
+        code: "unsupportedProvider",
+        message: "Gmail needs an app password",
+      },
+      status: 400,
+    });
     expect(await post("import/status", {})).toEqual({
       body: { imports: [{ id: "i1", status: "running" }] },
       status: 200,
@@ -2099,6 +2241,66 @@ describe("release and local-development routes", () => {
     expect(
       [result.account.id, unmapped, placed, hinted, defaulted].map(hintOf)
     ).toEqual(["weur", null, null, "apac-ne", "eeur"]);
+  });
+
+  test("an Import start the object check refuses never reaches the Account, hints it or places it", async () => {
+    const { db, store, ctx, result } = await bootstrap();
+    const get = vi.fn();
+    const accountEnv = {
+      ...env,
+      ACCOUNT: { get, idFromName: (name: string) => name },
+    } as unknown as Env;
+    const start = (body: Record<string, unknown>) =>
+      handleAdmin(
+        store,
+        accountEnv,
+        { ...ctx, entry: { colo: "MRS", continent: null } },
+        {
+          action: "import/start",
+          body,
+          id: result.account.id,
+          method: "POST",
+          resource: "accounts",
+        },
+        db
+      );
+
+    // The message is one line naming the properties, though the validator's text is several.
+    expect(await start({ password: "p" })).toEqual({
+      body: {
+        code: "invalidProperties",
+        details: { properties: ["host", "username"] },
+        message: "Invalid import: host, username",
+      },
+      status: 400,
+    });
+    expect(
+      await start({ host: "127.0.0.1", password: "p", username: "u" })
+    ).toMatchObject({
+      body: {
+        code: "invalidProperties",
+        details: { properties: ["host"] },
+        message: expect.stringMatching(/^Invalid import: host \(.+\)$/u),
+      },
+      status: 400,
+    });
+    expect(
+      await start({
+        host: "imap.example.com",
+        password: "p",
+        port: 143,
+        username: "u",
+      })
+    ).toMatchObject({
+      body: { code: "invalidProperties", details: { properties: ["port"] } },
+      status: 400,
+    });
+    expect(get).not.toHaveBeenCalled();
+    expect(store.getAccount(result.account.id).unwrap()).toMatchObject({
+      locationHint: null,
+      placement: null,
+    });
+    expect(store.listAudit({ action: "import/start" })).toEqual([]);
   });
 
   test("settings report a read-only deployment.environment", async () => {
