@@ -40,9 +40,16 @@ Permissions was chosen.
   `allow` null is today's password. It is a column of `app_passwords` (Directory migration v7, `allowJson`, NULL or a
   sorted JSON array), and as with ADR 0056 there is no edit. The field, the admin API body member and the CLI flag are
   all `allow`; the domain term is Permission, since "capability" names a JMAP capability URI throughout the code.
-- **`read` is required in v1.** A list without `read` is refused at creation (`invalidArguments`), as are an empty
-  list, an unknown name and `allow` together with `readOnly: true`. A send-only password, the cheapest case without
-  `read`, is deferred.
+- **`read` is required, except in `mail:send` alone.** Decided 2026-12-07 by the owner, amending v1, which deferred
+  a send-only password. A list without `read` is refused at creation (`invalidArguments`), as are an empty list, an
+  unknown name and `allow` together with `readOnly: true`; `["mail:send"]` is the one list without `read`. A
+  send-only password reaches SMTP submission and nothing else: it sends as any address its User may send as, by the
+  Role and `accountIds` rules every password follows, and every other route refuses it at login with `This app
+  password may only send mail` (IMAP `NO [AUTHORIZATIONFAILED]`, which is no failed login; JMAP, upload, download,
+  push and DAV 403), and the Account and the Push hub refuse it again on any entry but SMTP. Other lists without
+  `read` stay refused: organising, composing or destroying is a write to mail the credential could not see, and
+  sending over JMAP needs `mail:compose` and answers with state (the Session, a Submission's status), so a JMAP
+  send-only password is left for later.
 - **It only takes rights away.** The effective right is an intersection: the Role and Object shares of the User on an
   Account in scope (ADR 0031, read live) ∩ the ceiling of the Permissions ∩ read only when `readOnly`. A reader Grant
   with `mail:destroy` destroys nothing; a Mailbox share's `w` is kept only with `mail:organise`; an Account outside

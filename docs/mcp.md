@@ -147,7 +147,8 @@ A refusal by Permissions has the code `forbidden`: a typed tool's problem (`forb
 mail:send; the message stays a draft, Email <id>` when the Submission is refused), `update_emails`'s `notUpdated` entry
 (`{"type": "forbidden", ...}`, marking the result an error), or an `["error", {"type": "forbidden", ...}, ...]`
 response in `jmap_request`'s result. A password whose Permissions are `read` alone is refused as a read-only one is,
-with `accountReadOnly`.
+with `accountReadOnly`. A password holding `mail:send` alone sends over SMTP submission only and is refused the Session,
+so `cubby mcp` exits at start with `httpError: This app password may only send mail` (exit code 4) and offers no tool.
 
 **Least privilege.** Give the agent a password with only what its job needs, and let the tool list follow:
 

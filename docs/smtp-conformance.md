@@ -58,7 +58,7 @@ The 220 greeting and EHLO's first line name `mail.host`, the host clients dial, 
 | P8 | Limits: 50 recipients, 2 KiB command lines, 64 KiB DATA lines, 100 transactions, shorter timeouts | RFC 5321 §4.5.3; RFC 6409 §5.3 | Deviation (recipients) |
 | A1 | AUTH only over TLS, only with an app password; no unauthenticated postmaster | RFC 4954 §4, §6; RFC 6409 §4.3, §6.4 | Narrowing |
 | A2 | Three failed AUTHs end the session; failures are rate limited | RFC 4954 §4 | Interpretation |
-| A3 | A read-only app password, or a restricted one without `mail:send`, authenticates and sends as no Account: MAIL is `550 5.7.1` | RFC 6409 §6.1 | Extension |
+| A3 | A read-only app password, or a restricted one without `mail:send`, authenticates and sends as no Account: MAIL is `550 5.7.1`; one with `mail:send` alone sends here and nowhere else | RFC 6409 §6.1 | Extension |
 | E1 | The From Identity, not MAIL FROM, is the envelope sender | RFC 6409 §6.1 | Interpretation |
 | E2 | No Received trace header is added | RFC 5321 §4.4 | Deviation |
 | E3 | Recipients see the provider's Message-ID | RFC 6409 §8.3 | Deviation |
@@ -180,6 +180,8 @@ The 220 greeting and EHLO's first line name `mail.host`, the host clients dial, 
   without `mail:send` is `550 5.7.1 This app password may not send mail` at every MAIL, `<>` included, before its
   address is resolved, so the answer tells nothing of which addresses exist; the Account checks it again. With
   `mail:send`, the Role decides as for any password. The Sent copy and any DSN are the server's own writes and need no other Permission.
+  A password holding `mail:send` alone, the one set without `read`, sends here exactly as one that also holds
+  `read`; SMTP submission is the only route it reaches, every other refusing it at login.
 - Why: one rule for every protocol; a read-only credential has nothing to submit.
 
 ## Envelope and message

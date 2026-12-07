@@ -179,6 +179,12 @@ test.each([
     "/admin/app-passwords",
     { allow: ["read", "mail:organise"], label: "agent", userId: "u1" },
   ],
+  [
+    "app-password create relay --user-id u1 --allow mail:send --account a2",
+    "POST",
+    "/admin/app-passwords",
+    { accountIds: ["a2"], allow: ["mail:send"], label: "relay", userId: "u1" },
+  ],
 ] as const)("%s shapes its request", async (command, method, route, body) => {
   const result = await execute(command.split(" "));
   expect(result.stderr.mock.calls).toEqual([]);

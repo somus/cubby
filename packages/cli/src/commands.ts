@@ -1483,7 +1483,7 @@ export const runCli = async (
       }),
       "app-password": group({
         create: command(
-          "Create app password; secret returned once. --read-only makes it read every Account it reaches; --account <id>, repeatable, limits it to those Accounts; --allow <names>, comma-separated and naming read, restricts it to those Permissions. None changes later: revoke and create another",
+          "Create app password; secret returned once. --read-only makes it read every Account it reaches; --account <id>, repeatable, limits it to those Accounts; --allow <names>, comma-separated and naming read, restricts it to those Permissions, and --allow mail:send alone to SMTP submission. None changes later: revoke and create another",
           {
             account: optional(),
             allow: optional(),

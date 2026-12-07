@@ -127,7 +127,7 @@ describe("app passwords", () => {
     });
   });
 
-  test("allow names known Permissions, read among them, and never with readOnly", () => {
+  test("allow names known Permissions, read among them unless mail:send alone, and never with readOnly", () => {
     const { dir, user } = setup();
     const alice = user("alice");
     const create = (allow: string[], readOnly = false) =>
@@ -141,9 +141,39 @@ describe("app passwords", () => {
     expect(create(["read", "mail:everything"])).toBe("invalidArguments");
     expect(create([])).toBe("invalidArguments");
     expect(create(["mail:organise"])).toBe("invalidArguments");
+    expect(create(["mail:send", "mail:compose"])).toBe("invalidArguments");
     expect(create(["read"], true)).toBe("invalidArguments");
+    expect(create(["mail:send"], true)).toBe("invalidArguments");
     expect(dir.listAppPasswords(alice.userId)).toEqual([]);
     expect(create(["read"])).toBe("ok");
+  });
+
+  test("mail:send alone is the one allow without read, stored as it is", () => {
+    const { dir, user } = setup();
+    const alice = user("alice");
+    const refused = dir.createAppPassword(alice.userId, "x", H2, {
+      accountIds: null,
+      allow: ["mail:compose", "mail:send"],
+      readOnly: false,
+    });
+    expect(refused.isErr() && refused.error.description).toBe(
+      "allow must include read, unless it is mail:send alone"
+    );
+    ok(
+      dir.createAppPassword(alice.userId, "relay", H1, {
+        accountIds: null,
+        allow: ["mail:send", "mail:send"],
+        readOnly: false,
+      })
+    );
+    expect(ok(dir.verifyCredential(H1)).scope).toEqual({
+      accountIds: null,
+      allow: ["mail:send"],
+      readOnly: false,
+    });
+    expect(dir.listAppPasswords(alice.userId)[0]).toMatchObject({
+      allow: ["mail:send"],
+    });
   });
 
   test("a stored Permission this build does not know grants nothing", () => {
