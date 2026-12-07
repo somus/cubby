@@ -697,7 +697,7 @@ outbox. Server settings are not in the contract either; the CLI README describes
 
 `GET /admin/audit` answers the 100 newest audit rows that match every filter given, newest first. There is no paging
 over HTTP: older rows are out of reach. The log records admin API writes and Object share changes, not sends, moves
-or destroys over JMAP. **run**
+or destroys over JMAP. A `since` or `until` that is not an integer is 400 `invalidArguments`. **run**
 
 #### `GET /admin/audit` query
 
@@ -706,7 +706,7 @@ or destroys over JMAP. **run**
 | `actor` | string | no | A User id |
 | `action` | string | no | `post`, `patch`, `delete`, or an action name |
 | `resourceType` | string | no | `users`, `accounts`, `grants`, ... |
-| `since` | number | no | Epoch ms, inclusive; a value that is not a number matches nothing |
+| `since` | number | no | Epoch ms, inclusive |
 | `until` | number | no | Epoch ms, exclusive |
 
 ## Metrics and versions
@@ -771,7 +771,6 @@ a password to `cubby mcp`.
 What the code does today where it is uneven. Each is written down as it behaves, not as it should; any of them may
 change.
 
-- `GET /admin/audit` with a `since` or `until` that is not a number answers 200 and an empty list, not 400.
 - `DELETE /admin/shares/:id` with an unknown id answers 200 (the id is in `notDestroyed`) and still writes an audit
   row; `DELETE /admin/object-shares/:accountId` answers 404 for an unknown share.
 - `POST /admin/domains/:id/catch-all` needs the Cloudflare credentials although it only writes the Directory, and a

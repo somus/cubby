@@ -1315,6 +1315,40 @@ const checkToken = async (store: DirectoryStore, env: Env) => {
   }
 };
 
+/**
+ * `GET /admin/audit`. No `limit` or `beforeId` is passed, so the route answers the 100 newest
+ * matching rows and older ones are out of reach over HTTP, though `listAudit` pages (up to 1,000).
+ * A known gap.
+ */
+const auditList = (
+  store: DirectoryStore,
+  query: Record<string, string>
+): AdminResponse => {
+  const since = query.since ? Number(query.since) : undefined;
+  const until = query.until ? Number(query.until) : undefined;
+  if (
+    [since, until].some(
+      (value) => value !== undefined && !Number.isSafeInteger(value)
+    )
+  ) {
+    return problem(
+      400,
+      "invalidArguments",
+      "since and until must be integer epoch milliseconds"
+    );
+  }
+  return {
+    body: store.listAudit({
+      ...(query.actor ? { actorUserId: query.actor } : {}),
+      ...(query.action ? { action: query.action } : {}),
+      ...(query.resourceType ? { resourceType: query.resourceType } : {}),
+      ...(since === undefined ? {} : { since }),
+      ...(until === undefined ? {} : { until }),
+    }),
+    status: 200,
+  };
+};
+
 const list = async (
   store: DirectoryStore,
   env: Env,
@@ -1380,24 +1414,7 @@ const list = async (
       return { body: publicSettings(store, env), status: 200 };
     }
     case "audit": {
-      // No `limit` or `beforeId` is passed, so the route answers the 100 newest matching rows and
-      // older ones are out of reach over HTTP, though `listAudit` pages (up to 1,000). A known gap.
-      return {
-        body: store.listAudit({
-          ...(request.query?.actor ? { actorUserId: request.query.actor } : {}),
-          ...(request.query?.action ? { action: request.query.action } : {}),
-          ...(request.query?.resourceType
-            ? { resourceType: request.query.resourceType }
-            : {}),
-          ...(request.query?.since
-            ? { since: Number(request.query.since) }
-            : {}),
-          ...(request.query?.until
-            ? { until: Number(request.query.until) }
-            : {}),
-        }),
-        status: 200,
-      };
+      return auditList(store, request.query ?? {});
     }
     case "shares": {
       const accountId = request.query?.accountId;

@@ -1682,6 +1682,33 @@ describe("release and local-development routes", () => {
     );
   });
 
+  test("the audit list refuses a since or until that is not integer epoch milliseconds", async () => {
+    const { db, store, ctx } = await bootstrap();
+    const audit = (query: Record<string, string>) =>
+      handleAdmin(
+        store,
+        env,
+        ctx,
+        { method: "GET", query, resource: "audit" },
+        db
+      );
+    for (const query of [{ since: "yesterday" }, { until: "1.5" }]) {
+      expect(await audit(query)).toEqual({
+        body: {
+          code: "invalidArguments",
+          message: "since and until must be integer epoch milliseconds",
+        },
+        status: 400,
+      });
+    }
+    expect(
+      await audit({ since: "0", until: String(Date.now() + 1) })
+    ).toMatchObject({
+      body: [{ resourceType: "setup" }],
+      status: 200,
+    });
+  });
+
   test("a method a resource route does not take is 405, as on an action route", async () => {
     const { db, store, ctx } = await bootstrap();
     for (const request of [
