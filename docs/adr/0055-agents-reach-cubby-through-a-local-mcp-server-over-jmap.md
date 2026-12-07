@@ -1,6 +1,6 @@
 # Agents reach Cubby through a local MCP server over JMAP, as an app password
 
-Status: Partly superseded by ADR 0059, amended by ADR 0056 (decided 2026-11-03)
+Status: Partly superseded by ADR 0059, amended by ADR 0056 and ADR 0065 (decided 2026-11-03)
 
 Decided 2026-11-03 by the owner.
 
@@ -73,7 +73,9 @@ or admin (ADR 0001, ADR 0031).
   `deliveryStatus`, as any JMAP client does; `send_email` returns once the Submission is created.
 - An app password scoped to read only, to some Accounts or to some capabilities would let a person give an agent less
   than their own rights without an Agent. That is server work for a later decision. Read only and some Accounts are
-  [ADR 0056](0056-app-passwords-carry-a-fixed-scope.md) (2026-11-03); capabilities are not scoped.
+  [ADR 0056](0056-app-passwords-carry-a-fixed-scope.md) (2026-11-03); capabilities are not scoped. Amended by
+  [ADR 0065](0065-app-passwords-may-be-restricted-to-named-permissions.md) (2026-12-07): an app password may name
+  the Permissions it holds (`allow`), which each route enforces in stages; until then it reads only.
 - An Agent's Personal Account starts without an Identity; it creates one before it can send, with
   `cubby identity create` as itself (Identity/set over JMAP, its own address by default). Superseded by
   [ADR 0059](0059-a-personal-account-starts-with-its-owners-identity.md) (2026-11-27): every Personal Account starts
