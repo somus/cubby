@@ -2189,6 +2189,7 @@ export class Account extends DurableObject<Env> implements AccountRpc {
         revivedDeleted(this.#db, this.#store, message),
       role,
       ...(ctx.allow ? { allow: ctx.allow } : {}),
+      ...(ctx.readOnly === true ? { readOnly: true as const } : {}),
       sharedAccount: ctx.sharedAccount === true,
       store: this.#store,
       subscriber: subscriberOf(ctx),

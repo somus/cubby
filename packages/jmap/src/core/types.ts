@@ -290,6 +290,8 @@ export interface AccountBinding {
    * dispatcher refuses a call its method's needs are not met for, and a `/set` each object.
    */
   allow?: readonly Permission[];
+  /** A read-only app password's call (ADR 0056): a Mailbox's `myRights` keep only the read rights. */
+  readOnly?: true;
   store: AccountStore;
   /**
    * Whose `isSubscribed` Mailbox methods read and write (RFC 8621 §2, per User): the calling User's

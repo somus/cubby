@@ -70,13 +70,14 @@ export const shareeHidesBlob = (
 
 /**
  * The caller's MailboxRights on a Mailbox: their Role's (none with shares alone) and their share's,
- * within a restricted app password's ceiling (`mailboxCeiling`, ADR 0065). `mayShare` holds only
+ * within a restricted app password's ceiling (`mailboxCeiling`, ADR 0065), a read-only one's that
+ * of `read` alone (ADR 0056). `mayShare` holds only
  * while the Operator lets Users share (`sharing.objects`); a Mailbox with a role loses `x` (M3).
  */
 export const mailboxRightsOf = (
   ctx: Pick<
     MethodContext,
-    "allow" | "role" | "shares" | "sharesOnly" | "sharing"
+    "allow" | "readOnly" | "role" | "shares" | "sharesOnly" | "sharing"
   >,
   mailboxId: string,
   hasRole: boolean
@@ -87,8 +88,9 @@ export const mailboxRightsOf = (
     "Mailbox",
     mailboxId
   );
+  const allow = ctx.readOnly === true ? (["read"] as const) : ctx.allow;
   const rights = mailboxRights(
-    ctx.allow === undefined ? held : intersect(held, mailboxCeiling(ctx.allow)),
+    allow === undefined ? held : intersect(held, mailboxCeiling(allow)),
     hasRole
   );
   return ctx.sharing?.enabled === true

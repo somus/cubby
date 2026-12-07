@@ -310,6 +310,16 @@ describe("a read-only app password", () => {
       ["Mailbox/get", { accountId: alice.accountId, ids: null }, "0"],
     ]);
     expect(boxes?.[0]).toBe("Mailbox/get");
+    // Its myRights offer no write, the reader's own maySetSeen included.
+    const { list } = (boxes ?? [])[1] as {
+      list: { myRights: Record<string, boolean> }[];
+    };
+    expect(list.length).toBeGreaterThan(0);
+    for (const { myRights } of list) {
+      expect(Object.keys(myRights).filter((right) => myRights[right])).toEqual([
+        "mayReadItems",
+      ]);
+    }
     // A reader Grant on ops refuses the write in the Account; the read-only password at the edge.
     expect(await createMailbox(alice, ops, "x")).toEqual([READ_ONLY_ERROR]);
     const refusals = await Promise.all(
@@ -573,6 +583,11 @@ describe("IMAP", () => {
     const selected = await client.run("s", "SELECT INBOX");
     expect(selected).toContain("* OK [PERMANENTFLAGS ()] Flags permitted");
     expect(tagged(selected)).toBe("s OK [READ-ONLY] SELECT completed");
+    // It shows the letters it reads by, as a password restricted to `read` does.
+    expect(await client.run("mr", "MYRIGHTS INBOX")).toEqual([
+      '* MYRIGHTS "INBOX" lr',
+      "mr OK MYRIGHTS completed",
+    ]);
     // A body FETCH reads as BODY.PEEK does: the message stays unseen.
     expect(tagged(await client.run("b", "FETCH 1 BODY[]"))).toBe(
       "b OK FETCH completed"

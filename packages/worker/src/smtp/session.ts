@@ -32,7 +32,7 @@ import { attemptLogin } from "../mail-session/login";
 import { DataBuffer } from "../mail-session/memory";
 import { closeConnection, faultOf, readWithin } from "../mail-session/session";
 import type { MailTransport } from "../mail-session/transport";
-import { SMTP_CONTRACT } from "./ops";
+import { NO_SEND_PERMISSION, SMTP_CONTRACT } from "./ops";
 import type {
   SmtpOp,
   SmtpParameters,
@@ -142,12 +142,11 @@ const replyLine = (line: string): Uint8Array => {
 
 /**
  * Only a member or admin sends as an Account (ADR 0001): a Grant of either role, its owner's
- * implicit one included, so never a read-only app password (ADR 0056), nor a restricted one
- * without mail:send (ADR 0065).
+ * implicit one included, so never a read-only app password (ADR 0056). A restricted one without
+ * mail:send (ADR 0065) is refused at MAIL before any address is resolved (`#mailRefusal`).
  */
 const maySend = (caller: VerifiedCaller, accountId: string): boolean =>
-  (caller.scope?.allow?.includes("mail:send") ?? true) &&
-  (caller.roles[accountId] === "member" || caller.roles[accountId] === "admin");
+  caller.roles[accountId] === "member" || caller.roles[accountId] === "admin";
 
 export class SmtpSession {
   readonly #transport: MailTransport;
@@ -611,7 +610,10 @@ export class SmtpSession {
     return accountId !== null && maySend(caller, accountId) ? accountId : null;
   }
 
-  /** MAIL's refusals before any call: the session's state and caps, and SIZE. */
+  /**
+   * MAIL's refusals before any call: the session's state and caps, an app password without
+   * mail:send whatever the address, and SIZE.
+   */
   #mailRefusal(parameters: MailParameters): Uint8Array | null {
     if (this.#caller === null) {
       return reply(530, "5.7.0", "Authentication required");
@@ -621,6 +623,9 @@ export class SmtpSession {
     }
     if (this.#transactions >= LIMITS.transactions) {
       throw new CloseError(421, "4.7.0", "Too many transactions");
+    }
+    if (this.#caller.scope?.allow?.includes("mail:send") === false) {
+      return reply(550, "5.7.1", NO_SEND_PERMISSION);
     }
     return (parameters.size ?? 0) > SMTP_SIZE
       ? reply(552, "5.3.4", "Message size exceeds the limit")

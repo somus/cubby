@@ -21,6 +21,7 @@ import type {
   InternalContext,
 } from "../contracts";
 import { hashAddress } from "../inbound/common";
+import { NO_SEND_PERMISSION } from "../smtp/ops";
 import type {
   SmtpOp,
   SmtpPreflightResult,
@@ -57,14 +58,20 @@ const refuse = (
 });
 
 /**
- * Only a member or admin sends as an Account (ADR 0001): a Grant of either role, its owner's
- * implicit one included. A reader, a read-only app password (ADR 0056), a restricted one without
- * mail:send (ADR 0065), or a caller reaching it by Object shares alone, never does.
+ * Why the caller may not send as the Account, or null. Only a member or admin sends (ADR 0001): a
+ * Grant of either role, its owner's implicit one included. A reader, a read-only app password
+ * (ADR 0056), or a caller reaching it by Object shares alone, never does; a restricted one without
+ * mail:send (ADR 0065) is told it lacks the Permission, as the session's MAIL tells it.
  */
-const maySend = (ctx: InternalContext): boolean =>
-  ctx.readOnly !== true &&
-  (ctx.allow?.includes("mail:send") ?? true) &&
-  (ctx.role === "member" || ctx.role === "admin");
+const sendRefusal = (ctx: InternalContext): SmtpRefusal | null => {
+  if (ctx.allow?.includes("mail:send") === false) {
+    return refuse("forbidden", NO_SEND_PERMISSION);
+  }
+  return ctx.readOnly !== true &&
+    (ctx.role === "member" || ctx.role === "admin")
+    ? null
+    : refuse("forbidden", "you may not send as this Account");
+};
 
 const SUSPENDED = "sending is suspended for this Account";
 const BUDGET_SPENT = "recipient budget reached";
@@ -93,8 +100,9 @@ export const smtpPreflight = (
   op: PreflightOp,
   now: number
 ): SmtpPreflightResult => {
-  if (!maySend(ctx)) {
-    return refuse("forbidden", "you may not send as this Account");
+  const refused = sendRefusal(ctx);
+  if (refused !== null) {
+    return refused;
   }
   if (op.mailFrom !== undefined) {
     const mailFrom = checkSmtpMailFrom(op.mailFrom, settings.addresses);
@@ -224,8 +232,9 @@ const checkSubmit = (
   | SmtpRefusal
   | { duplicate: true; submissionId: string } => {
   const { store, db, settings, now } = deps;
-  if (!maySend(deps.ctx)) {
-    return refuse("forbidden", "you may not send as this Account");
+  const refused = sendRefusal(deps.ctx);
+  if (refused !== null) {
+    return refused;
   }
   if (!wellFormed(op)) {
     return refuse("invalid", "invalid submission");
