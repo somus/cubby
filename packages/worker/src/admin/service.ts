@@ -1089,7 +1089,7 @@ const workerVersions = (
   }
   if (request.method !== "POST") {
     return problem(
-      400,
+      405,
       "invalidMethod",
       `Unsupported method ${request.method}`
     );
@@ -1138,7 +1138,12 @@ const refusal = (refused: JsonObject, method: string): AdminResponse => {
     typeof refused.description === "string"
       ? refused.description
       : `${method} refused the Import`;
-  return problem(REFUSAL_STATUS[type] ?? 400, type, description, details);
+  return problem(
+    REFUSAL_STATUS[type] ?? 400,
+    type,
+    description,
+    Object.keys(details).length > 0 ? details : undefined
+  );
 };
 
 /** The first method response's arguments, or a problem for an error or a refused object. */
@@ -2391,7 +2396,7 @@ const execute = async (
   if (request.method === "DELETE") {
     return remove(store, env, ctx, request, db);
   }
-  return problem(400, "invalidMethod", `Unsupported method ${request.method}`);
+  return problem(405, "invalidMethod", `Unsupported method ${request.method}`);
 };
 
 export const handleAdmin = async (

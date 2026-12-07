@@ -1682,6 +1682,24 @@ describe("release and local-development routes", () => {
     );
   });
 
+  test("a method a resource route does not take is 405, as on an action route", async () => {
+    const { db, store, ctx } = await bootstrap();
+    for (const request of [
+      { method: "PUT", resource: "users" },
+      { method: "DELETE", resource: "worker-versions" },
+    ]) {
+      expect(
+        await handleAdmin(store, versioned("v"), ctx, request, db)
+      ).toEqual({
+        body: {
+          code: "invalidMethod",
+          message: `Unsupported method ${request.method}`,
+        },
+        status: 405,
+      });
+    }
+  });
+
   test("worker versions and the account-level token check are Operator-only", async () => {
     const { db, store, ctx } = await bootstrap();
     const member = await handleAdmin(
@@ -1908,6 +1926,22 @@ describe("release and local-development routes", () => {
       },
       {
         methodResponses: [
+          [
+            "Import/set",
+            {
+              notCreated: {
+                start: {
+                  description: "Gmail needs an app password",
+                  type: "unsupportedProvider",
+                },
+              },
+            },
+            "admin",
+          ],
+        ],
+      },
+      {
+        methodResponses: [
           ["Import/get", { list: [{ id: "i1", status: "running" }] }, "admin"],
         ],
       },
@@ -1999,6 +2033,14 @@ describe("release and local-development routes", () => {
     expect(await post("import/start", start)).toMatchObject({
       body: { code: "alreadyExists", details: { existingId: "i1" } },
       status: 409,
+    });
+    // A refusal with nothing to add has no `details`.
+    expect(await post("import/start", start)).toEqual({
+      body: {
+        code: "unsupportedProvider",
+        message: "Gmail needs an app password",
+      },
+      status: 400,
     });
     expect(await post("import/status", {})).toEqual({
       body: { imports: [{ id: "i1", status: "running" }] },

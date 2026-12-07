@@ -420,14 +420,21 @@ describe("admin and account writes from browsers", () => {
       method: "POST",
     });
     expect(plain.status).toBe(400);
-    expect(await plain.json()).toMatchObject({ code: "notJSON" });
+    // The edge's problems have the dispatch's shape: no `details` when there are none.
+    expect(await plain.json()).toEqual({
+      code: "notJSON",
+      message: "The request content type is not application/json",
+    });
     const foreign = await h.request("/admin/grants", authorization, {
       body: "{}",
       headers: { origin: "https://attacker.example" },
       method: "POST",
     });
     expect(foreign.status).toBe(403);
-    expect(await foreign.json()).toMatchObject({ code: "forbidden" });
+    expect(await foreign.json()).toEqual({
+      code: "forbidden",
+      message: "Cross-origin writes are refused",
+    });
   });
 
   test("a body-less form post with no fields reaches no action", async () => {

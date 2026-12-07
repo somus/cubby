@@ -213,7 +213,6 @@ export const unauthorized = async (
   return Response.json(
     {
       code: success ? "unauthorized" : "rateLimit",
-      details: null,
       message: success
         ? "Missing or invalid credential"
         : "Too many authentication failures",

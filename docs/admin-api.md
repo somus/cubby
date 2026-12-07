@@ -22,8 +22,8 @@ response by the fields you need, ignore fields you do not know, and match an err
 
 Most likely to change, from the [roadmap](../README.md#roadmap) and the
 [known inconsistencies](#known-inconsistencies): the audit log (it gains sends, moves and destroys, and has no paging
-over HTTP today), app password scopes (`allow`, enforced on every route), Shared Account management (planned from JMAP and MCP as
-well), and the error shape (two forms today, see [Errors](#errors)).
+over HTTP today), app password scopes (`allow`, enforced on every route), and Shared Account management (planned from
+JMAP and MCP as well).
 
 ## Calling it
 
@@ -90,17 +90,17 @@ alarm continues. Every response carries an `X-Request-Id`, which the audit log r
 
 ### Errors
 
-An error is JSON with an HTTP status and a `code`, in one of two forms:
+An error is JSON with an HTTP status, a `code` and a `message`, and `details` only when there is something
+in it (the conflicts of a Domain plan, the properties an Import refused):
 
 ```json
 {"code": "notFound", "message": "unknown User x1"}
-{"code": "unauthorized", "details": null, "message": "Missing or invalid credential"}
+{"code": "alreadyExists", "details": {"existingId": "i1"}, "message": "the Account already has an Import"}
 ```
 
-The first comes from the admin dispatch inside the Directory and has `details` only when there is something in it
-(the conflicts of a Domain plan, the properties an Import refused). The second, with `details: null`, comes from the
-Worker's edge before the dispatch: 401 `unauthorized`, 429 `rateLimit`, 400 `notJSON`, 400 `invalidArguments`
-("Invalid JSON"), 403 `forbidden` (cross-origin, scoped password, session token required), and 503 `unavailable`.
+The admin dispatch inside the Directory and the Worker's edge before it answer the same shape. The edge answers 401
+`unauthorized`, 429 `rateLimit`, 400 `notJSON`, 400 `invalidArguments` ("Invalid JSON"), 403 `forbidden`
+(cross-origin, scoped password, session token required), and 503 `unavailable`.
 A refusal of the Durable Object itself (a frozen Directory during a switch, a migration) is an
 `application/problem+json` body (`{"detail", "status", "type": "about:blank"}`), 503 with `Retry-After: 2`.
 
@@ -110,16 +110,13 @@ Common codes:
 |---|---|---|
 | 400 | `invalidArguments` | A required field is missing or has the wrong type, or a query argument is missing |
 | 400 | `notJSON` | The body is not typed `application/json` |
-| 400 | `invalidMethod` | A method the resource does not take (`PUT /admin/users`) |
 | 401 | `unauthorized` | No credential, or an unknown, revoked or expired one; carries `WWW-Authenticate: Basic realm="cubby", Bearer realm="cubby"` |
 | 403 | `forbidden` | The credential's User may not do this, or a scoped password, or a cross-origin write |
 | 404 | `notFound` | An unknown record (`unknown User x1`), resource (`Unknown resource x`) or action (`Unknown action x`) |
-| 405 | `invalidMethod` | A method an action route does not take (`GET /admin/accounts/:id/hold`: "Use POST for hold") |
+| 405 | `invalidMethod` | A method the route does not take (`PUT /admin/users`, or `GET /admin/accounts/:id/hold`: "Use POST for hold") |
 | 409 | various | A state conflict: `duplicateAddress`, `alreadySetup`, `accountDisabled`, `personalAccount`, `ownerGrant`, `moveInProgress`, `grantTargetMismatch`, `idempotencyMismatch`, ... |
 | 429 | `rateLimit` | More than 10 failed authentications a minute from one IP; `Retry-After: 60` |
 | 501, 502, 503 | `metricsNotConfigured`, `accountProtocolError`, `cloudflareUnavailable`, `unavailable` | A dependency is missing or failed; `Retry-After: 1` on a lost Durable Object call |
-
-Unsupported methods are not uniform: a resource route answers 400 `invalidMethod`, an action route 405.
 
 ### Idempotency
 
@@ -762,7 +759,7 @@ curl -s -H "Authorization: Bearer $AGENT_TOKEN" "$CUBBY_URL/.well-known/jmap" |
   jq -c '{username, accounts: (.accounts | map_values({name, isReadOnly}))}'
 # {"username":"triage@example.com","accounts":{"gxlsgdnuivtwy2257u7kytj5oi":{"name":"Triage agent","isReadOnly":true}}}
 curl -s -H "Authorization: Bearer $AGENT_TOKEN" "$CUBBY_URL/admin/users"
-# {"code":"forbidden","details":null,"message":"A scoped app password cannot use the admin API"}
+# {"code":"forbidden","message":"A scoped app password cannot use the admin API"}
 ```
 
 To let it file or send, give it a Grant instead of `readOnly` (`POST /admin/grants` with `role: "member"`), and to
@@ -774,8 +771,6 @@ a password to `cubby mcp`.
 What the code does today where it is uneven. Each is written down as it behaves, not as it should; any of them may
 change.
 
-- Errors come in two shapes: with `details: null` from the edge, and without `details` from the dispatch
-  ([Errors](#errors)). An unsupported method is 400 on a resource route and 405 on an action route.
 - `POST /admin/accounts/:id/undelete` on an Account that is not deleted is 409 with the code `accountDisabled`.
 - `GET /admin/audit` with a `since` or `until` that is not a number answers 200 and an empty list, not 400.
 - `DELETE /admin/shares/:id` with an unknown id answers 200 (the id is in `notDestroyed`) and still writes an audit
