@@ -666,6 +666,31 @@ const conflict = (reason: ConflictReason, description: string) =>
 const invalid = (description: string) =>
   Result.err(new InvalidArguments({ description }));
 
+/**
+ * The `allow` an app password is created with, deduplicated and sorted: known Permissions, `read`
+ * among them, and not with `readOnly` (ADR 0065). Null is unrestricted.
+ */
+const checkedAllow = (
+  given: readonly string[] | null,
+  readOnly: boolean
+): Result<Permission[] | null, InvalidArguments> => {
+  if (given === null) {
+    return Result.ok(null);
+  }
+  const unknown = given.find((name) => !isPermission(name));
+  if (unknown !== undefined) {
+    return invalid(`unknown Permission ${unknown}`);
+  }
+  const allow = [...new Set(given)].filter(isPermission).toSorted();
+  if (!allow.includes("read")) {
+    return invalid("allow must include read");
+  }
+  if (readOnly) {
+    return invalid("allow and readOnly cannot both be set");
+  }
+  return Result.ok(allow);
+};
+
 /** UTC day `YYYY-MM-DD` of an epoch-ms time. */
 export const utcDay = (time: number): string =>
   new Date(time).toISOString().slice(0, 10);
@@ -2502,22 +2527,11 @@ export class DirectoryStore {
         }
         accountIds.sort();
       }
-      const given = scope.allow ?? null;
-      const unknown = given?.find((name) => !isPermission(name));
-      if (unknown !== undefined) {
-        return invalid(`unknown Permission ${unknown}`);
+      const checked = checkedAllow(scope.allow ?? null, scope.readOnly);
+      if (checked.isErr()) {
+        return Result.err(checked.error);
       }
-      const allow =
-        given === null ? null : [...new Set(given)].filter(isPermission);
-      if (allow !== null) {
-        if (!allow.includes("read")) {
-          return invalid("allow must include read");
-        }
-        if (scope.readOnly) {
-          return invalid("allow and readOnly cannot both be set");
-        }
-        allow.sort();
-      }
+      const allow = checked.value;
       const id = this.newId();
       const createdAt = this.now();
       this.db.run(
