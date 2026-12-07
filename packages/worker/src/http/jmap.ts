@@ -912,36 +912,45 @@ const dispatchCalls = async (
     }
     return null;
   };
-  for (const [name, args, callId] of input.methodCalls) {
-    const restricted =
-      EDGE_METHODS.has(name) || Object.hasOwn(PUSH_METHODS, name)
-        ? restrictedDenial(name, caller)
-        : null;
+  /**
+   * Answers a call the edge or the Push hub owns, a restricted app password held to its Permissions
+   * first (F4); false when the call is an Account's.
+   */
+  const answerOwn = async (call: Invocation): Promise<boolean> => {
+    const [name, , callId] = call;
+    const edge = EDGE_METHODS.has(name);
+    if (!(edge || Object.hasOwn(PUSH_METHODS, name))) {
+      return false;
+    }
+    const restricted = restrictedDenial(name, caller);
     if (restricted) {
       record(["error", restricted, callId]);
-      continue;
+      return true;
     }
-    if (EDGE_METHODS.has(name)) {
+    if (edge) {
       recordOwn(
         await edgeResponse(
           { caller, ctx, env, using: input.using },
-          [name, args, callId],
+          call,
           resolveCall
         )
       );
-      continue;
+      return true;
     }
-    if (Object.hasOwn(PUSH_METHODS, name)) {
-      const { createdIds: next, response } = await runPushCall(
-        push,
-        input.using,
-        [name, args, callId],
-        resolveCall,
-        createdIds
-      );
-      ran = true;
-      recordOwn(response);
-      createdIds = next;
+    const { createdIds: next, response } = await runPushCall(
+      push,
+      input.using,
+      call,
+      resolveCall,
+      createdIds
+    );
+    ran = true;
+    recordOwn(response);
+    createdIds = next;
+    return true;
+  };
+  for (const [name, args, callId] of input.methodCalls) {
+    if (await answerOwn([name, args, callId])) {
       continue;
     }
     if (

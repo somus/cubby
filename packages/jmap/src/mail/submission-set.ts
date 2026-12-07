@@ -4,7 +4,7 @@ import {
   messageBounds,
   parseDelivery,
 } from "@cubby/mime";
-import type { DeliveryRecord } from "@cubby/model";
+import type { DeliveryRecord, Permission } from "@cubby/model";
 import { Panic, Result } from "@cubby/result";
 import {
   checkRecipientCount,
@@ -500,13 +500,15 @@ const createOne = async (
 /**
  * The onSuccess requests keyed by an existing EmailSubmission id, for an update or destroy of
  * it in this call (RFC 8621 §7.5). `#creationId` keys belong to the creates, which apply them.
+ * `needs` is what the operation on the Submission itself asks of a restricted app password.
  */
 const effectsFor = (
   ctx: MethodContext,
   input: SetInput,
-  id: string
+  id: string,
+  needs: readonly Permission[] = []
 ): Result<SubmissionEmailEffects, JmapError> => {
-  const refused = onSuccessRefusal(ctx, input, id);
+  const refused = lacking(ctx.allow, needs) ?? onSuccessRefusal(ctx, input, id);
   if (refused !== null) {
     return Result.err(refused);
   }
@@ -828,17 +830,12 @@ export const submissionSet = async (
   }
   const updated: Record<string, null> = {};
   const notUpdated: Record<string, JmapError> = {};
-  const updateRefused = lacking(ctx.allow, SUBMISSION_SET_NEEDS.update);
   for (const [rawId, patch] of Object.entries(input.update ?? {})) {
-    if (updateRefused !== null) {
-      notUpdated[rawId] = updateRefused;
-      continue;
-    }
     const id = resolveId(ctx, rawId);
     const effects: Result<SubmissionEmailEffects, JmapError> =
       id === null
         ? Result.err(jmapError("notFound"))
-        : effectsFor(ctx, input, id);
+        : effectsFor(ctx, input, id, SUBMISSION_SET_NEEDS.update);
     const result: Result<void, JmapError> =
       id === null || effects.isErr()
         ? Result.err(effects.isErr() ? effects.error : jmapError("notFound"))
