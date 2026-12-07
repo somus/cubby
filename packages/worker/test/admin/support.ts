@@ -158,3 +158,91 @@ export const makeDomainReady = (store: DirectoryStore, domainId: string) => {
     ).toBe(true);
   }
 };
+
+/**
+ * The dispatch's answer to `METHOD /admin/...` on a fresh bootstrap with Cloudflare configured,
+ * split as the Worker's HTTP layer splits a path. A path parameter names the bootstrap's own record,
+ * (and a Grant of the Operator on a Shared Account), so a lookup by id finds one; any other is `x1`. In a body or query, the values `@user` and
+ * `@account` stand for the Operator's id and their Account's.
+ */
+export const dispatch = async (
+  method: string,
+  route: string,
+  request: { body?: unknown; query?: Record<string, string> } = {}
+) => {
+  const { ctx, db, result, store } = await bootstrap();
+  configureCloudflare(store, result.user.id);
+  const team = store.createSharedAccount({ name: "team" }).unwrap();
+  const { grant } = store.grant(result.user.id, team.id, "reader").unwrap();
+  const ids: Record<string, string> = {
+    accounts: result.account.id,
+    addresses: "operator@example.com",
+    domains: result.domain.id,
+    grants: grant.id ?? "",
+    users: result.user.id,
+  };
+  const [resource = "", id, ...actions] = route
+    .split("/")
+    .slice(2)
+    .map((segment, i, all) =>
+      segment.startsWith(":") ? (ids[all[i - 1] ?? ""] ?? "x1") : segment
+    );
+  const named: Record<string, string> = {
+    "@account": result.account.id,
+    "@user": result.user.id,
+  };
+  const fill = <T>(values: T): T =>
+    typeof values === "object" && values !== null
+      ? (Object.fromEntries(
+          Object.entries(values).map(([key, value]) => [
+            key,
+            typeof value === "string" ? (named[value] ?? value) : value,
+          ])
+        ) as T)
+      : values;
+  return await handleAdmin(
+    store,
+    cloudflareEnv,
+    ctx,
+    {
+      body: fill(request.body),
+      method,
+      query: fill(request.query ?? {}),
+      resource,
+      ...(id === undefined ? {} : { id }),
+      ...(actions.length > 0 ? { action: actions.join("/") } : {}),
+    },
+    db
+  );
+};
+
+const NO_ROUTE = "no-such-route";
+
+/**
+ * Whether `METHOD /admin/...` reaches a handler of the admin dispatch: a route the dispatch does not
+ * know answers as a route of a name no route has does, that name aside, whatever its error says.
+ */
+export const reachesHandler = async (
+  method: string,
+  route: string
+): Promise<boolean> => {
+  stubCloudflare();
+  // `/admin/dev/seed` has an HTTP route of its own, which names the resource `dev-seed`.
+  const segments = route
+    .replace(/^\/admin\/dev\/seed$/u, "/admin/dev-seed")
+    .split("/");
+  const last = segments.findLastIndex(
+    (segment) => segment !== "" && !segment.startsWith(":")
+  );
+  const name = segments[last] ?? "";
+  const answer = async (path: string) =>
+    JSON.stringify(
+      // The Directory routes check their target before their action.
+      await dispatch(method, path, { body: { into: "rehearsal" } }).catch(
+        String
+      )
+    );
+  const known = await answer(segments.join("/"));
+  const unknown = await answer(segments.with(last, NO_ROUTE).join("/"));
+  return known !== unknown.replaceAll(NO_ROUTE, name);
+};

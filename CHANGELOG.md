@@ -6,6 +6,12 @@ Before 1.0, a minor version may break compatibility.
 
 ## [Unreleased]
 
+- For builders: `docs/admin-api.md` describes the admin HTTP API (`/admin/*`, `/account/*`): every route, who may
+  call it and with which credential, its body and query fields, its answers and errors, idempotency and what is
+  delayed or destructive, with a worked example run against a local deployment. It is documented, not promised:
+  the admin API stays outside the contract (`docs/building.md` section 8). A test fails when the route list or a
+  table's required fields stop matching what the Worker answers.
+
 ## [0.1.1] - 2026-12-06
 
 - For builders: `docs/mcp.md` documents every MCP tool's inputs, results, errors and the app password it needs, and

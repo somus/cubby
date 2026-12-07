@@ -41,6 +41,8 @@ Writing a client, a script or an agent against a deployment.
   which limits will I hit?
 - [mcp.md](mcp.md): what does each MCP tool take and return, which app password does it need, and what can I depend
   on?
+- [admin-api.md](admin-api.md): which admin HTTP routes are there, who may call each, and what do they take and
+  return?
 - [examples/jmap-inbox](../examples/jmap-inbox/): what does a first complete JMAP task look like with `fetch` alone?
 - [examples/mcp-inbox-agent](../examples/mcp-inbox-agent/): what do an agent's instructions, MCP host config and
   credential look like for triaging an inbox safely?

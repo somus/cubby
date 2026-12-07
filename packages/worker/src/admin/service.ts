@@ -89,7 +89,8 @@ const idempotencyInFlight = new Map<
   { fingerprint: string; promise: Promise<AdminResponse> }
 >();
 const ROLES = new Set<Role>(["reader", "member", "admin"]);
-const ACCOUNT_ADMIN_PATCHES = new Set([
+/** The Account keys an admin of the Account may patch; docs/admin-api.md lists them. */
+export const ACCOUNT_ADMIN_PATCHES = new Set([
   "displayName",
   "undoWindowSeconds",
   "spamThresholds",
@@ -1104,7 +1105,7 @@ const workerVersions = (
 };
 
 /** The properties `import/start` passes to Import/set create; the password is never echoed. */
-const IMPORT_START_KEYS = new Set([
+export const IMPORT_START_KEYS = new Set([
   "host",
   "port",
   "username",
