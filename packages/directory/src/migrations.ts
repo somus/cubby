@@ -256,8 +256,18 @@ const v6: Migration = {
   version: 6,
 };
 
+/**
+ * Restricted app passwords (ADR 0065): `allowJson`, when set, is the sorted JSON array of the only
+ * Permissions the password holds. Existing passwords keep every right their scope left them. A
+ * schema change alone, so it fits any wake.
+ */
+const v7: Migration = {
+  statements: ["ALTER TABLE app_passwords ADD COLUMN allowJson TEXT"],
+  version: 7,
+};
+
 /** Every migration in version order. Append only; never edit a released version. */
-const MIGRATIONS: readonly Migration[] = [v1, v2, v3, v4, v5, v6];
+const MIGRATIONS: readonly Migration[] = [v1, v2, v3, v4, v5, v6, v7];
 
 /** The version this build migrates to. */
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0;
@@ -271,9 +281,14 @@ export const schemaVersion = (db: Db): number =>
 /**
  * Applies pending migrations in order, each in its own transaction, recording `meta.schema_version`.
  * A failing migration throws and leaves the Directory at the last good version. Returns the version reached.
+ * `target` stops at an earlier version, for the migrations bench.
  */
-export const migrate = (db: Db): number =>
+export const migrate = (
+  db: Db,
+  target: number = LATEST_SCHEMA_VERSION
+): number =>
   applyMigrations(db, MIGRATIONS, {
     ...SCHEMA_VERSION,
     from: schemaVersion(db),
+    target,
   });

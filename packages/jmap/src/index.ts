@@ -45,6 +45,7 @@ export type {
   Limits,
   MethodContext,
   MethodDefinition,
+  MethodNeeds,
   MethodResult,
   MimeBuilder,
   PreparedImports,
@@ -52,6 +53,7 @@ export type {
   RemoteAccount,
   StreamedMessage,
 } from "./core/types";
+export { READ_NEEDS } from "./core/types";
 export { bufferedLimits, MAX_DATA_SOURCES } from "./mail/blob";
 export { CONTACTS } from "./contacts/address-book";
 export { CALENDARS, CALENDARS_PARSE } from "./calendars/calendar";
@@ -84,6 +86,7 @@ export {
 export { mimeBuilder } from "./mail/email-build";
 export { overQuota, restoreDraft, storeMessage } from "./mail/email-store";
 export { SUBMISSION } from "./mail/identity";
+export { CUBBY_EXT } from "./mail/share";
 export { MAIL_SHARE } from "./mail/sharing";
 export { MAX_SIEVE_NAME_BYTES } from "./mail/sieve";
 export {

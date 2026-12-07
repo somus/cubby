@@ -8,7 +8,6 @@ import {
 } from "@cubby/directory";
 import type {
   AccountView,
-  AppPasswordScope,
   Audited,
   Db,
   DirectoryStore,
@@ -132,15 +131,29 @@ const grantNamed = (
 const boolean = (body: JsonObject, key: string): boolean | undefined =>
   typeof body[key] === "boolean" ? body[key] : undefined;
 
+/** Null, or a list of strings. */
+const strings = (value: unknown): value is string[] | null =>
+  value === null ||
+  (Array.isArray(value) && value.every((item) => typeof item === "string"));
+
 /**
- * An app password create's fields: its User and label, and its scope (ADR 0056), read only and
- * the only Accounts it reaches, both fixed for its life.
+ * An app password create's fields: its User and label, and its scope (ADR 0056, ADR 0065), read
+ * only, the only Accounts it reaches and the only Permissions it holds, all fixed for its life. The
+ * Directory checks the names.
  */
 const appPasswordInput = (
   body: JsonObject,
   userId: string | null
 ):
-  | { userId: string; label: string; scope: AppPasswordScope }
+  | {
+      userId: string;
+      label: string;
+      scope: {
+        readOnly: boolean;
+        accountIds: string[] | null;
+        allow: string[] | null;
+      };
+    }
   | AdminResponse => {
   const label = string(body, "label");
   if (!(userId && label)) {
@@ -148,20 +161,13 @@ const appPasswordInput = (
   }
   const readOnly = body.readOnly ?? false;
   const accountIds = body.accountIds ?? null;
-  const ids =
-    accountIds === null ||
-    (Array.isArray(accountIds) &&
-      accountIds.every((id) => typeof id === "string"));
-  return typeof readOnly === "boolean" && ids
-    ? {
-        label,
-        scope: { accountIds: accountIds as string[] | null, readOnly },
-        userId,
-      }
+  const allow = body.allow ?? null;
+  return typeof readOnly === "boolean" && strings(accountIds) && strings(allow)
+    ? { label, scope: { accountIds, allow, readOnly }, userId }
     : problem(
         400,
         "invalidArguments",
-        "readOnly must be a boolean and accountIds a list of Account ids"
+        "readOnly must be a boolean, and accountIds and allow lists of names"
       );
 };
 

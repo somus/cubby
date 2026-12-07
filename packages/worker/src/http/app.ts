@@ -1,4 +1,5 @@
 /* oxlint-disable node/callback-return -- Hono next() is awaited before response headers are finalized */
+import { writesNothing } from "@cubby/directory";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { cors } from "hono/cors";
@@ -723,7 +724,7 @@ const davRoute = async (c: Context<HttpEnv>): Promise<Response> => {
       accountId,
       displayName: caller.displayName || caller.primaryAddress,
       freeBusy: outboxFreeBusy(c.env, ctx, caller),
-      readOnly: caller.scope?.readOnly === true,
+      readOnly: writesNothing(caller.scope),
     },
     async (op) => {
       const result = await rpc.dav(ctx, {

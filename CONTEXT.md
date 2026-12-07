@@ -16,8 +16,12 @@ A set of Mailboxes and Emails with its own change history; what JMAP calls an ac
 _Avoid_: mailbox (as a whole inbox), tenant
 
 **App password**:
-A revocable credential issued to a User for one client, used by third-party clients instead of the User's main login. It may carry a scope, fixed when it is made, that only takes rights away: read only (it writes nothing, not even its own `$seen`), and the only Accounts it reaches.
+A revocable credential issued to a User for one client, used by third-party clients instead of the User's main login. It may carry a scope, fixed when it is made, that only takes rights away: read only (it writes nothing, not even its own `$seen`), the only Accounts it reaches, and the only Permissions it holds (`allow`, a restricted app password).
 _Avoid_: API key, token
+
+**Permission**:
+One kind of thing a restricted app password may do with the rights its User already has: `read`, `mail:organise`, `mail:compose`, `mail:destroy`, `mail:send`, `contacts:write`, `calendars:write` or `manage`. A password names its Permissions in `allow`, `read` always among them; it never gains a right its Role or Object shares do not give.
+_Avoid_: capability (reserve for a JMAP capability URI), scope (the whole of what a password keeps), right (reserve for JMAP `myRights`)
 
 **External identity**:
 The email a User's identity provider presents through Cloudflare Access; the only way a human logs in to our client.

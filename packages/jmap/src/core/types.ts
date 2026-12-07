@@ -1,5 +1,5 @@
 // The context every method runs in, and what the caller (the Account Durable Object) supplies.
-import type { DeliveryRecord, Role } from "@cubby/model";
+import type { DeliveryRecord, Permission, Role } from "@cubby/model";
 import type { Result } from "@cubby/result";
 import type {
   AccountStore,
@@ -524,12 +524,32 @@ export type Args = Record<string, unknown>;
 export type MethodResult = Result<Args, JmapError>;
 
 /**
+ * The Permissions a restricted app password needs for a call (ADR 0065): `all` of them for any
+ * call; one of `any` when given; for a `/set`, what each `create`, `update` and `destroy` adds, per
+ * object; and what `when` adds for each argument or property a call sets. Data only for now: a
+ * restricted password writes nothing until each route enforces it.
+ */
+export interface MethodNeeds {
+  readonly all: readonly Permission[];
+  readonly any?: readonly Permission[];
+  readonly create?: readonly Permission[];
+  readonly update?: readonly Permission[];
+  readonly destroy?: readonly Permission[];
+  readonly when?: Readonly<Record<string, readonly Permission[]>>;
+}
+
+/** What a method that changes nothing needs. */
+export const READ_NEEDS: MethodNeeds = { all: ["read"] };
+
+/**
  * A registered method. `readOnly` marks a method that changes nothing in the Account (no row, no
  * object, no job), so the edge may run it again when a call to the Account is lost (ADR 0013,
- * docs/adr/0013-durable-object-placement.md). A method without it is treated as a write.
+ * docs/adr/0013-durable-object-placement.md). A method without it is treated as a write. `needs`
+ * classifies every method for a restricted app password (ADR 0065).
  */
 export type MethodDefinition = {
   readOnly?: true;
+  needs: MethodNeeds;
   /**
    * A second capability whose presence in `using` also admits the method: CalendarEvent/parse is
    * `urn:ietf:params:jmap:calendars:parse`'s, and Bulwark names only the calendars capability

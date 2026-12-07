@@ -57,7 +57,7 @@ describe("app passwords", () => {
     sound();
 
     const ro = ok(dir.verifyCredential(H1));
-    expect(ro.scope).toEqual({ accountIds: null, readOnly: true });
+    expect(ro.scope).toEqual({ accountIds: null, allow: null, readOnly: true });
     expect(ro.roles).toEqual({
       [alice.accountId]: "reader",
       [other.id]: "reader",
@@ -96,6 +96,78 @@ describe("app passwords", () => {
     ]);
   });
 
+  test("allow is stored sorted, and until each route enforces it the password reads only", () => {
+    const { dir, user, sound } = setup();
+    const alice = user("alice");
+    const team = ok(dir.createSharedAccount({ name: "t" }));
+    ok(dir.grant(alice.userId, team.id, "member"));
+    const created = ok(
+      dir.createAppPassword(alice.userId, "agent", H1, {
+        accountIds: null,
+        allow: ["mail:send", "read", "mail:organise", "read"],
+        readOnly: false,
+      })
+    );
+    const allow = ["mail:organise", "mail:send", "read"];
+    expect(created).toMatchObject({ allow, readOnly: false });
+    sound();
+    const verified = ok(dir.verifyCredential(H1));
+    expect(verified.scope).toEqual({
+      accountIds: null,
+      allow,
+      readOnly: false,
+    });
+    expect(verified.roles).toEqual({
+      [alice.accountId]: "reader",
+      [team.id]: "reader",
+    });
+    expect(dir.listAppPasswords(alice.userId)[0]).toMatchObject({
+      allow,
+      readOnly: false,
+    });
+  });
+
+  test("allow names known Permissions, read among them, and never with readOnly", () => {
+    const { dir, user } = setup();
+    const alice = user("alice");
+    const create = (allow: string[], readOnly = false) =>
+      tag(
+        dir.createAppPassword(alice.userId, "x", H1, {
+          accountIds: null,
+          allow,
+          readOnly,
+        })
+      );
+    expect(create(["read", "mail:everything"])).toBe("invalidArguments");
+    expect(create([])).toBe("invalidArguments");
+    expect(create(["mail:organise"])).toBe("invalidArguments");
+    expect(create(["read"], true)).toBe("invalidArguments");
+    expect(dir.listAppPasswords(alice.userId)).toEqual([]);
+    expect(create(["read"])).toBe("ok");
+  });
+
+  test("a stored Permission this build does not know grants nothing", () => {
+    const { db, dir, user } = setup();
+    const alice = user("alice");
+    ok(
+      dir.createAppPassword(alice.userId, "agent", H1, {
+        accountIds: null,
+        allow: ["read"],
+        readOnly: false,
+      })
+    );
+    const stored = (json: string) => {
+      db.run("UPDATE app_passwords SET allowJson = ?", json);
+      return ok(dir.verifyCredential(H1));
+    };
+    const later = stored('["mail:everything","read"]');
+    expect(later.scope?.allow).toEqual(["read"]);
+    expect(later.roles).toEqual({ [alice.accountId]: "reader" });
+    expect(stored("{").scope?.allow).toEqual([]);
+    expect(stored('"read"').scope?.allow).toEqual([]);
+    expect(dir.listAppPasswords(alice.userId)[0]?.allow).toEqual([]);
+  });
+
   test("an unscoped password and a session token carry no scope", () => {
     const { dir, user } = setup();
     const alice = user("alice");
@@ -105,6 +177,7 @@ describe("app passwords", () => {
     expect(ok(dir.verifyCredential(H2)).scope).toBeNull();
     expect(dir.listAppPasswords(alice.userId)[0]).toMatchObject({
       accountIds: null,
+      allow: null,
       readOnly: false,
     });
   });

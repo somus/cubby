@@ -1,4 +1,5 @@
 /* oxlint-disable no-await-in-loop -- JMAP calls and stream reads must preserve request order */
+import { writesNothing } from "@cubby/directory";
 import {
   CORE,
   DEFAULT_LIMITS,
@@ -13,13 +14,19 @@ import {
   PRINCIPALS,
   PRINCIPALS_AVAILABILITY,
   problem,
+  READ_NEEDS,
   requestFrom,
   RESPONSE_BUDGET,
   RESPONSES_START,
   resolveReferences,
   tupleSize,
 } from "@cubby/jmap";
-import type { JmapRequest, JmapResponse, RequestProblem } from "@cubby/jmap";
+import type {
+  JmapRequest,
+  JmapResponse,
+  MethodNeeds,
+  RequestProblem,
+} from "@cubby/jmap";
 import { Result } from "@cubby/result";
 import type { ChangeMark } from "@cubby/store";
 
@@ -33,7 +40,7 @@ import type {
 } from "../contracts";
 import type { Env } from "../env";
 import { faultOf } from "../mail-session/session";
-import { PUSH_METHODS } from "../push/subscriptions";
+import { PUSH_METHODS, PUSH_NEEDS } from "../push/subscriptions";
 import { readOnlyRequest } from "../rpc-join";
 import { errorStatus } from "../status-error";
 import { callerReaching, reaches } from "./auth";
@@ -430,7 +437,8 @@ export const accountContext = (
   roles: caller.roles,
   sharedAccount: caller.accounts[accountId]?.isShared === true,
   via: "jmap",
-  ...(caller.scope?.readOnly === true ? { readOnly: true } : {}),
+  ...(writesNothing(caller.scope) ? { readOnly: true } : {}),
+  ...(caller.scope?.allow ? { allow: caller.scope.allow } : {}),
   ...(caller.objects === undefined ? {} : { objects: caller.objects }),
   ...(caller.shares === undefined
     ? {}
@@ -627,10 +635,26 @@ const echoResponse = (
 const GET_AVAILABILITY = "Principal/getAvailability";
 
 /** The methods the edge answers itself: Core/echo, and Principal's. */
-const EDGE_METHODS: ReadonlySet<string> = new Set([
+export const EDGE_METHODS: ReadonlySet<string> = new Set([
   "Core/echo",
   ...Object.keys(PRINCIPAL_METHODS),
   GET_AVAILABILITY,
+]);
+
+/**
+ * What a restricted app password needs for every JMAP method (ADR 0065): the Account's registry,
+ * Principal's, which the edge answers, and the Push hub's. Data only for now: a restricted
+ * password writes nothing until each route enforces it.
+ */
+export const METHOD_NEEDS: ReadonlyMap<string, MethodNeeds> = new Map([
+  ...[...METHODS].map(([name, { needs }]) => [name, needs] as const),
+  ["Principal/get", READ_NEEDS],
+  ["Principal/changes", READ_NEEDS],
+  ["Principal/query", READ_NEEDS],
+  ["Principal/queryChanges", READ_NEEDS],
+  ["Principal/set", { all: ["manage"] }],
+  [GET_AVAILABILITY, READ_NEEDS],
+  ...Object.entries(PUSH_NEEDS),
 ]);
 
 /**
@@ -686,17 +710,17 @@ const writes = (caller: VerifiedCaller, accountId: string): boolean => {
 };
 
 /**
- * Whether the call writes where the caller may not: anything but a read by a read-only app
- * password (ADR 0056), which writes nothing, not even what a reader may (its own `$seen` and
- * `isSubscribed`, a Calendar's own values, a notification's dismissal); and a copy by a reader or
- * a sharee (no upload by a sharee, S12).
+ * Whether the call writes where the caller may not: anything but a read by an app password that
+ * writes nothing (read only, ADR 0056, or restricted by `allow` until its routes enforce it, ADR
+ * 0065), not even what a reader may (its own `$seen` and `isSubscribed`, a Calendar's own values, a
+ * notification's dismissal); and a copy by a reader or a sharee (no upload by a sharee, S12).
  */
 const writeRefused = (
   name: string,
   caller: VerifiedCaller,
   accountId: string
 ): boolean =>
-  (caller.scope?.readOnly === true && !isReadOnlyMethod(name)) ||
+  (writesNothing(caller.scope) && !isReadOnlyMethod(name)) ||
   (name.endsWith("/copy") && !writes(caller, accountId));
 
 /** The edge-side authorization of one resolved call; null when it may be forwarded. */

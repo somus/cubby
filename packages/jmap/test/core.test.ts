@@ -136,6 +136,7 @@ describe("request envelope", () => {
             throw new Error("disk on fire");
           },
           kind: "plain" as const,
+          needs: { all: [] },
         },
       ],
     ]);
@@ -185,6 +186,7 @@ describe("request envelope", () => {
             throw new Error("disk on fire");
           },
           kind: "plain" as const,
+          needs: { all: [] },
         },
       ],
     ]);
@@ -397,6 +399,7 @@ const bigMethod = () => ({
   capability: "urn:ietf:params:jmap:core",
   handler: (): MethodResult => Result.ok({ text: "x".repeat(RESPONSE_BUDGET) }),
   kind: "plain" as const,
+  needs: { all: [] },
 });
 
 /** The responses to an empty echo and a read-only call answering `length` characters of text. */
@@ -409,6 +412,7 @@ const answerWithText = async (length: number) => {
         capability: "urn:ietf:params:jmap:core",
         handler: () => Result.ok({ text: "x".repeat(length) }) as MethodResult,
         kind: "plain" as const,
+        needs: { all: [] },
       },
     ],
   ]);
@@ -578,6 +582,7 @@ describe("response budget", () => {
           handler: () =>
             Result.ok({ text: "x".repeat(RESPONSE_BUDGET) }) as MethodResult,
           kind: "plain" as const,
+          needs: { all: [] },
         },
       ],
     ]);

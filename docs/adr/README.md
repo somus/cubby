@@ -17,7 +17,8 @@ each title names both.
 | [0007](0007-state-strings-carry-an-epoch.md) | State strings carry a restore epoch in front of the change id | Accepted |
 | [0013](0013-durable-object-placement.md) | Account objects are placed by their first use and moved by copy, never pre-created | Accepted |
 | [0014](0014-cross-site-writes-without-cookies.md) | Cross-site writes are refused by body type, Origin and Fetch Metadata, although no credential is a cookie | Accepted |
-| [0056](0056-app-passwords-carry-a-fixed-scope.md) | An app password may carry a fixed scope that only takes rights away | Accepted |
+| [0056](0056-app-passwords-carry-a-fixed-scope.md) | An app password may carry a fixed scope that only takes rights away | Accepted, amended by ADR 0065 |
+| [0065](0065-app-passwords-may-be-restricted-to-named-permissions.md) | An app password may be restricted to named Permissions, enforced route by route | Accepted |
 | [0059](0059-a-personal-account-starts-with-its-owners-identity.md) | A Personal Account starts with its owner's Identity, made at its first use | Accepted |
 
 ## Storage and blobs
@@ -114,4 +115,4 @@ each title names both.
 
 | ADR | Decision | Status |
 | --- | --- | --- |
-| [0055](0055-agents-reach-cubby-through-a-local-mcp-server-over-jmap.md) | Agents reach Cubby through a local MCP server over JMAP, as an app password | Partly superseded by ADR 0059, amended by ADR 0056 |
+| [0055](0055-agents-reach-cubby-through-a-local-mcp-server-over-jmap.md) | Agents reach Cubby through a local MCP server over JMAP, as an app password | Partly superseded by ADR 0059, amended by ADR 0056 and ADR 0065 |

@@ -1193,6 +1193,12 @@
       "rowsWritten": 3,
       "statements": 5
     },
+    "directory migration v7, 10000 app passwords": {
+      "ms": 0,
+      "rowsRead": 111,
+      "rowsWritten": 2,
+      "statements": 4
+    },
     "directory dearest alarm, every job due": {
       "ms": 271,
       "r2Ops": 2,

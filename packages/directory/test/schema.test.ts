@@ -16,7 +16,7 @@ import {
   schemaVersion,
 } from "../src/migrations";
 import { normalizeAddress, normalizeDomain } from "../src/normalize";
-import { tag } from "./helpers";
+import { ok, setup, tag } from "./helpers";
 
 describe("migrations", () => {
   test("migrate is idempotent and records the version", () => {
@@ -28,6 +28,17 @@ describe("migrations", () => {
     const before = tables();
     expect(migrate(db)).toBe(LATEST_SCHEMA_VERSION);
     expect(tables()).toEqual(before);
+  });
+
+  test("v7 leaves an existing app password unrestricted", () => {
+    const { db, dir, user } = setup();
+    ok(dir.createAppPassword(user("alice").userId, "phone", "1".repeat(64)));
+    db.run("ALTER TABLE app_passwords DROP COLUMN allowJson");
+    db.run("UPDATE meta SET value = 6 WHERE key = 'schema_version'");
+    expect(migrate(db)).toBe(7);
+    expect(
+      db.exec("SELECT readOnly, accountIdsJson, allowJson FROM app_passwords")
+    ).toEqual([{ accountIdsJson: null, allowJson: null, readOnly: 0 }]);
   });
 
   test("v1 creates every Directory table", () => {

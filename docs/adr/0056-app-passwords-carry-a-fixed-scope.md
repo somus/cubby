@@ -1,6 +1,6 @@
 # An app password may carry a fixed scope that only takes rights away
 
-Status: Accepted (decided 2026-11-03)
+Status: Accepted, amended by ADR 0065 (decided 2026-11-03)
 
 Decided 2026-11-03 by the owner, from ADR 0055's open consequence.
 
@@ -16,7 +16,10 @@ and cannot read the person's own Personal Account read only, since no Grant is e
 - **Two dimensions, fixed at creation.** `readOnly` makes the password write nothing; `accountIds`, when set, are
   the only Accounts it reaches. Both are columns of `app_passwords` (Directory migration v6). There is
   no edit: a different scope is a new password and a revoke. A scope names only Accounts its User reaches when it is
-  created, at most 100. An unscoped password is exactly what it was.
+  created, at most 100. An unscoped password is exactly what it was. Amended by
+  [ADR 0065](0065-app-passwords-may-be-restricted-to-named-permissions.md) (2026-12-07): a third dimension, `allow`,
+  names the only Permissions the password holds (Directory migration v7); until each route enforces it, such a
+  password writes nothing, as a read-only one does.
 - **The scope is an intersection.** The Directory applies it in `verifyCredential` and `resolvePushCaller`
   (`scopedReach`), so the caller every protocol builds on already holds the narrowed Roles and Object shares. The
   list of Accounts is fixed; the rights within it are read live, as the User's are. An Account outside the list is

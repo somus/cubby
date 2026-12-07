@@ -173,6 +173,12 @@ test.each([
     "/admin/app-passwords",
     { accountIds: ["a1", "a2"], label: "mcp", readOnly: true, userId: "u1" },
   ],
+  [
+    "app-password create agent --user-id u1 --allow read,mail:organise",
+    "POST",
+    "/admin/app-passwords",
+    { allow: ["read", "mail:organise"], label: "agent", userId: "u1" },
+  ],
 ] as const)("%s shapes its request", async (command, method, route, body) => {
   const result = await execute(command.split(" "));
   expect(result.stderr.mock.calls).toEqual([]);
@@ -195,6 +201,7 @@ test.each([
   "grant create --user-id u --account-id a --role owner",
   "user get",
   "app-password create laptop",
+  "app-password create agent --user-id u1 --read-only --allow read",
   "app-password list",
   "user list --profile",
   "user list --typo",

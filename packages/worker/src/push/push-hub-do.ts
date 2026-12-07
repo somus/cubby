@@ -1,6 +1,7 @@
 /* oxlint-disable no-await-in-loop -- ordered fan-out bounds subrequests and preserves retry order */
 import type { RequestProblem } from "@cubby/jmap";
 import { utf8Length } from "@cubby/mime";
+import { PERMISSIONS } from "@cubby/model";
 import type { Role } from "@cubby/model";
 import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
@@ -391,6 +392,7 @@ const contextSchema = z.object({
   scope: z
     .object({
       accountIds: z.array(z.string()).nullable(),
+      allow: z.array(z.enum(PERMISSIONS)).nullable(),
       readOnly: z.boolean(),
     })
     .optional(),

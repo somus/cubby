@@ -67,7 +67,11 @@ const user = (local: string): Promise<Login> =>
 
 const scoped = (
   login: Login,
-  scope: { accountIds: string[] | null; readOnly: boolean }
+  scope: {
+    accountIds: string[] | null;
+    readOnly: boolean;
+    allow?: string[];
+  }
 ): Promise<Login> =>
   inDirectory(async (store) => {
     const password = await newAppPassword();
@@ -546,6 +550,21 @@ describe("the gate", () => {
       expect(await refused.text(), method).toContain("<D:need-privileges>");
     }
     expect(await statusOf(ada, "GET", `${book}me.vcf`)).toBe(200);
+  });
+
+  test("a restricted app password is refused every write until CardDAV enforces its Permissions", async () => {
+    const agent = await scoped(ada, {
+      accountIds: null,
+      allow: ["contacts:write", "read"],
+      readOnly: false,
+    });
+    expect(await statusOf(agent, "GET", `${book}me.vcf`)).toBe(200);
+    const refused = await request(agent, "PUT", `${book}agent.vcf`, {
+      body: appleCard("agent", "Agent", "+1"),
+    });
+    expect(refused.status).toBe(403);
+    expect(await refused.text()).toContain("<D:need-privileges>");
+    expect(await statusOf(agent, "DELETE", `${book}me.vcf`)).toBe(403);
   });
 
   test("a scope that leaves out the Personal Account is refused everything, OPTIONS included", async () => {

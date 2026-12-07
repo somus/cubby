@@ -1,10 +1,12 @@
 /* oxlint-disable complexity, no-await-in-loop -- Set validation is intentionally explicit; key validation and verification must remain ordered with each durable write. */
 import {
+  READ_NEEDS,
   setResponse,
   utcDate,
   validEmailPushFilter,
   validEmailPushProperties,
 } from "@cubby/jmap";
+import type { MethodNeeds } from "@cubby/jmap";
 import { Result } from "@cubby/result";
 
 import { base64url, decodeBase64url } from "../encoding";
@@ -102,6 +104,15 @@ export const PUSH_METHODS = {
   "PushSubscription/get": "get",
   "PushSubscription/set": "set",
 } as const;
+
+/**
+ * What a restricted app password needs for each push method (ADR 0065): a subscription is the
+ * credential's own configuration, not an Account's data (ADR 0056), so reading is enough.
+ */
+export const PUSH_NEEDS: Record<keyof typeof PUSH_METHODS, MethodNeeds> = {
+  "PushSubscription/get": READ_NEEDS,
+  "PushSubscription/set": READ_NEEDS,
+};
 
 const error = (type: string, details: Record<string, unknown> = {}) => ({
   type,
