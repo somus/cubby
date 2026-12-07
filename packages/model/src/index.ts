@@ -2,6 +2,26 @@
 
 export type Role = "reader" | "member" | "admin";
 
+/**
+ * The Permissions a restricted app password may hold (ADR 0065), its `allow`: each lets it do one
+ * kind of thing its User's rights already allow, and nothing outside its set.
+ */
+export const PERMISSIONS = [
+  "read",
+  "mail:organise",
+  "mail:compose",
+  "mail:destroy",
+  "mail:send",
+  "contacts:write",
+  "calendars:write",
+  "manage",
+] as const;
+
+export type Permission = (typeof PERMISSIONS)[number];
+
+export const isPermission = (name: unknown): name is Permission =>
+  (PERMISSIONS as readonly unknown[]).includes(name);
+
 /** A parsed address with optional display name. */
 export interface MailAddress {
   name: string | null;

@@ -1,3 +1,5 @@
+import { writesNothing } from "@cubby/directory";
+import type { AppPasswordScope } from "@cubby/directory";
 import {
   bufferedLimits,
   CALENDARS,
@@ -6,6 +8,7 @@ import {
   COLLATIONS,
   CONTACTS,
   CORE,
+  CUBBY_EXT,
   DEFAULT_LIMITS,
   EMAIL_PUSH,
   MAIL,
@@ -19,7 +22,7 @@ import {
   PRINCIPALS_OWNER,
   SUBMISSION,
 } from "@cubby/jmap";
-import type { Role } from "@cubby/model";
+import type { Permission, Role } from "@cubby/model";
 import { LIMITS, SUPPORTED_EXTENSIONS } from "@cubby/sieve";
 import {
   CALENDAR_LIMITS,
@@ -46,7 +49,7 @@ export const capabilityNames: ReadonlySet<string> = new Set([
   `${urn}webpush-vapid`,
   EMAIL_PUSH,
   PRINCIPALS_OWNER,
-  "urn:cubby:ext",
+  CUBBY_EXT,
 ]);
 export const MAX_REQUEST = 10_000_000;
 
@@ -180,7 +183,7 @@ export const advertisedCapabilities = (
     },
     // Drafts may carry more than the send cap, for the opt-in rewrite into Share links, up to what
     // a draft build may hold in memory; an imported message may be at most maxSizeImport.
-    "urn:cubby:ext": {
+    [CUBBY_EXT]: {
       maxSizeAttachmentsPerDraft: buffered.maxSizeAttachmentsPerDraft,
       maxSizeImport: buffered.maxSizeImport,
     },
@@ -258,6 +261,21 @@ const shareCapabilitiesFor = (
   };
 };
 
+/** An Account's capabilities with a restricted app password's Permissions in `urn:cubby:ext`. */
+const withAllow = (
+  capabilities: Record<string, unknown>,
+  allow: readonly Permission[] | null
+): Record<string, unknown> =>
+  allow === null || capabilities[CUBBY_EXT] === undefined
+    ? capabilities
+    : {
+        ...capabilities,
+        [CUBBY_EXT]: {
+          ...(capabilities[CUBBY_EXT] as object),
+          appPassword: { allow },
+        },
+      };
+
 /**
  * Whether every Object share a caller holds in an Account is read-only: Mailbox shares none of which
  * writes (`MAILBOX_WRITES`, ADR 0057), whose one write, the sharee's own `$seen`, a reader makes
@@ -279,8 +297,9 @@ const readOnlyShares = (kinds: readonly string[]): boolean => {
  * names the Principal that owns it, its own id (`principals:owner`, ADR 0031); a Shared Account has
  * no owner and neither capability. With no Role, the caller reaches it by Object shares alone, and
  * it shows only the shared types; whether a share lets them write is per collection (`myRights`).
- * A reader whose Mailbox share writes (`MAILBOX_WRITES`) may write there too (ADR 0057). A read-only
- * app password (ADR 0056) reads every Account it reaches.
+ * A reader whose Mailbox share writes (`MAILBOX_WRITES`) may write there too (ADR 0057). An app
+ * password that writes nothing (ADR 0056, ADR 0065) reads every Account it reaches, and a restricted
+ * one names its Permissions in `urn:cubby:ext` wherever that is advertised.
  */
 export const sessionAccount = (
   id: string,
@@ -289,12 +308,15 @@ export const sessionAccount = (
   personalAccountId: string | undefined,
   accountCapabilities: Record<string, unknown>,
   kinds: readonly string[] = [],
-  readOnly = false
+  scope?: AppPasswordScope
 ) => ({
   accountCapabilities: {
-    ...(role === null
-      ? shareCapabilitiesFor(accountCapabilities, kinds)
-      : accountCapabilitiesFor(accountCapabilities, role)),
+    ...withAllow(
+      role === null
+        ? shareCapabilitiesFor(accountCapabilities, kinds)
+        : accountCapabilitiesFor(accountCapabilities, role),
+      scope?.allow ?? null
+    ),
     ...(entry.isPersonal
       ? {
           [PRINCIPALS]: { currentUserPrincipalId: id },
@@ -314,7 +336,7 @@ export const sessionAccount = (
   },
   isPersonal: entry.isPersonal,
   isReadOnly:
-    readOnly ||
+    writesNothing(scope) ||
     (role === "reader" && !kinds.includes(MAILBOX_WRITES)) ||
     (role === null && readOnlyShares(kinds)),
   name: entry.name,
@@ -344,7 +366,7 @@ export const sessionDocument = (
           personal,
           accountCapabilities,
           caller.shares?.[id]?.kinds,
-          caller.scope?.readOnly === true
+          caller.scope
         ),
       ])
     ),

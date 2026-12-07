@@ -84,6 +84,7 @@ export {
 export { mimeBuilder } from "./mail/email-build";
 export { overQuota, restoreDraft, storeMessage } from "./mail/email-store";
 export { SUBMISSION } from "./mail/identity";
+export { CUBBY_EXT } from "./mail/share";
 export { MAIL_SHARE } from "./mail/sharing";
 export { MAX_SIEVE_NAME_BYTES } from "./mail/sieve";
 export {

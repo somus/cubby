@@ -1,4 +1,5 @@
 /* oxlint-disable no-await-in-loop -- JMAP calls and stream reads must preserve request order */
+import { writesNothing } from "@cubby/directory";
 import {
   CORE,
   DEFAULT_LIMITS,
@@ -430,7 +431,8 @@ export const accountContext = (
   roles: caller.roles,
   sharedAccount: caller.accounts[accountId]?.isShared === true,
   via: "jmap",
-  ...(caller.scope?.readOnly === true ? { readOnly: true } : {}),
+  ...(writesNothing(caller.scope) ? { readOnly: true } : {}),
+  ...(caller.scope?.allow ? { allow: caller.scope.allow } : {}),
   ...(caller.objects === undefined ? {} : { objects: caller.objects }),
   ...(caller.shares === undefined
     ? {}
@@ -686,17 +688,17 @@ const writes = (caller: VerifiedCaller, accountId: string): boolean => {
 };
 
 /**
- * Whether the call writes where the caller may not: anything but a read by a read-only app
- * password (ADR 0056), which writes nothing, not even what a reader may (its own `$seen` and
- * `isSubscribed`, a Calendar's own values, a notification's dismissal); and a copy by a reader or
- * a sharee (no upload by a sharee, S12).
+ * Whether the call writes where the caller may not: anything but a read by an app password that
+ * writes nothing (read only, ADR 0056, or restricted by `allow` until its routes enforce it, ADR
+ * 0065), not even what a reader may (its own `$seen` and `isSubscribed`, a Calendar's own values, a
+ * notification's dismissal); and a copy by a reader or a sharee (no upload by a sharee, S12).
  */
 const writeRefused = (
   name: string,
   caller: VerifiedCaller,
   accountId: string
 ): boolean =>
-  (caller.scope?.readOnly === true && !isReadOnlyMethod(name)) ||
+  (writesNothing(caller.scope) && !isReadOnlyMethod(name)) ||
   (name.endsWith("/copy") && !writes(caller, accountId));
 
 /** The edge-side authorization of one resolved call; null when it may be forwarded. */

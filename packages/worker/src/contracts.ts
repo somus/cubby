@@ -13,7 +13,7 @@ import type {
   RecentShare,
   ShareEdge,
 } from "@cubby/directory";
-import type { DeliveryRecord, Role } from "@cubby/model";
+import type { DeliveryRecord, Permission, Role } from "@cubby/model";
 import type { SpamWeights } from "@cubby/spam";
 import { CHANGE_TYPES } from "@cubby/store";
 import type {
@@ -137,10 +137,13 @@ export interface InternalContext {
   /** The credential behind the call, for the audit of a share change and the owner's notice. */
   credential?: ShareCredential;
   /**
-   * The caller's app password is read only (ADR 0056): their Role here is already a reader's, and
-   * the Account reads their Object shares here as reads alone.
+   * The caller's app password writes nothing (ADR 0056), being read only or restricted by `allow`
+   * (ADR 0065): their Role here is already a reader's, and the Account reads their Object shares
+   * here as reads alone.
    */
   readOnly?: true;
+  /** The only Permissions the caller's app password holds (ADR 0065); absent when unrestricted. */
+  allow?: readonly Permission[];
 }
 
 /** What made an Account's first use (ADR 0013). */

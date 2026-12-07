@@ -1,7 +1,8 @@
 // The Directory store: every operation is one synchronous transaction over a Db.
 // Secrets arrive already hashed (see ./crypto.ts): WebCrypto is async and a transaction must not await,
 // so the Directory DO hashes first and then calls in here.
-import type { Role } from "@cubby/model";
+import { isPermission } from "@cubby/model";
+import type { Permission, Role } from "@cubby/model";
 import {
   Forbidden,
   InvalidArguments,
@@ -255,20 +256,26 @@ export interface GrantView {
 }
 
 /**
- * What an app password keeps of its User's rights (ADR 0056), fixed when it is created:
- * `readOnly` makes each Role it reaches a reader's and each Object share a read, and
- * `accountIds`, when not null, are the only Accounts it reaches. It only ever takes rights away.
+ * What an app password keeps of its User's rights (ADR 0056, ADR 0065), fixed when it is created:
+ * `readOnly` makes each Role it reaches a reader's and each Object share a read; `accountIds`, when
+ * not null, are the only Accounts it reaches; and `allow`, when not null, the only Permissions it
+ * holds. It only ever takes rights away.
  */
 export interface AppPasswordScope {
   readOnly: boolean;
   accountIds: string[] | null;
+  allow: Permission[] | null;
 }
 
 /** The most Accounts one app password's scope names. */
 const MAX_SCOPE_ACCOUNTS = 100;
 
 /** The scope of an app password that keeps every right of its User. */
-const UNSCOPED: AppPasswordScope = { accountIds: null, readOnly: false };
+const UNSCOPED: AppPasswordScope = {
+  accountIds: null,
+  allow: null,
+  readOnly: false,
+};
 
 export interface AppPasswordView extends AppPasswordScope {
   id: string;
@@ -278,24 +285,54 @@ export interface AppPasswordView extends AppPasswordScope {
   lastUsedAt: number | null;
 }
 
+/** A stored `accountIdsJson`. */
+const storedAccountIds = (json: string | null): string[] | null =>
+  json === null ? null : (JSON.parse(json) as string[]);
+
+/**
+ * A stored `allowJson`: the Permissions this build knows. A name it does not know grants nothing,
+ * and a value it cannot read grants none, so a restricted password never holds more than it says.
+ */
+const storedAllow = (json: string | null): Permission[] | null => {
+  if (json === null) {
+    return null;
+  }
+  try {
+    const names: unknown = JSON.parse(json);
+    return Array.isArray(names) ? names.filter(isPermission) : [];
+  } catch {
+    return [];
+  }
+};
+
 /** An app password row's scope; null when it keeps every right of its User. */
 export const appPasswordScope = (row: {
   readOnly: number;
   accountIdsJson: string | null;
+  allowJson: string | null;
 }): AppPasswordScope | null =>
-  row.readOnly === 0 && row.accountIdsJson === null
+  row.readOnly === 0 && row.accountIdsJson === null && row.allowJson === null
     ? null
     : {
-        accountIds:
-          row.accountIdsJson === null
-            ? null
-            : (JSON.parse(row.accountIdsJson) as string[]),
+        accountIds: storedAccountIds(row.accountIdsJson),
+        allow: storedAllow(row.allowJson),
         readOnly: row.readOnly === 1,
       };
 
 /**
+ * Whether a scope writes nothing: it is read only (ADR 0056), or restricted by `allow`, which
+ * writes nothing until each route enforces its Permissions (ADR 0065).
+ */
+export const writesNothing = (
+  scope: AppPasswordScope | null | undefined
+): boolean =>
+  scope !== null &&
+  scope !== undefined &&
+  (scope.readOnly || scope.allow !== null);
+
+/**
  * A User's reach as a scoped app password has it: only the scope's Accounts, each Role a
- * reader's when it is read only. Object shares keep their kinds; the Account caps their rights.
+ * reader's when it writes nothing. Object shares keep their kinds; the Account caps their rights.
  */
 export const scopedReach = (
   scope: AppPasswordScope | null,
@@ -305,14 +342,15 @@ export const scopedReach = (
   if (scope === null) {
     return { roles, shares };
   }
-  const { accountIds, readOnly } = scope;
+  const { accountIds } = scope;
+  const reads = writesNothing(scope);
   const kept = ([id]: [string, unknown]): boolean =>
     accountIds === null || accountIds.includes(id);
   return {
     roles: Object.fromEntries(
       Object.entries(roles)
         .filter(kept)
-        .map(([id, role]) => [id, readOnly ? "reader" : role])
+        .map(([id, role]) => [id, reads ? "reader" : role])
     ),
     shares: Object.fromEntries(Object.entries(shares).filter(kept)),
   };
@@ -2425,12 +2463,17 @@ export class DirectoryStore {
 
   // ---------------------------------------------------------------- credentials
 
-  /** Stores an app password by its hash. The secret itself was shown to the caller and never arrives here. */
+  /**
+   * Stores an app password by its hash. The secret itself was shown to the caller and never arrives
+   * here. `allow` is checked here: known Permissions, `read` among them, and not with `readOnly`.
+   */
   createAppPassword(
     userId: string,
     label: string,
     hash: string,
-    scope: AppPasswordScope = UNSCOPED
+    scope: Omit<AppPasswordScope, "allow"> & {
+      allow?: readonly string[] | null;
+    } = UNSCOPED
   ): Result<AppPasswordView, NotFound | Conflict | InvalidArguments> {
     return inTransaction<
       AppPasswordView,
@@ -2459,20 +2502,38 @@ export class DirectoryStore {
         }
         accountIds.sort();
       }
+      const given = scope.allow ?? null;
+      const unknown = given?.find((name) => !isPermission(name));
+      if (unknown !== undefined) {
+        return invalid(`unknown Permission ${unknown}`);
+      }
+      const allow =
+        given === null ? null : [...new Set(given)].filter(isPermission);
+      if (allow !== null) {
+        if (!allow.includes("read")) {
+          return invalid("allow must include read");
+        }
+        if (scope.readOnly) {
+          return invalid("allow and readOnly cannot both be set");
+        }
+        allow.sort();
+      }
       const id = this.newId();
       const createdAt = this.now();
       this.db.run(
-        "INSERT INTO app_passwords (id, hash, userId, label, createdAt, readOnly, accountIdsJson) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO app_passwords (id, hash, userId, label, createdAt, readOnly, accountIdsJson, allowJson) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         id,
         hash,
         userId,
         label,
         createdAt,
         scope.readOnly ? 1 : 0,
-        accountIds === null ? null : JSON.stringify(accountIds)
+        accountIds === null ? null : JSON.stringify(accountIds),
+        allow === null ? null : JSON.stringify(allow)
       );
       return Result.ok({
         accountIds,
+        allow,
         createdAt,
         id,
         label,
@@ -2486,20 +2547,19 @@ export class DirectoryStore {
   listAppPasswords(userId: string): AppPasswordView[] {
     return this.db
       .exec<
-        Omit<AppPasswordView, "readOnly" | "accountIds"> & {
+        Omit<AppPasswordView, "readOnly" | "accountIds" | "allow"> & {
           readOnly: number;
           accountIdsJson: string | null;
+          allowJson: string | null;
         }
       >(
-        "SELECT id, userId, label, createdAt, lastUsedAt, readOnly, accountIdsJson FROM app_passwords WHERE userId = ? ORDER BY createdAt, id",
+        "SELECT id, userId, label, createdAt, lastUsedAt, readOnly, accountIdsJson, allowJson FROM app_passwords WHERE userId = ? ORDER BY createdAt, id",
         userId
       )
-      .map(({ accountIdsJson, readOnly, ...row }) => ({
+      .map(({ accountIdsJson, allowJson, readOnly, ...row }) => ({
         ...row,
-        accountIds:
-          accountIdsJson === null
-            ? null
-            : (JSON.parse(accountIdsJson) as string[]),
+        accountIds: storedAccountIds(accountIdsJson),
+        allow: storedAllow(allowJson),
         readOnly: readOnly === 1,
       }));
   }
@@ -2600,8 +2660,9 @@ export class DirectoryStore {
         lastUsedAt: number | null;
         readOnly: number;
         accountIdsJson: string | null;
+        allowJson: string | null;
       }>(
-        "SELECT id, userId, label, lastUsedAt, readOnly, accountIdsJson FROM app_passwords WHERE hash = ?",
+        "SELECT id, userId, label, lastUsedAt, readOnly, accountIdsJson, allowJson FROM app_passwords WHERE hash = ?",
         hash
       );
       if (password) {

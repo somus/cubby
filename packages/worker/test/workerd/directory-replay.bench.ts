@@ -462,35 +462,43 @@ test("a Directory switch's and restore's steps at a large Directory", async () =
   );
 });
 
-// Directory migration v6 (ADR 0056) adds two columns to app_passwords; it runs in the first wake
-// after the deploy (ADR 0052), so it is measured on a Directory at bench size moved back to v5.
-test("Directory migration v6 at a large Directory", async () => {
-  const name = "dirbench-migration";
-  await seed(name);
-  const measured = await runInDurableObject(stubOf(name), (_object, state) => {
-    const db = durableObjectDb(state.storage);
-    db.transaction(() => {
-      db.run("ALTER TABLE app_passwords DROP COLUMN readOnly");
-      db.run("ALTER TABLE app_passwords DROP COLUMN accountIdsJson");
-      db.run("UPDATE meta SET value = 5 WHERE key = 'schema_version'");
-    });
-    const before = db.work();
-    const started = performance.now();
-    expect(migrate(db)).toBe(6);
-    const ms = performance.now() - started;
-    const after = db.work();
-    return {
-      ms,
-      rowsRead: after.rowsRead - before.rowsRead,
-      rowsWritten: after.rowsWritten - before.rowsWritten,
-      statements: after.statements - before.statements,
-    };
+// Directory migrations v6 (ADR 0056) and v7 (ADR 0065) add columns to app_passwords; each runs in
+// the first wake after its deploy (ADR 0052), so each is measured alone on a Directory at bench size
+// moved back to v5 and migrated to the version before it.
+for (const version of [6, 7]) {
+  test(`Directory migration v${version} at a large Directory`, async () => {
+    const name = `dirbench-migration-v${version}`;
+    await seed(name);
+    const measured = await runInDurableObject(
+      stubOf(name),
+      (_object, state) => {
+        const db = durableObjectDb(state.storage);
+        db.transaction(() => {
+          for (const column of ["readOnly", "accountIdsJson", "allowJson"]) {
+            db.run(`ALTER TABLE app_passwords DROP COLUMN ${column}`);
+          }
+          db.run("UPDATE meta SET value = 5 WHERE key = 'schema_version'");
+        });
+        migrate(db, version - 1);
+        const before = db.work();
+        const started = performance.now();
+        expect(migrate(db, version)).toBe(version);
+        const ms = performance.now() - started;
+        const after = db.work();
+        return {
+          ms,
+          rowsRead: after.rowsRead - before.rowsRead,
+          rowsWritten: after.rowsWritten - before.rowsWritten,
+          statements: after.statements - before.statements,
+        };
+      }
+    );
+    benchResult(
+      `directory migration v${version}, ${SCALE.appPasswords} app passwords`,
+      { ...measured, ms: Math.round(measured.ms) }
+    );
   });
-  benchResult(`directory migration v6, ${SCALE.appPasswords} app passwords`, {
-    ...measured,
-    ms: Math.round(measured.ms),
-  });
-});
+}
 
 test("the live Directory's alarms at a large Directory, every job due", async () => {
   await seed(ALARMED);

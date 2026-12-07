@@ -405,9 +405,9 @@ describe("placement", () => {
   test("v2 counts Accounts created before placement tracking as placed", () => {
     const { db, dir, user } = setup();
     const { accountId } = user("dave");
-    // Back to v1: the placement columns, the v3 and v4 indexes, v5's share_edges and v6's scope
-    // columns did not exist, and v4 had not yet dropped accounts_erase.
-    for (const column of ["readOnly", "accountIdsJson"]) {
+    // Back to v1: the placement columns, the v3 and v4 indexes, v5's share_edges and the scope
+    // columns of v6 and v7 did not exist, and v4 had not yet dropped accounts_erase.
+    for (const column of ["readOnly", "accountIdsJson", "allowJson"]) {
       db.run(`ALTER TABLE app_passwords DROP COLUMN ${column}`);
     }
     db.run("DROP TABLE share_edges");

@@ -30,7 +30,7 @@ export const credentialIdFor = (
 };
 
 /**
- * The credential's kind, its label (an app password's) and its scope (ADR 0056, null for one
+ * The credential's kind, its label (an app password's) and its scope (ADR 0056 and ADR 0065, null for one
  * without) while it exists, belongs to the User and has not expired; false otherwise. Read-only:
  * unlike a request, a push revalidation does not renew an idle session token.
  */
@@ -52,8 +52,9 @@ export const liveCredential = async (
       label: string;
       readOnly: number;
       accountIdsJson: string | null;
+      allowJson: string | null;
     }>(
-      "SELECT userId, label, readOnly, accountIdsJson FROM app_passwords WHERE id = ?",
+      "SELECT userId, label, readOnly, accountIdsJson, allowJson FROM app_passwords WHERE id = ?",
       credentialId.slice(APP.length)
     );
     return row?.userId === userId

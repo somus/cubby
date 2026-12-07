@@ -5,6 +5,7 @@
 // APPEND to the selected Mailbox, inside IDLE, and the session's own MOVE, reported at once.
 // The User's Push hub says when the selected Mailbox may have changed (`watch.ts`).
 /* oxlint-disable max-classes-per-file -- the session and the errors that end its commands */
+import { writesNothing } from "@cubby/directory";
 import {
   CommandParser,
   continuation,
@@ -2164,12 +2165,12 @@ export class ImapSession implements FetchHost {
       knownModseq: answer.highestModseq,
       letters,
       mailboxId: m.id,
-      // A read-only app password selects as EXAMINE does (ADR 0056), as do letters that change
-      // nothing of the selected Mailbox's messages (none of `s`, `w`, `t` and `e`).
+      // An app password that writes nothing selects as EXAMINE does (ADR 0056, ADR 0065), as do
+      // letters that change nothing of the selected Mailbox's messages (none of `s`, `w`, `t`, `e`).
       readOnly:
         command.name === "EXAMINE" ||
         !/[swte]/u.test(letters) ||
-        (this.#caller as VerifiedCaller).scope?.readOnly === true,
+        writesNothing((this.#caller as VerifiedCaller).scope),
       saved: [],
       sent: new Map(),
       uidNext: answer.uidNext,
@@ -2638,8 +2639,8 @@ export class ImapSession implements FetchHost {
 
   /** The tagged NO of a write in a Mailbox selected read-only (EXAMINE). */
   #readOnly(tag: string): true {
-    // A read-only app password is refused as every write of its is (ADR 0056).
-    if ((this.#caller as VerifiedCaller).scope?.readOnly === true) {
+    // An app password that writes nothing is refused as every write of its is (ADR 0056, ADR 0065).
+    if (writesNothing((this.#caller as VerifiedCaller).scope)) {
       statusResponse(
         this.w,
         tag,
