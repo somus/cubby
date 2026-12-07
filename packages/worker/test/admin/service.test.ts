@@ -2265,14 +2265,23 @@ describe("release and local-development routes", () => {
         db
       );
 
-    expect(await start({ password: "p", username: "u" })).toMatchObject({
-      body: { code: "invalidProperties", details: { properties: ["host"] } },
+    // The message is one line naming the properties, though the validator's text is several.
+    expect(await start({ password: "p" })).toEqual({
+      body: {
+        code: "invalidProperties",
+        details: { properties: ["host", "username"] },
+        message: "Invalid import: host, username",
+      },
       status: 400,
     });
     expect(
       await start({ host: "127.0.0.1", password: "p", username: "u" })
     ).toMatchObject({
-      body: { code: "invalidProperties", details: { properties: ["host"] } },
+      body: {
+        code: "invalidProperties",
+        details: { properties: ["host"] },
+        message: expect.stringMatching(/^Invalid import: host \(.+\)$/u),
+      },
       status: 400,
     });
     expect(

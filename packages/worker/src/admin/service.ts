@@ -1128,6 +1128,20 @@ const REFUSAL_STATUS: Readonly<Record<string, number>> = {
   notFound: 404,
 };
 
+/**
+ * The one-line message of an Import refused for its properties, naming them, with the reason when
+ * that is one line too: the validator's own text runs to several.
+ */
+const invalidImportMessage = (
+  properties: Json[],
+  description: Json
+): string => {
+  const named = `Invalid import: ${properties.join(", ")}`;
+  return typeof description === "string" && !description.includes("\n")
+    ? `${named} (${description})`
+    : named;
+};
+
 /** A SetError as an admin problem: its type as the code, with its properties and existingId. */
 const refusal = (refused: JsonObject, method: string): AdminResponse => {
   const type = typeof refused.type === "string" ? refused.type : "invalid";
@@ -1145,7 +1159,9 @@ const refusal = (refused: JsonObject, method: string): AdminResponse => {
   return problem(
     REFUSAL_STATUS[type] ?? 400,
     type,
-    description,
+    type === "invalidProperties" && Array.isArray(refused.properties)
+      ? invalidImportMessage(refused.properties, refused.description ?? null)
+      : description,
     Object.keys(details).length > 0 ? details : undefined
   );
 };

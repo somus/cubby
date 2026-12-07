@@ -90,12 +90,12 @@ alarm continues. Every response carries an `X-Request-Id`, which the audit log r
 
 ### Errors
 
-An error is JSON with an HTTP status, a `code` and a `message`, and `details` only when there is something
+An error is JSON with an HTTP status, a `code` and a one-line `message`, and `details` only when there is something
 in it (the conflicts of a Domain plan, the properties an Import refused):
 
 ```json
 {"code": "notFound", "message": "unknown User x1"}
-{"code": "alreadyExists", "details": {"existingId": "i1"}, "message": "the Account already has an Import"}
+{"code": "invalidProperties", "details": {"properties": ["host"]}, "message": "Invalid import: host"}
 ```
 
 The admin dispatch inside the Directory and the Worker's edge before it answer the same shape. The edge answers 401
@@ -434,7 +434,8 @@ The pull import from another IMAP server, run as the Account's `Import/set` with
 routes are `POST`. `import/start` answers 201 with the Import object (without the password). Its fields, port, host
 and provider are checked before the Account is reached, so a refused start never creates the object of an Account
 never used; the Account checks them again, and whether another Import is running. A refusal is that SetError, for
-example 400 `invalidProperties` with `details.properties`.
+example 400 `invalidProperties` with `details.properties` and the message `Invalid import: host, username`, followed by
+the reason in parentheses when there is a one-line one.
 `import/status` answers `{imports: [...]}`, each with its status, per-folder progress and last error.
 `import/cancel` answers `{importId, status: "canceled"}` and deletes the stored password. An Account member can start
 the same import through JMAP; see [parity.md](parity.md) note 18.
@@ -785,7 +786,6 @@ a password to `cubby mcp`.
 What the code does today where it is uneven. Each is written down as it behaves, not as it should; any of them may
 change.
 
-- An `import/start` refusal's `message` is the validator's multi-line text.
 
 ## How this page is checked
 
