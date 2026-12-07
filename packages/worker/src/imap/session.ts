@@ -5,7 +5,6 @@
 // APPEND to the selected Mailbox, inside IDLE, and the session's own MOVE, reported at once.
 // The User's Push hub says when the selected Mailbox may have changed (`watch.ts`).
 /* oxlint-disable max-classes-per-file -- the session and the errors that end its commands */
-import { writesNothing } from "@cubby/directory";
 import {
   CommandParser,
   continuation,
@@ -100,7 +99,7 @@ import {
   vanishedWithin,
 } from "./msn-map";
 import type { Target } from "./msn-map";
-import { IMAP_CONTRACT, imapWrites } from "./ops";
+import { IMAP_CONTRACT, imapWrites, opLacks } from "./ops";
 import type {
   CopyInMessage,
   ImapAnswer,
@@ -951,12 +950,7 @@ export class ImapSession implements FetchHost {
       role: null,
       userId: caller.userId,
     };
-    return {
-      ...accountContext(base, caller, accountId),
-      // A restricted app password writes nothing over IMAP yet (ADR 0065).
-      ...(writesNothing(caller.scope) ? { readOnly: true } : {}),
-      via: "imap",
-    };
+    return { ...accountContext(base, caller, accountId), via: "imap" };
   }
 
   /** The Account's stub, made at its first op. */
@@ -983,6 +977,11 @@ export class ImapSession implements FetchHost {
     op: Omit<Extract<ImapOp, { op: O }>, "contract">,
     accountId = this.#selected?.accountId ?? this.#accountId
   ): Promise<ImapAnswer<O>> {
+    // A restricted app password is refused what its Permissions do not allow before the call, as
+    // the Account refuses it again (ADR 0065).
+    if (opLacks((this.#caller as VerifiedCaller).scope?.allow, op.op)) {
+      return { epoch: 0, refused: "noPerm" } as ImapAnswer<O>;
+    }
     this.#spend(0);
     let result: unknown;
     try {
@@ -2170,12 +2169,13 @@ export class ImapSession implements FetchHost {
       knownModseq: answer.highestModseq,
       letters,
       mailboxId: m.id,
-      // An app password that writes nothing selects as EXAMINE does (ADR 0056, ADR 0065), as do
-      // letters that change nothing of the selected Mailbox's messages (none of `s`, `w`, `t`, `e`).
+      // A read-only app password selects as EXAMINE does (ADR 0056), as do letters that change
+      // nothing of the selected Mailbox's messages (none of `s`, `w`, `t`, `e`), a restricted
+      // password's within its Permissions (ADR 0065).
       readOnly:
         command.name === "EXAMINE" ||
         !/[swte]/u.test(letters) ||
-        writesNothing((this.#caller as VerifiedCaller).scope),
+        (this.#caller as VerifiedCaller).scope?.readOnly === true,
       saved: [],
       sent: new Map(),
       uidNext: answer.uidNext,
@@ -2644,8 +2644,10 @@ export class ImapSession implements FetchHost {
 
   /** The tagged NO of a write in a Mailbox selected read-only (EXAMINE). */
   #readOnly(tag: string): true {
-    // An app password that writes nothing is refused as every write of its is (ADR 0056, ADR 0065).
-    if (writesNothing((this.#caller as VerifiedCaller).scope)) {
+    // A read-only or restricted app password is refused as every write of its is (ADR 0056, ADR
+    // 0065).
+    const { scope } = this.#caller as VerifiedCaller;
+    if (scope?.readOnly === true || scope?.allow) {
       statusResponse(
         this.w,
         tag,
@@ -3222,9 +3224,12 @@ export class ImapSession implements FetchHost {
       this.#refuse(event.tag, "nonexistent", "TRYCREATE");
       return null;
     }
-    // The caller's letters on it, from their Role or share (ADR 0057 R11); the store has the last
-    // word.
-    if (!into.rights.includes("i")) {
+    // The caller's letters on it, from their Role or share (ADR 0057 R11), and of a restricted app
+    // password mail:compose, which `i` alone does not show (ADR 0065); the Account has the last word.
+    if (
+      !into.rights.includes("i") ||
+      opLacks((this.#caller as VerifiedCaller).scope?.allow, "append")
+    ) {
       this.#refuse(event.tag, "noPerm");
       return null;
     }

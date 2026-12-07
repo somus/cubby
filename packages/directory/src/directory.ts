@@ -322,7 +322,7 @@ export const appPasswordScope = (row: {
 /**
  * Whether a scope writes nothing on a route that does not enforce Permissions yet: it is read only
  * (ADR 0056), or restricted by `allow`, which writes nothing there until the route opens (ADR
- * 0065). JMAP enforces them; IMAP, SMTP and DAV do not yet.
+ * 0065). JMAP, IMAP and SMTP enforce them; DAV does not yet.
  */
 export const writesNothing = (
   scope: AppPasswordScope | null | undefined

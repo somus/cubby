@@ -92,9 +92,17 @@ Permissions was chosen.
   - JMAP mail is open: the edge and the Account judge each call by the table, and each object of a `/set`, with the
     password's real Roles; `writesNothing` now holds for `readOnly` alone at the JMAP edge, the Session and
     `Principal/set`. The routes not open yet take the password as their reader: `readerUntilOpen` in the Worker's
-    auth makes every Role a reader's for IMAP, SMTP and DAV, and `writesNothing` (true while `allow` is set) keeps
-    their writes refused; the contacts and calendars methods are `forbidden` to every restricted password
-    (`NOT_YET_OPEN` in `@cubby/jmap`). Opening a route removes it from both.
+    auth makes every Role a reader's for DAV, and `writesNothing` (true while `allow` is set) keeps its writes
+    refused; the contacts and calendars methods are `forbidden` to every restricted password (`NOT_YET_OPEN` in
+    `@cubby/jmap`). Opening a route removes it from both.
+  - IMAP and SMTP are open: the Account cuts the letters it holds and shows (the Role's, and each Mailbox
+    share's) to the ceiling, so LIST, MYRIGHTS, SELECT and PERMANENTFLAGS follow; a table over the IMAP ops
+    (`OP_NEEDS`) names what letters cannot (APPEND and a copy into another Account `mail:compose`, COPY and
+    MOVE within one `mail:organise`, SUBSCRIBE `mail:organise`, EXPUNGE `mail:destroy`, Mailbox writes
+    `manage`), and the session and the Account both refuse by it. A MOVE within an Account lifts the
+    ceiling by the source's `t e`, as the Role or share holds them, for that op alone; an APPEND by `s w` on
+    its target, so its flags are written with it. DELETE of a Mailbox holding Emails needs `mail:destroy`.
+    SMTP's MAIL needs `mail:send`, in the session and again in the Account.
   - A Mailbox's `myRights` follow the ceiling, so an organise-only password shows no `mayRemoveItems`; taking an
     Email out of one Mailbox while it stays in another is an update and still needs only `mail:organise`, over JMAP
     as over IMAP MOVE, on the User's own Mailboxes and on a share alike.
@@ -105,8 +113,8 @@ Permissions was chosen.
 ## Consequences
 
 - A person can give an MCP agent their own mail to file but not send, or send but not destroy, without an Agent, once
-  the routes open. JMAP mail is open; IMAP, SMTP, DAV and the contacts and calendars methods read only until theirs
-  do, and the CLI and the admin API say so.
+  the routes open. JMAP mail, IMAP and SMTP are open; DAV and the contacts and calendars methods read only until
+  theirs do, and the CLI and the admin API say so.
 - An injected agent with `mail:organise` can move mail to Trash, which the `autoEmpty` job destroys after
   `trashRetentionDays` (F10): the person has that long to notice. Treating Trash as destroy would cost a Mailbox-role
   lookup on the `Email/set` path and break how every client deletes.
