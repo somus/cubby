@@ -494,7 +494,7 @@ describe("admin authorization and writes", () => {
         method: "POST",
         resource: "grants",
       });
-    expect((await grant("reader")).status).toBeLessThan(300);
+    expect((await grant("reader")).status).toBe(201);
     const newGrants = () =>
       pendingEffects(db).filter((row) => row.kind === "newGrant");
     expect(newGrants()).toEqual([
@@ -502,7 +502,8 @@ describe("admin authorization and writes", () => {
     ]);
     db.run("DELETE FROM do_outbox");
 
-    expect((await grant("member")).status).toBeLessThan(300);
+    // A role change creates no Grant: 200, not 201.
+    expect((await grant("member")).status).toBe(200);
     expect(newGrants()).toEqual([]);
 
     expect(

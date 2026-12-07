@@ -199,7 +199,7 @@ session token; **Boot** is the bootstrap token. The CLI column names the `cubby`
 | `POST` | `/admin/domains/:id/remove` | Op | `domain remove` | 200, `null` |
 | `DELETE` | `/admin/domains/:id` | Op | none | 200, `null`, as `remove` |
 | `GET` | `/admin/grants` | Admin | `grant list` | 200, Grant[] |
-| `POST` | `/admin/grants` | Admin | `grant create` | 201, Grant |
+| `POST` | `/admin/grants` | Admin | `grant create` | 201 or 200, Grant |
 | `PATCH` | `/admin/grants/:id` | Admin | `grant patch` | 200, Grant |
 | `DELETE` | `/admin/grants/:id` | Admin | `grant delete` | 200, `null` |
 | `GET` | `/admin/app-passwords` | Op | `app-password list` | 200, AppPassword[] |
@@ -607,8 +607,8 @@ else the User's, the owner's implicit Grant included.
 | `accountId` | string | no | One of the two is required; an Account admin must pass this |
 | `userId` | string | no | |
 
-`POST /admin/grants` creates the Grant, or changes the Role of the one the pair already has, and answers 201 either
-way. A Grant to an Account's owner is 409 `ownerGrant`. A new Grant starts subscribed to the Account's Mailboxes by
+`POST /admin/grants` creates the Grant and answers 201, or changes the Role of the one the pair already has and
+answers 200. A Grant to an Account's owner is 409 `ownerGrant`. A new Grant starts subscribed to the Account's Mailboxes by
 default (a Shared Account's all, another User's Personal Account none).
 
 #### `POST /admin/grants` body
@@ -785,7 +785,6 @@ a password to `cubby mcp`.
 What the code does today where it is uneven. Each is written down as it behaves, not as it should; any of them may
 change.
 
-- `POST /admin/grants` answers 201 when it only changes the Role of a Grant that exists.
 - An `import/start` refusal's `message` is the validator's multi-line text.
 
 ## How this page is checked

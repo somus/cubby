@@ -1493,6 +1493,57 @@ const getOne = async (
   }
 };
 
+/** `POST /admin/grants`: 201 when it created the Grant, 200 when it changed the Role of one. */
+const createGrant = (
+  store: DirectoryStore,
+  db: Db,
+  ctx: InternalContext,
+  request: AdminRequest,
+  body: JsonObject
+): AdminResponse => {
+  const input = body as unknown as GrantInput;
+  if (!(
+    typeof input.userId === "string" &&
+    typeof input.accountId === "string" &&
+    ROLES.has(input.role)
+  )) {
+    return problem(
+      400,
+      "invalidArguments",
+      "userId, accountId and a valid role are required"
+    );
+  }
+  let created = false;
+  const result = audited(
+    store,
+    db,
+    ctx,
+    request,
+    () =>
+      store.grant(input.userId, input.accountId, input.role).map((value) => {
+        ({ created } = value);
+        return {
+          after: json(value.grant),
+          resourceId: value.grant.id ?? `${input.userId}:${input.accountId}`,
+          value: value.grant,
+        };
+      }),
+    // A new Grant starts from the default Mailbox subscriptions (ADR 0015,
+    // docs/adr/0015-per-user-mailbox-state-and-buffered-limits.md).
+    () => ({
+      affectedAccountIds: [input.accountId],
+      ...(created
+        ? {
+            createdGrants: [
+              { accountId: input.accountId, userId: input.userId },
+            ],
+          }
+        : {}),
+    })
+  );
+  return responseOf(result, created ? 201 : 200);
+};
+
 const create = async (
   store: DirectoryStore,
   env: Env,
@@ -1547,50 +1598,7 @@ const create = async (
       return createAddress(store, db, ctx, request, body);
     }
     case "grants": {
-      const input = body as unknown as GrantInput;
-      if (!(
-        typeof input.userId === "string" &&
-        typeof input.accountId === "string" &&
-        ROLES.has(input.role)
-      )) {
-        return problem(
-          400,
-          "invalidArguments",
-          "userId, accountId and a valid role are required"
-        );
-      }
-      let created = false;
-      result = audited(
-        store,
-        db,
-        ctx,
-        request,
-        () =>
-          store
-            .grant(input.userId, input.accountId, input.role)
-            .map((value) => {
-              ({ created } = value);
-              return {
-                after: json(value.grant),
-                resourceId:
-                  value.grant.id ?? `${input.userId}:${input.accountId}`,
-                value: value.grant,
-              };
-            }),
-        // A new Grant starts from the default Mailbox subscriptions (ADR 0015,
-        // docs/adr/0015-per-user-mailbox-state-and-buffered-limits.md).
-        () => ({
-          affectedAccountIds: [input.accountId],
-          ...(created
-            ? {
-                createdGrants: [
-                  { accountId: input.accountId, userId: input.userId },
-                ],
-              }
-            : {}),
-        })
-      );
-      break;
+      return createGrant(store, db, ctx, request, body);
     }
     case "app-passwords":
     case "self-app-passwords": {
