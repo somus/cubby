@@ -121,7 +121,8 @@ Exit codes: 0 success; 1 server, transport, filesystem or unhealthy doctor resul
 as the selected credential: the environment pair or `--profile`, resolved as for any command. stdout carries only the
 protocol. Its tools are `session`, `jmap_request` (any JMAP method), `list_mailboxes`, `search_emails`, `read_email`,
 `send_email`, `update_emails`, `download_blob` and `upload_blob`; each tool's description gives its limits and how to
-page, and [docs/mcp.md](../../docs/mcp.md) is their reference for builders.
+page, and [docs/mcp.md](../../docs/mcp.md) is their reference for builders. It reads the Session when it starts, and
+a password created with `--allow` is offered only the tools its Permissions cover.
 
 Blobs pass as tool content only: the server reads and writes no local file, so mail it reads cannot steer it to
 upload one. `download_blob` returns a text attachment as text in its charset (cut at `maxBytes`), and an image or
@@ -130,15 +131,18 @@ content of at most 144,000 bytes, whitespace ignored, and returns a blobId for `
 attachment `read_email` listed goes there by its blobId and charset without a download.
 
 Give the agent a scoped app password: `--read-only` for an agent that only reads, `--account <id>` for the
-Accounts it needs, so it holds less than the User it acts for. An unscoped app password carries every right of its
-User. For a person's own mail:
+Accounts it needs, and `--allow` for only the Permissions its job needs, so it holds less than the User it acts for.
+An unscoped app password carries every right of its User. For a person's own mail:
 
 ```sh
 cubby app-password create mcp --user-id <their user id> --read-only --save-profile agent
+# Or one that files mail but cannot send, compose, destroy or manage:
+cubby app-password create mcp --user-id <their user id> --allow read,mail:organise --save-profile agent
 ```
 
-A read-only password marks nothing read and cannot dismiss notifications. For an agent that sends or files, or one
-that should not act as any person, give it its own Agent (a User of kind `agent`) and Grants:
+A read-only password marks nothing read and cannot dismiss notifications. For an agent that should not act as any
+person, or should keep its own `$seen` and be revoked apart from them, give it its own Agent (a User of kind `agent`)
+and Grants. Its password may take `--allow` as well; `identity create` below then needs `manage`:
 
 ```sh
 cubby user create triage@example.com --kind agent --display-name "Triage agent"

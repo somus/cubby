@@ -32,7 +32,7 @@ What works today:
 | IMAP | IMAP4rev1 and IMAP4rev2 on port 993 ([conformance](docs/imap-conformance.md)) |
 | SMTP submission | Port 465 with implicit TLS; no 587 ([conformance](docs/smtp-conformance.md)) |
 | CalDAV and CardDAV | A User's own Calendars and Address books, with server-side scheduling and free/busy; no shared collections, no VTODO ([CalDAV](docs/caldav-conformance.md), [CardDAV](docs/carddav-conformance.md)) |
-| Agents | `cubby mcp`, a local MCP server over JMAP, with scoped app passwords ([building](docs/building.md)) |
+| Agents | `cubby mcp`, a local MCP server over JMAP, with app passwords scoped to Accounts and restricted to named Permissions, such as filing mail without sending ([building](docs/building.md)) |
 | Filtering | Sieve scripts, vacation replies, Bayes spam scoring trained from the User's own labels |
 | Sharing | Shared Accounts, grants to another User's Account, and shares of single Mailboxes, Calendars and Address books |
 | Moving in and out | IMAP pull import, mbox and Maildir import with Gmail label mapping, export, contacts import |
@@ -85,8 +85,8 @@ Planned, roughly in order:
   the raw `jmap_request` tool, Sieve for IMAP clients.
 - **Any JMAP server.** The MCP server and the CLI's mail commands work against any JMAP server, not only Cubby,
   with Cubby's extensions used where a server offers them.
-- **Agent safety.** App passwords scoped by capability, the audit log recording sends, moves and destroys, an undo
-  for a send through MCP, a plain webhook for new mail, a remote MCP endpoint.
+- **Agent safety.** The audit log recording sends, moves and destroys, an undo for a send through MCP, a plain webhook
+  for new mail, a remote MCP endpoint.
 - **For builders.** The admin HTTP API inside the contract: [docs/admin-api.md](docs/admin-api.md) describes it,
   but it is not yet promised. The MCP tools' contract ([docs/mcp.md](docs/mcp.md)), a first JMAP script
   ([examples/jmap-inbox](examples/jmap-inbox/)) and an inbox triage agent
