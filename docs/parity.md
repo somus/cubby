@@ -39,14 +39,14 @@ refuses the rest. `read` is always among them. This table is not counted in the 
 
 | Permission | JMAP | IMAP/SMTP | MCP tools it opens | DAV |
 |---|---|---|---|---|
-| `read` | every read, and its own PushSubscriptions | LIST, SELECT, FETCH, SEARCH, STATUS, GETACL | `list_mailboxes`, `search_emails`, `read_email`, `download_blob` | every read |
+| `read` | every read, and its own PushSubscriptions | LIST, SELECT, FETCH, SEARCH, STATUS, MYRIGHTS | `list_mailboxes`, `search_emails`, `read_email`, `download_blob` | every read |
 | `mail:organise` | `Email/set` update (moves, Trash included, and keywords), `isSubscribed`, notification dismissal | STORE, COPY and MOVE within an Account, SUBSCRIBE | `update_emails` | none |
 | `mail:compose` | `Email/set` create, `Email/import`, `Email/copy`, uploads | APPEND, COPY or MOVE into another Account | `upload_blob` | none |
 | `mail:destroy` | `Email/set` destroy, `onSuccessDestroyEmail`, a Submission's destroy, `onDestroyRemoveEmails` | EXPUNGE, MOVE out of an Account, DELETE of a Mailbox holding Emails | none (`jmap_request`) | none |
 | `mail:send` | `EmailSubmission/set`, `MDN/send`, `sendSchedulingMessages` | SMTP MAIL | `send_email`, with `mail:compose` and `mail:organise` | a CalDAV write that schedules |
 | `contacts:write` | Contacts' writes, uploads | n/a | `upload_blob` | CardDAV writes |
 | `calendars:write` | Calendars' writes, uploads | n/a | `upload_blob` | CalDAV writes |
-| `manage` | Mailbox create, rename, destroy and `shareWith`, a collection's `shareWith`, Identities, Share links, `Import/set`, `Principal/set`, Sieve and vacation (with `mail:send`) | CREATE, RENAME, DELETE, SETACL | none (`jmap_request`) | none |
+| `manage` | Mailbox create, rename, destroy and `shareWith`, a collection's `shareWith`, Identities, Share links, `Import/set`, `Principal/set`, Sieve and vacation (with `mail:send`) | CREATE, RENAME, DELETE, GETACL, LISTRIGHTS, SETACL | none (`jmap_request`) | none |
 
 `cubby mcp` offers only the tools a password's Permissions cover ([mcp.md](mcp.md#what-each-tool-needs)); `session`
 and `jmap_request` always. The CLI's admin commands refuse a restricted password, as any scoped one; its JMAP
