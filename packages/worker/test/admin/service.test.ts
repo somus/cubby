@@ -1906,10 +1906,67 @@ describe("release and local-development routes", () => {
       },
       db
     );
-    expect(JSON.stringify(destroyed.body)).toContain(
-      '"notDestroyed":{"s1":{"type":"notFound"}}'
-    );
+    expect(destroyed).toEqual({
+      body: { code: "notFound", message: "No such share" },
+      status: 404,
+    });
+    expect(store.listAudit({ resourceType: "shares" })).toEqual([]);
     expect(get).not.toHaveBeenCalled();
+  });
+
+  test("a share delete is audited when the Account destroyed it and 404 when it did not", async () => {
+    const { db, store, ctx, result } = await bootstrap();
+    store
+      .recordPlacement(result.account.id, {
+        at: 1,
+        colo: null,
+        continent: null,
+        via: "jmap",
+      })
+      .unwrap();
+    const answers = [
+      { destroyed: ["s1"], notDestroyed: null },
+      { destroyed: [], notDestroyed: { s2: { type: "notFound" } } },
+    ];
+    const accountEnv = {
+      ...env,
+      ACCOUNT: {
+        get: () => ({
+          jmap: () =>
+            Promise.resolve({
+              methodResponses: [["Share/set", answers.shift(), "admin"]],
+            }),
+        }),
+        idFromName: (name: string) => name,
+      },
+    } as unknown as Env;
+    const destroy = (id: string) =>
+      handleAdmin(
+        store,
+        accountEnv,
+        ctx,
+        {
+          id,
+          method: "DELETE",
+          query: { accountId: result.account.id },
+          resource: "shares",
+        },
+        db
+      );
+
+    expect(await destroy("s1")).toMatchObject({
+      body: {
+        methodResponses: [["Share/set", { destroyed: ["s1"] }, "admin"]],
+      },
+      status: 200,
+    });
+    expect(await destroy("s2")).toEqual({
+      body: { code: "notFound", message: "No such share" },
+      status: 404,
+    });
+    expect(store.listAudit({ resourceType: "shares" })).toEqual([
+      expect.objectContaining({ resourceId: "s1" }),
+    ]);
   });
 
   test("import start, status and cancel call the Account's Import methods and audit no password", async () => {

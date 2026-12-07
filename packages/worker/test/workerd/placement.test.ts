@@ -429,9 +429,10 @@ describe("Account placement", () => {
       "DELETE",
       `/admin/shares/S1?accountId=${sharedId}`
     );
-    expect(gone.body.methodResponses).toMatchObject([
-      ["Share/set", { notDestroyed: { S1: { type: "notFound" } } }, "admin"],
-    ]);
+    expect(gone).toMatchObject({
+      body: { code: "notFound", message: "No such share" },
+      status: 404,
+    });
     for (const id of [sharedId, other.accountId]) {
       expect(await objectExists(id)).toBe(false);
       expect(await placementOf(id)).toBeNull();

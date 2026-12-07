@@ -659,8 +659,8 @@ Two kinds, with separate routes.
 
 **Share links** (`/admin/shares`) are the download links of an Account's `Share` objects. Every route takes
 `accountId` in the query and answer the Account's JMAP response as it is: `GET` a `Share/get` (`{methodResponses:
-[["Share/get", {list, notFound, state, ...}, "admin"]]}`), `DELETE /admin/shares/:id` a `Share/set` destroy. An
-unknown id is not an HTTP error: it is 200 with the id in `notDestroyed`. **run**
+[["Share/get", {list, notFound, state, ...}, "admin"]]}`), `DELETE /admin/shares/:id` a `Share/set` destroy. A
+delete of an unknown id is 404 `notFound` and writes no audit row. **run**
 
 #### `GET /admin/shares` query
 
@@ -771,8 +771,6 @@ a password to `cubby mcp`.
 What the code does today where it is uneven. Each is written down as it behaves, not as it should; any of them may
 change.
 
-- `DELETE /admin/shares/:id` with an unknown id answers 200 (the id is in `notDestroyed`) and still writes an audit
-  row; `DELETE /admin/object-shares/:accountId` answers 404 for an unknown share.
 - `POST /admin/domains/:id/catch-all` needs the Cloudflare credentials although it only writes the Directory, and a
   body without `accountId` clears the catch-all.
 - `POST /admin/accounts/:id/import/start` that the Account refuses (for example a missing `host`) still creates the

@@ -1824,6 +1824,27 @@ const patch = async (
   return responseOf(result);
 };
 
+/** Null when a `Share/set` answer destroyed the share `id`; else its refusal, 404 for an unknown one. */
+const shareNotDestroyed = (
+  value: unknown,
+  id: string
+): AdminResponse | null => {
+  // `jmapFailure` checked the answer has a Share/set method response first.
+  const methodResponses = object(value)?.methodResponses as unknown[];
+  const args = object((methodResponses[0] as unknown[])[1]) ?? {};
+  if (Array.isArray(args.destroyed) && args.destroyed.includes(id)) {
+    return null;
+  }
+  const type = object(object(args.notDestroyed)?.[id])?.type;
+  return typeof type === "string" && type !== "notFound"
+    ? problem(
+        REFUSAL_STATUS[type] ?? 400,
+        type,
+        `Share/set refused to destroy ${id}`
+      )
+    : problem(404, "notFound", "No such share");
+};
+
 const remove = async (
   store: DirectoryStore,
   env: Env,
@@ -1997,7 +2018,8 @@ const remove = async (
       const value = await accountJmap(store, env, ctx, accountId, "Share/set", {
         destroy: [id],
       });
-      const failure = jmapFailure(value, "Share/set");
+      const failure =
+        jmapFailure(value, "Share/set") ?? shareNotDestroyed(value, id);
       if (failure) {
         return failure;
       }
