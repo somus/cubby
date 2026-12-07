@@ -1572,14 +1572,18 @@ describe("admin authorization and writes", () => {
       },
       db
     );
+    // Both may be made in the same millisecond, when the list orders them by their random ids.
     expect(
       (listed.body as { label: string; allow: unknown }[]).map(
         ({ allow, label }) => ({ allow, label })
       )
-    ).toEqual([
-      { allow: null, label: "bootstrap" },
-      { allow: ["mail:organise", "read"], label: "agent" },
-    ]);
+    ).toEqual(
+      expect.arrayContaining([
+        { allow: null, label: "bootstrap" },
+        { allow: ["mail:organise", "read"], label: "agent" },
+      ])
+    );
+    expect(listed.body).toHaveLength(2);
   });
 });
 
