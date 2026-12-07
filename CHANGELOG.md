@@ -6,6 +6,8 @@ Before 1.0, a minor version may break compatibility.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-07
+
 - An app password may be created restricted to named Permissions (`cubby app-password create <label> --allow
   read,mail:organise`, or `allow` on `POST /admin/app-passwords`): `read`, `mail:organise`, `mail:compose`,
   `mail:destroy`, `mail:send`, `contacts:write`, `calendars:write` and `manage`, `read` always among them and
@@ -84,5 +86,6 @@ messages live in R2; mail arrives through Email Routing and leaves through Email
 - Release artifacts: `cubby` binaries for macOS and Linux (arm64 and x64), the relay as `relay.js` with its
   `compose.yaml`, and `SHA256SUMS`.
 
+[0.2.0]: https://github.com/somus/cubby/releases/tag/v0.2.0
 [0.1.1]: https://github.com/somus/cubby/releases/tag/v0.1.1
 [0.1.0]: https://github.com/somus/cubby/releases/tag/v0.1.0
