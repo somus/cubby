@@ -1815,7 +1815,14 @@ const remove = async (
     return problem(400, "invalidArguments", "id is required");
   }
   if (request.resource === "domains") {
-    return action(store, env, ctx, { ...request, action: "remove" }, db);
+    // DELETE is the remove action under its REST name.
+    return action(
+      store,
+      env,
+      ctx,
+      { ...request, action: "remove", method: "POST" },
+      db
+    );
   }
   let result: Result<unknown, unknown>;
   switch (request.resource) {

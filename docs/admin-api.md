@@ -200,6 +200,7 @@ session token; **Boot** is the bootstrap token. The CLI column names the `cubby`
 | `POST` | `/admin/domains/:id/check-token` | Op | `domain check-token` | 200, the token check |
 | `POST` | `/admin/domains/:id/catch-all` | Op | `domain set-catch-all` | 200, Domain |
 | `POST` | `/admin/domains/:id/remove` | Op | `domain remove` | 200, `null` |
+| `DELETE` | `/admin/domains/:id` | Op | none | 200, `null`, as `remove` |
 | `GET` | `/admin/grants` | Admin | `grant list` | 200, Grant[] |
 | `POST` | `/admin/grants` | Admin | `grant create` | 201, Grant |
 | `PATCH` | `/admin/grants/:id` | Admin | `grant patch` | 200, Grant |
@@ -581,8 +582,7 @@ conflicts in `details`. Cubby edits only records it created ([ADR 0017](adr/0017
 `degraded`) and answers the Domain with `warnings`. `check-token` (on a Domain, or `POST /admin/check-token` without
 one) reports the API token's missing permissions; Email Sending off is 409 `emailSendingDisabled`.
 `POST /admin/domains/:id/remove` removes what Cubby created at Cloudflare and the Domain row, and answers `null`; a
-Domain with Addresses is 409 `domainInUse`. `DELETE /admin/domains/:id` is answered 405 ("Use POST for remove"); use
-`remove`.
+Domain with Addresses is 409 `domainInUse`. `DELETE /admin/domains/:id` does the same.
 
 `POST /admin/domains/:id/catch-all` sets or clears the Account that receives mail for unknown local parts. A Domain
 routed by Address rules has none: 422 `catchAllUnsupported`.
@@ -774,8 +774,6 @@ a password to `cubby mcp`.
 What the code does today where it is uneven. Each is written down as it behaves, not as it should; any of them may
 change.
 
-- `DELETE /admin/domains/:id` is routed to the `remove` action, which refuses every method but `POST`: it answers
-  405. Use `POST /admin/domains/:id/remove`.
 - Errors come in two shapes: with `details: null` from the edge, and without `details` from the dispatch
   ([Errors](#errors)). An unsupported method is 400 on a resource route and 405 on an action route.
 - `POST /admin/accounts/:id/undelete` on an Account that is not deleted is 409 with the code `accountDisabled`.

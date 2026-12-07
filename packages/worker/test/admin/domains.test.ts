@@ -165,6 +165,33 @@ describe("domain removal and subdomains", () => {
     expect(store.getDomain(planned.id).isErr()).toBe(true);
   });
 
+  test("DELETE removes a Domain as the remove action does", async () => {
+    const { ctx, db, result, store } = await bootstrap();
+    configureCloudflare(store, ctx.userId as string);
+    const planned = store.addDomain("other.example", "zone-2").unwrap();
+    stubCloudflare();
+    const send = (id: string) =>
+      handleAdmin(
+        store,
+        cloudflareEnv,
+        ctx,
+        { id, method: "DELETE", resource: "domains" },
+        db
+      );
+
+    expect(await send(planned.id)).toEqual({ body: null, status: 200 });
+    expect(store.getDomain(planned.id).isErr()).toBe(true);
+    expect(store.listAudit({ resourceType: "domains" })[0]).toMatchObject({
+      action: "remove",
+      resourceId: planned.id,
+    });
+    // The setup Domain holds the Operator's Address.
+    expect(await send(result.domain.id)).toMatchObject({
+      body: { code: "domainInUse" },
+      status: 409,
+    });
+  });
+
   test("tears down zone routing only for an apex Domain whose row records enabling it", async () => {
     const { ctx, db, store } = await bootstrap();
     configureCloudflare(store, ctx.userId as string);
