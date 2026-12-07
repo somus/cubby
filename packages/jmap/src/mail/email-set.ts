@@ -14,10 +14,12 @@ import {
   parseBound,
   parseSpent,
 } from "../core/parse-allowance";
+import { lacking } from "../core/permissions";
 import type {
   Args,
   BlobAccess,
   MethodContext,
+  MethodNeeds,
   MethodResult,
 } from "../core/types";
 import { draftAttachmentLimit } from "./blob";
@@ -55,6 +57,15 @@ import {
 } from "./sharing";
 
 const SetArgs = z.object(SET_ARGS);
+
+/** What a restricted app password needs for each object of an Email/set (ADR 0065). */
+export const EMAIL_SET_NEEDS = {
+  all: [],
+  create: ["mail:compose"],
+  destroy: ["mail:destroy"],
+  // A move to Trash is an update.
+  update: ["mail:organise"],
+} as const satisfies MethodNeeds;
 
 const CreateObject = z.looseObject(PLACEMENT);
 
@@ -149,14 +160,25 @@ const setsKeywordsIn = (
 
 /**
  * Whether the caller's rights move an Email as planned from `mailboxIds` (ADR 0057 R2):
- * `mayAddItems` on each Mailbox added, `mayRemoveItems` on each removed.
+ * `mayAddItems` on each Mailbox added, `mayRemoveItems` on each removed. An update leaves the Email
+ * in a Mailbox (M6), so taking it out of one organises and destroys nothing: a restricted app
+ * password's ceiling, which keeps `mayRemoveItems` for `mail:destroy`, is not applied to it, and
+ * `permissionRefusal` asks `mail:organise` of the update (ADR 0065).
  */
 const movesAllowed = (
   ctx: MethodContext,
   moved: { added: readonly string[]; removed: readonly string[] }
-): boolean =>
-  moved.added.every((id) => mailboxRightsOf(ctx, id, false).mayAddItems) &&
-  moved.removed.every((id) => mailboxRightsOf(ctx, id, false).mayRemoveItems);
+): boolean => {
+  const { allow, ...uncapped } = ctx;
+  return (
+    moved.added.every((id) => mailboxRightsOf(ctx, id, false).mayAddItems) &&
+    moved.removed.every(
+      (id) =>
+        mailboxRightsOf(allow === undefined ? ctx : uncapped, id, false)
+          .mayRemoveItems
+    )
+  );
+};
 
 /** The Mailboxes of an Email a plan's Keywords are written on: those it is in before or after. */
 const keywordMailboxes = (
@@ -186,6 +208,27 @@ const readerRefusal = (
       setsKeywordsIn(ctx, keywordMailboxes(mailboxIds, moved)))
     ? null
     : jmapError("forbidden", "the reader Role can change only $seen");
+};
+
+/**
+ * Why a restricted app password may not apply a planned update, or null: any change to an Email's
+ * Keywords or Mailboxes needs `mail:organise` (ADR 0065), and values equal to the current ones change
+ * nothing.
+ */
+const permissionRefusal = (
+  ctx: MethodContext,
+  mailboxIds: readonly string[],
+  plan: EmailPatch
+): JmapError | null => {
+  if (ctx.allow === undefined) {
+    return null;
+  }
+  const moved = movesOf(mailboxIds, plan);
+  return keywordsOf(plan).length === 0 &&
+    moved.added.length === 0 &&
+    moved.removed.length === 0
+    ? null
+    : lacking(ctx.allow, EMAIL_SET_NEEDS.update);
 };
 
 /**
@@ -458,9 +501,11 @@ const planUpdate = (
     current,
     withoutUnchanged(patch, metadata, Object.keys(metadata))
   ).andThen((plan) => {
-    const refused = visible
-      ? shareeRefusal(ctx, visible, plan)
-      : readerRefusal(ctx, current.mailboxIds, plan);
+    const refused =
+      permissionRefusal(ctx, current.mailboxIds, plan) ??
+      (visible
+        ? shareeRefusal(ctx, visible, plan)
+        : readerRefusal(ctx, current.mailboxIds, plan));
     if (refused) {
       return Result.err(refused);
     }
@@ -625,7 +670,14 @@ const emailSet = async (
   }
   const created: Record<string, Args> = {};
   const notCreated: Record<string, JmapError> = {};
+  // A restricted app password's creates and destroys are refused each, its updates by their plans.
+  const createRefused = lacking(ctx.allow, EMAIL_SET_NEEDS.create);
+  const destroyRefused = lacking(ctx.allow, EMAIL_SET_NEEDS.destroy);
   for (const [creationId, object] of Object.entries(create ?? {})) {
+    if (createRefused !== null) {
+      notCreated[creationId] = createRefused;
+      continue;
+    }
     // Creations run in order: a later one may name an earlier one, and deliver dedups by hash.
     // oxlint-disable-next-line no-await-in-loop
     const result = await createDraft(ctx, object);
@@ -637,11 +689,17 @@ const emailSet = async (
     ctx.createdIds.set(creationId, String(result.value.id));
   }
   const updates = updateAll(ctx, update);
-  const ids = (destroy ?? [])
-    .map((raw) => resolveId(ctx, raw))
-    .filter((id) => id !== null);
+  const ids =
+    destroyRefused === null
+      ? (destroy ?? [])
+          .map((raw) => resolveId(ctx, raw))
+          .filter((id) => id !== null)
+      : [];
   const results = destroyAll(ctx, ids)[Symbol.iterator]();
   const destroys = destroyEach(ctx, destroy, () => {
+    if (destroyRefused !== null) {
+      return Result.err(destroyRefused);
+    }
     const next = results.next();
     if (next.done) {
       throw new Panic({ message: "Email destroy batch omitted a result" });

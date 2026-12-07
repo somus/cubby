@@ -285,6 +285,11 @@ export interface ImportHooks {
 export interface AccountBinding {
   accountId: string;
   role: Role;
+  /**
+   * The only Permissions the caller's app password holds (ADR 0065), absent when unrestricted: the
+   * dispatcher refuses a call its method's needs are not met for, and a `/set` each object.
+   */
+  allow?: readonly Permission[];
   store: AccountStore;
   /**
    * Whose `isSubscribed` Mailbox methods read and write (RFC 8621 §2, per User): the calling User's
@@ -526,8 +531,8 @@ export type MethodResult = Result<Args, JmapError>;
 /**
  * The Permissions a restricted app password needs for a call (ADR 0065): `all` of them for any
  * call; one of `any` when given; for a `/set`, what each `create`, `update` and `destroy` adds, per
- * object; and what `when` adds for each argument or property a call sets. Data only for now: a
- * restricted password writes nothing until each route enforces it.
+ * object; and what `when` adds for each argument or property a call sets. The dispatcher and the
+ * edge check `all` and `any` (`restrictedRefusal`); each `/set` checks the rest per object.
  */
 export interface MethodNeeds {
   readonly all: readonly Permission[];

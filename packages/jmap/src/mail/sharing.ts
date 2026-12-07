@@ -5,6 +5,7 @@
 import { decodePartBlobId } from "@cubby/mime";
 import {
   heldOn,
+  intersect,
   MAILBOX_RIGHTS,
   mailboxLetters,
   mailboxRights,
@@ -13,6 +14,7 @@ import {
 } from "@cubby/store";
 import type { MailboxRights, MailboxView, ShareAccess } from "@cubby/store";
 
+import { mailboxCeiling } from "../core/permissions";
 import type { SharedType } from "../core/share-with";
 import type { MethodContext } from "../core/types";
 import { subscriberOf } from "./common";
@@ -67,22 +69,26 @@ export const shareeHidesBlob = (
 };
 
 /**
- * The caller's MailboxRights on a Mailbox: their Role's (none with shares alone) and their share's.
- * `mayShare` holds only while the Operator lets Users share (`sharing.objects`); a Mailbox with a
- * role loses `x` (M3).
+ * The caller's MailboxRights on a Mailbox: their Role's (none with shares alone) and their share's,
+ * within a restricted app password's ceiling (`mailboxCeiling`, ADR 0065). `mayShare` holds only
+ * while the Operator lets Users share (`sharing.objects`); a Mailbox with a role loses `x` (M3).
  */
 export const mailboxRightsOf = (
-  ctx: Pick<MethodContext, "role" | "shares" | "sharesOnly" | "sharing">,
+  ctx: Pick<
+    MethodContext,
+    "allow" | "role" | "shares" | "sharesOnly" | "sharing"
+  >,
   mailboxId: string,
   hasRole: boolean
 ): MailboxRights => {
+  const held = heldOn(
+    ctx.sharesOnly === true ? null : ctx.role,
+    ctx.shares ?? null,
+    "Mailbox",
+    mailboxId
+  );
   const rights = mailboxRights(
-    heldOn(
-      ctx.sharesOnly === true ? null : ctx.role,
-      ctx.shares ?? null,
-      "Mailbox",
-      mailboxId
-    ),
+    ctx.allow === undefined ? held : intersect(held, mailboxCeiling(ctx.allow)),
     hasRole
   );
   return ctx.sharing?.enabled === true

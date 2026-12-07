@@ -817,6 +817,39 @@ describe("Adding and removing through a Mailbox share (ADR 0057 slice 3)", () =>
     expect(verifyInvariants(a.db)).toEqual([]);
   });
 
+  it("moves for a sharee's app password that organises, which shows no mayRemoveItems and destroys nothing (ADR 0065)", async () => {
+    const { a, b, hidden, other, team } = await movable();
+    const organiser: Account = {
+      ...b,
+      binding: { ...b.binding, allow: ["read", "mail:organise"] },
+    };
+    const [rights] = (await field(
+      organiser,
+      "Mailbox/get",
+      { ids: [team] },
+      "list"
+    )) as { myRights: Record<string, boolean> }[];
+    expect(rights?.myRights).toMatchObject({
+      mayAddItems: true,
+      mayRemoveItems: false,
+    });
+    const id = mail(a, 1, [team, hidden]);
+    const set = await ok(organiser, "Email/set", {
+      destroy: [id],
+      update: { [id]: { mailboxIds: { [other]: true } } },
+    });
+    expect(set).toMatchObject({
+      notDestroyed: {
+        [id]: {
+          description: "this app password lacks mail:destroy",
+          type: "forbidden",
+        },
+      },
+      updated: { [id]: null },
+    });
+    expect(mailboxesOf(a, id)).toEqual([other, hidden].toSorted());
+  });
+
   it("answers a hidden Mailbox as one that does not exist, and removing it changes nothing", async () => {
     const { a, b, hidden, team } = await movable();
     const id = mail(a, 1, [team, hidden]);

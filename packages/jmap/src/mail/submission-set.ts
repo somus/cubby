@@ -32,10 +32,12 @@ import {
   parseSpent,
   settleParse,
 } from "../core/parse-allowance";
+import { lacking } from "../core/permissions";
 import type {
   Args,
   BlobAccess,
   MethodContext,
+  MethodNeeds,
   MethodResult,
 } from "../core/types";
 import {
@@ -85,6 +87,39 @@ const SetArgs = z.object({
   update: UPDATE,
 });
 type SetInput = z.infer<typeof SetArgs>;
+
+/**
+ * What a restricted app password needs for each object of an EmailSubmission/set (ADR 0065), and
+ * for the Email edits its `onSuccess` arguments ask of it: an implicit edit needs what the explicit
+ * Email/set would. They are applied through the store, never through Email/set (F9).
+ */
+export const SUBMISSION_SET_NEEDS = {
+  all: [],
+  create: ["mail:send"],
+  // Destroying a Submission removes the record of a send.
+  destroy: ["mail:destroy"],
+  update: ["mail:send"],
+  when: {
+    onSuccessDestroyEmail: ["mail:destroy"],
+    onSuccessUpdateEmail: ["mail:organise"],
+  },
+} as const satisfies MethodNeeds;
+
+/**
+ * A restricted app password's refusal of the `onSuccess` edits keyed by `key` (a Submission id, or
+ * `#` and a creation id), or null.
+ */
+const onSuccessRefusal = (
+  ctx: MethodContext,
+  input: SetInput,
+  key: string
+): JmapError | null =>
+  (input.onSuccessUpdateEmail?.[key] === undefined
+    ? null
+    : lacking(ctx.allow, SUBMISSION_SET_NEEDS.when.onSuccessUpdateEmail)) ??
+  (input.onSuccessDestroyEmail?.includes(key) === true
+    ? lacking(ctx.allow, SUBMISSION_SET_NEEDS.when.onSuccessDestroyEmail)
+    : null);
 
 const log = (
   ctx: MethodContext,
@@ -408,6 +443,13 @@ const createOne = async (
   raw: Args,
   callbacks: SetInput
 ): Promise<Result<Created, JmapError>> => {
+  // Refused before anything is reserved or sent.
+  const refused =
+    lacking(ctx.allow, SUBMISSION_SET_NEEDS.create) ??
+    onSuccessRefusal(ctx, callbacks, `#${creationId}`);
+  if (refused !== null) {
+    return Result.err(refused);
+  }
   const validated = validateSubmission(ctx, raw);
   if (validated.isErr()) {
     return validated;
@@ -464,6 +506,10 @@ const effectsFor = (
   input: SetInput,
   id: string
 ): Result<SubmissionEmailEffects, JmapError> => {
+  const refused = onSuccessRefusal(ctx, input, id);
+  if (refused !== null) {
+    return Result.err(refused);
+  }
   const patch = input.onSuccessUpdateEmail?.[id];
   const destroyEmail = input.onSuccessDestroyEmail?.includes(id) ?? false;
   if (patch === undefined) {
@@ -782,7 +828,12 @@ export const submissionSet = async (
   }
   const updated: Record<string, null> = {};
   const notUpdated: Record<string, JmapError> = {};
+  const updateRefused = lacking(ctx.allow, SUBMISSION_SET_NEEDS.update);
   for (const [rawId, patch] of Object.entries(input.update ?? {})) {
+    if (updateRefused !== null) {
+      notUpdated[rawId] = updateRefused;
+      continue;
+    }
     const id = resolveId(ctx, rawId);
     const effects: Result<SubmissionEmailEffects, JmapError> =
       id === null
@@ -808,7 +859,11 @@ export const submissionSet = async (
       updated[rawId] = null;
     }
   }
+  const destroyRefused = lacking(ctx.allow, SUBMISSION_SET_NEEDS.destroy);
   const destroyed = destroyEach(ctx, input.destroy, (id) => {
+    if (destroyRefused !== null) {
+      return Result.err(destroyRefused);
+    }
     if (!jmapSubmission(ctx, id)) {
       return Result.err(jmapError("notFound"));
     }

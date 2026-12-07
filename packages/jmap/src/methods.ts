@@ -1,3 +1,5 @@
+import type { Permission } from "@cubby/model";
+
 // The method registry: every method this slice implements, by name.
 import {
   CALENDARS,
@@ -17,20 +19,25 @@ import { contactCardMethods } from "./contacts/contact-card";
 import { contactCardCopyMethods } from "./contacts/contact-card-copy";
 import { contactCardQueryMethods } from "./contacts/contact-card-query";
 import { CORE, coreMethods } from "./core/echo";
+import { restrictedRefusal } from "./core/permissions";
 import { READ_NEEDS } from "./core/types";
 import type { MethodDefinition, MethodNeeds } from "./core/types";
 import { BLOB, blobMethods } from "./mail/blob";
 import { blobLookup } from "./mail/blob-lookup";
 import { changesHandler, MAIL } from "./mail/common";
 import { emailGetMethod } from "./mail/email-get";
-import { emailImportMethods } from "./mail/email-import";
+import {
+  EMAIL_COPY_NEEDS,
+  EMAIL_IMPORT_NEEDS,
+  emailImportMethods,
+} from "./mail/email-import";
 import { emailParseMethod } from "./mail/email-parse";
 import { emailQueryMethods } from "./mail/email-query";
-import { emailSetMethod } from "./mail/email-set";
+import { EMAIL_SET_NEEDS, emailSetMethod } from "./mail/email-set";
 import { identityMethods, SUBMISSION } from "./mail/identity";
 import { importMethods } from "./mail/import";
 import { mailboxReadMethods } from "./mail/mailbox";
-import { mailboxSetMethod } from "./mail/mailbox-set";
+import { MAILBOX_SET_NEEDS, mailboxSetMethod } from "./mail/mailbox-set";
 import { MDN, mdnParse, mdnSend } from "./mail/mdn";
 import { QUOTA, quotaMethods } from "./mail/quota";
 import { CUBBY_EXT, shareMethods } from "./mail/share";
@@ -38,7 +45,7 @@ import { MAIL_SHARE, mailChangesReader } from "./mail/sharing";
 import { SIEVE, sieveMethods } from "./mail/sieve";
 import { searchSnippetMethods } from "./mail/snippet";
 import { submissionReadMethods } from "./mail/submission-read";
-import { submissionSet } from "./mail/submission-set";
+import { SUBMISSION_SET_NEEDS, submissionSet } from "./mail/submission-set";
 import { threadMethods } from "./mail/thread";
 import { VACATION, vacationMethods } from "./mail/vacation";
 import { PRINCIPALS_AVAILABILITY } from "./principals/availability";
@@ -68,7 +75,6 @@ const read = (
 
 // What each write needs (ADR 0065).
 const MANAGE: MethodNeeds = { all: ["manage"] };
-const COMPOSE: MethodNeeds = { all: ["read", "mail:compose"] };
 /** Sieve and the vacation response send as the User with no further call. */
 const AUTOMATIC_SEND: MethodNeeds = { all: ["manage", "mail:send"] };
 const BLOB_WRITE: MethodNeeds = {
@@ -77,6 +83,14 @@ const BLOB_WRITE: MethodNeeds = {
 };
 const CONTACTS_WRITE: MethodNeeds = { all: ["contacts:write"] };
 const CALENDARS_WRITE: MethodNeeds = { all: ["calendars:write"] };
+
+/**
+ * Whether an app password may upload a blob, which HTTP upload needs as Blob/upload does: always
+ * when unrestricted (`allow` absent), else with one of its Permissions (ADR 0065).
+ */
+export const mayUpload = (allow: readonly Permission[] | undefined): boolean =>
+  allow === undefined ||
+  restrictedRefusal(allow, "Blob/upload", BLOB_WRITE) === null;
 
 export const METHODS: ReadonlyMap<string, MethodDefinition> = new Map<
   string,
@@ -87,23 +101,7 @@ export const METHODS: ReadonlyMap<string, MethodDefinition> = new Map<
   ["Mailbox/changes", read(MAIL, mailboxReadMethods.changes)],
   ["Mailbox/query", read(MAIL, mailboxReadMethods.query)],
   ["Mailbox/queryChanges", read(MAIL, mailboxReadMethods.queryChanges)],
-  [
-    "Mailbox/set",
-    on(MAIL, mailboxSetMethod, {
-      all: [],
-      create: ["manage"],
-      destroy: ["manage"],
-      update: [],
-      when: {
-        isSubscribed: ["mail:organise"],
-        name: ["manage"],
-        onDestroyRemoveEmails: ["mail:destroy"],
-        parentId: ["manage"],
-        shareWith: ["manage"],
-        sortOrder: ["manage"],
-      },
-    }),
-  ],
+  ["Mailbox/set", on(MAIL, mailboxSetMethod, MAILBOX_SET_NEEDS)],
   ["Thread/get", read(MAIL, threadMethods.get)],
   ["Thread/changes", read(MAIL, threadMethods.changes)],
   ["Email/get", read(MAIL, emailGetMethod)],
@@ -113,24 +111,9 @@ export const METHODS: ReadonlyMap<string, MethodDefinition> = new Map<
   ],
   ["Email/query", read(MAIL, emailQueryMethods.query)],
   ["Email/queryChanges", read(MAIL, emailQueryMethods.queryChanges)],
-  [
-    "Email/set",
-    on(MAIL, emailSetMethod, {
-      all: [],
-      create: ["mail:compose"],
-      destroy: ["mail:destroy"],
-      // A move to Trash is an update.
-      update: ["mail:organise"],
-    }),
-  ],
-  [
-    "Email/copy",
-    on(MAIL, emailImportMethods.copy, {
-      ...COMPOSE,
-      when: { onSuccessDestroyOriginal: ["mail:destroy"] },
-    }),
-  ],
-  ["Email/import", on(MAIL, emailImportMethods.import, COMPOSE)],
+  ["Email/set", on(MAIL, emailSetMethod, EMAIL_SET_NEEDS)],
+  ["Email/copy", on(MAIL, emailImportMethods.copy, EMAIL_COPY_NEEDS)],
+  ["Email/import", on(MAIL, emailImportMethods.import, EMAIL_IMPORT_NEEDS)],
   ["Email/parse", read(MAIL, emailParseMethod)],
   ["SearchSnippet/get", read(MAIL, searchSnippetMethods.get)],
   ["Identity/get", read(SUBMISSION, identityMethods.get)],
@@ -143,20 +126,7 @@ export const METHODS: ReadonlyMap<string, MethodDefinition> = new Map<
     "EmailSubmission/queryChanges",
     read(SUBMISSION, submissionReadMethods.queryChanges),
   ],
-  [
-    "EmailSubmission/set",
-    on(SUBMISSION, submissionSet, {
-      all: [],
-      create: ["mail:send"],
-      // Destroying a Submission removes the record of a send.
-      destroy: ["mail:destroy"],
-      update: ["mail:send"],
-      when: {
-        onSuccessDestroyEmail: ["mail:destroy"],
-        onSuccessUpdateEmail: ["mail:organise"],
-      },
-    }),
-  ],
+  ["EmailSubmission/set", on(SUBMISSION, submissionSet, SUBMISSION_SET_NEEDS)],
   ["MDN/send", on(MDN, mdnSend, { all: ["mail:send"] })],
   ["MDN/parse", read(MDN, mdnParse)],
   ["SieveScript/get", read(SIEVE, sieveMethods.get)],
