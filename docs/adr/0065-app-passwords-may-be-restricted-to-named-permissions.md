@@ -89,6 +89,15 @@ Permissions was chosen.
   Roles in `scopedReach`, the JMAP edge, IMAP, DAV, `Principal/set`, the Session's `isReadOnly`), while the Session
   and the listings show the stored `allow`. Each later change opens one route to its Permissions: JMAP mail, then
   IMAP and SMTP, then DAV with the contacts and calendars methods, then the MCP tool list.
+  - JMAP mail is open: the edge and the Account judge each call by the table, and each object of a `/set`, with the
+    password's real Roles; `writesNothing` now holds for `readOnly` alone at the JMAP edge, the Session and
+    `Principal/set`. The routes not open yet take the password as their reader: `readerUntilOpen` in the Worker's
+    auth makes every Role a reader's for IMAP, SMTP and DAV, and `writesNothing` (true while `allow` is set) keeps
+    their writes refused; the contacts and calendars methods are `forbidden` to every restricted password
+    (`NOT_YET_OPEN` in `@cubby/jmap`). Opening a route removes it from both.
+  - A Mailbox's `myRights` follow the ceiling, so an organise-only password shows no `mayRemoveItems`; taking an
+    Email out of one Mailbox while it stays in another is an update and still needs only `mail:organise`, over JMAP
+    as over IMAP MOVE, on the User's own Mailboxes and on a share alike.
 - **Spam training is left as it is.** `$junk` and moves to Junk by a restricted password train the Account's Bayes
   model (ADR 0019) as the User's own do, so an agent fed crafted mail could poison it. Stopping it means marking the
   Change's origin as a sharee's is marked; not in v1.
@@ -96,7 +105,8 @@ Permissions was chosen.
 ## Consequences
 
 - A person can give an MCP agent their own mail to file but not send, or send but not destroy, without an Agent, once
-  the routes open; until then such a password reads only, and the CLI and the admin API say so.
+  the routes open. JMAP mail is open; IMAP, SMTP, DAV and the contacts and calendars methods read only until theirs
+  do, and the CLI and the admin API say so.
 - An injected agent with `mail:organise` can move mail to Trash, which the `autoEmpty` job destroys after
   `trashRetentionDays` (F10): the person has that long to notice. Treating Trash as destroy would cost a Mailbox-role
   lookup on the `Email/set` path and break how every client deletes.
@@ -108,6 +118,7 @@ Permissions was chosen.
   passwords in the Directory bench, recorded in `packages/worker/bench-baseline.json`. A Directory dump from before v7
   cannot be restored into this build, as for every Directory migration.
 - Every check runs on data the call already holds; an Account does no extra SQL for it.
-- In the first release, upload and download still build their context by hand (F2); a restricted password's Role is
-  a reader's, so upload is refused there. Building both through `accountContext` comes with the JMAP mail change.
+- Upload and download still build their context by hand (F2), and carry `allow` on it themselves: an upload needs one
+  of the blob-writing Permissions, a download `read`. A new scope dimension must be added there as well as to
+  `accountContext`.
 - A refusal names the missing Permission in its description only; a machine-readable field on the error is not in v1.

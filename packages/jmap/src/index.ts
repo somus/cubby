@@ -22,6 +22,12 @@ export {
   takeParse,
 } from "./core/parse-allowance";
 export type { ParseAllowance } from "./core/parse-allowance";
+export {
+  allowsNoWrite,
+  lacking,
+  mailboxCeiling,
+  restrictedRefusal,
+} from "./core/permissions";
 export { handleRequest, runRequest } from "./core/dispatch";
 export type { RequestScope, ServerConfig } from "./core/dispatch";
 export { CORE } from "./core/echo";
@@ -107,4 +113,4 @@ export {
   MAX_SEND_ATTACHMENTS,
 } from "./mail/submission-rewrite";
 export { statesMovedSince, statesOf } from "./mail/state";
-export { CAPABILITIES, isReadOnlyMethod, METHODS } from "./methods";
+export { CAPABILITIES, isReadOnlyMethod, mayUpload, METHODS } from "./methods";

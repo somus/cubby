@@ -320,8 +320,9 @@ export const appPasswordScope = (row: {
       };
 
 /**
- * Whether a scope writes nothing: it is read only (ADR 0056), or restricted by `allow`, which
- * writes nothing until each route enforces its Permissions (ADR 0065).
+ * Whether a scope writes nothing on a route that does not enforce Permissions yet: it is read only
+ * (ADR 0056), or restricted by `allow`, which writes nothing there until the route opens (ADR
+ * 0065). JMAP enforces them; IMAP, SMTP and DAV do not yet.
  */
 export const writesNothing = (
   scope: AppPasswordScope | null | undefined
@@ -332,7 +333,9 @@ export const writesNothing = (
 
 /**
  * A User's reach as a scoped app password has it: only the scope's Accounts, each Role a
- * reader's when it writes nothing. Object shares keep their kinds; the Account caps their rights.
+ * reader's when it is read only. Object shares keep their kinds; the Account caps their rights.
+ * A restricted password keeps its Roles: its Permissions cap them where each route enforces them,
+ * and a route that does not yet reads them as a reader's (ADR 0065).
  */
 export const scopedReach = (
   scope: AppPasswordScope | null,
@@ -342,15 +345,14 @@ export const scopedReach = (
   if (scope === null) {
     return { roles, shares };
   }
-  const { accountIds } = scope;
-  const reads = writesNothing(scope);
+  const { accountIds, readOnly } = scope;
   const kept = ([id]: [string, unknown]): boolean =>
     accountIds === null || accountIds.includes(id);
   return {
     roles: Object.fromEntries(
       Object.entries(roles)
         .filter(kept)
-        .map(([id, role]) => [id, reads ? "reader" : role])
+        .map(([id, role]) => [id, readOnly ? "reader" : role])
     ),
     shares: Object.fromEntries(Object.entries(shares).filter(kept)),
   };

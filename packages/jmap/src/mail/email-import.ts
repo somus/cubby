@@ -26,12 +26,14 @@ import {
   takeParse,
 } from "../core/parse-allowance";
 import type { ParseAllowance } from "../core/parse-allowance";
+import { lacking } from "../core/permissions";
 import type {
   AccountBinding,
   Args,
   BlobAccess,
   Limits,
   MethodContext,
+  MethodNeeds,
   MethodResult,
   RemoteEmail,
 } from "../core/types";
@@ -562,6 +564,28 @@ const CopyItem = z.strictObject({ id: Id, ...PLACEMENT });
 const CopyArgs = copyArgs(z.unknown());
 type CopyInput = z.infer<typeof CopyArgs>;
 
+/** What a restricted app password needs for Email/import (ADR 0065): to make new Emails. */
+export const EMAIL_IMPORT_NEEDS = {
+  all: ["read", "mail:compose"],
+} as const satisfies MethodNeeds;
+
+/** Email/copy's needs: Email/import's, and destroying the originals on the source too. */
+export const EMAIL_COPY_NEEDS = {
+  ...EMAIL_IMPORT_NEEDS,
+  when: { onSuccessDestroyOriginal: ["mail:destroy"] },
+} as const satisfies MethodNeeds;
+
+/** A restricted app password's refusal of `onSuccessDestroyOriginal`, before anything is copied. */
+const destroysOriginals = (
+  ctx: MethodContext,
+  input: CopyInput
+): Result<void, JmapError> => {
+  const refused = input.onSuccessDestroyOriginal
+    ? lacking(ctx.allow, EMAIL_COPY_NEEDS.when.onSuccessDestroyOriginal)
+    : null;
+  return refused === null ? Result.ok() : Result.err(refused);
+};
+
 /** The source of a copy: a local binding, or a remote Account read in one round trip. */
 interface CopySource {
   blobs: BlobAccess | undefined;
@@ -720,6 +744,7 @@ const remoteEmailCopy = async (
     requireDependency(ctx.blobs, "the blob reader"),
     // As on the local path: a reader on the source cannot move, so nothing is copied.
     input.onSuccessDestroyOriginal ? requireWrite(remote) : Result.ok(),
+    destroysOriginals(ctx, input),
     tooLarge(ctx, Object.keys(input.create).length),
     checkIfInState(input.ifInState, oldState),
   ]) {
@@ -796,6 +821,7 @@ const emailCopy = async (
     requireDependency(ctx.blobs, "the blob reader"),
     requireDependency(source.blobs, "the source Account's blob reader"),
     input.onSuccessDestroyOriginal ? requireWrite(source) : Result.ok(),
+    destroysOriginals(ctx, input),
     tooLarge(ctx, Object.keys(input.create).length),
     checkIfInState(input.ifInState, oldState),
     checkIfInState(input.ifFromInState, sourceState),

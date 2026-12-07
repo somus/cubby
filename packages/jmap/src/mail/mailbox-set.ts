@@ -14,8 +14,14 @@ import { z } from "zod";
 
 import { fromTagged, jmapError } from "../core/errors";
 import type { JmapError } from "../core/errors";
+import { lacking } from "../core/permissions";
 import { newShares, shareWithSpec } from "../core/share-with";
-import type { Args, MethodContext, MethodResult } from "../core/types";
+import type {
+  Args,
+  MethodContext,
+  MethodNeeds,
+  MethodResult,
+} from "../core/types";
 import { splitShareWith } from "./collection";
 import {
   countSet,
@@ -44,6 +50,26 @@ import {
 } from "./sharing";
 
 const SHARE_WITH = shareWithSpec(MAILBOXES_SHARED);
+
+/**
+ * What a restricted app password needs for each object of a Mailbox/set (ADR 0065): an update by
+ * the properties it changes, its own subscription a matter of organising; destroying a Mailbox's
+ * Emails with it (`onDestroyRemoveEmails`) also needs `mail:destroy`.
+ */
+export const MAILBOX_SET_NEEDS = {
+  all: [],
+  create: ["manage"],
+  destroy: ["manage"],
+  update: [],
+  when: {
+    isSubscribed: ["mail:organise"],
+    name: ["manage"],
+    onDestroyRemoveEmails: ["mail:destroy"],
+    parentId: ["manage"],
+    shareWith: ["manage"],
+    sortOrder: ["manage"],
+  },
+} as const satisfies MethodNeeds;
 
 const CreateObject = z.strictObject({
   isSubscribed: z.boolean().optional(),
@@ -200,6 +226,10 @@ const parseCreate = (
   ctx: MethodContext,
   input: Record<string, unknown>
 ): Result<PendingCreate, JmapError> => {
+  const refused = lacking(ctx.allow, MAILBOX_SET_NEEDS.create);
+  if (refused !== null) {
+    return Result.err(refused);
+  }
   const { rest: raw, shares } = splitShareWith(input);
   const roleRefused = roleThroughShares(ctx, raw.role);
   if (roleRefused !== null) {
@@ -307,6 +337,31 @@ const SERVER_SET = [
 const differs = <T>(next: T | undefined, current: T): boolean =>
   next !== undefined && next !== current;
 
+/** Why a restricted app password may not apply a patch, by each property it changes, or null. */
+const permissionRefusal = (
+  ctx: MethodContext,
+  current: MailboxView,
+  patch: MailboxPatch
+): JmapError | null => {
+  if (ctx.allow === undefined) {
+    return null;
+  }
+  for (const key of [
+    "isSubscribed",
+    "name",
+    "parentId",
+    "sortOrder",
+  ] as const) {
+    const refused = differs(patch[key], current[key])
+      ? lacking(ctx.allow, MAILBOX_SET_NEEDS.when[key])
+      : null;
+    if (refused !== null) {
+      return refused;
+    }
+  }
+  return null;
+};
+
 /**
  * Why the caller's Role may not apply a patch, or null. A reader changes only their own subscription
  * (docs/adr/0015-per-user-mailbox-state-and-buffered-limits.md); values equal to the current ones
@@ -372,7 +427,8 @@ const writePatch = (
     }
     patch.parentId = resolved;
   }
-  const refused = refusal(ctx, current, patch);
+  const refused =
+    permissionRefusal(ctx, current, patch) ?? refusal(ctx, current, patch);
   if (refused) {
     return Result.err(refused);
   }
@@ -399,6 +455,13 @@ const updateOne = (
 ): Result<Record<string, unknown> | null, JmapError> => {
   const { rest: raw, shares } = splitShareWith(input);
   // A refused `shareWith` refuses the whole update, so check it before anything is written.
+  const refused =
+    Object.keys(shares).length > 0
+      ? lacking(ctx.allow, MAILBOX_SET_NEEDS.when.shareWith)
+      : null;
+  if (refused !== null) {
+    return Result.err(refused);
+  }
   if (
     Object.keys(shares).length > 0 &&
     !mailboxRightsOf(ctx, current.id, current.role !== null).mayShare
@@ -438,6 +501,14 @@ const destroyOne = (
   const mailbox = byId.get(id);
   if (!mailbox || readableMailboxes(ctx)?.includes(Number(id)) === false) {
     return Result.err(jmapError("notFound"));
+  }
+  const refused =
+    lacking(ctx.allow, MAILBOX_SET_NEEDS.destroy) ??
+    (onDestroyRemoveEmails && mailbox.totalEmails > 0
+      ? lacking(ctx.allow, MAILBOX_SET_NEEDS.when.onDestroyRemoveEmails)
+      : null);
+  if (refused !== null) {
+    return Result.err(refused);
   }
   if (!mailboxRightsOf(ctx, mailbox.id, mailbox.role !== null).mayDelete) {
     return Result.err(

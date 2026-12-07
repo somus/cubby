@@ -16,6 +16,7 @@ import { jmapError, problem } from "./errors";
 import type { JmapError, RequestProblem } from "./errors";
 import { parseAllowance } from "./parse-allowance";
 import type { ParseAllowance } from "./parse-allowance";
+import { restrictedRefusal } from "./permissions";
 import { resolveReferences } from "./refs";
 import type { PriorResponse } from "./refs";
 import { parseRequest } from "./request";
@@ -118,6 +119,7 @@ const measure = (
   list.reduce((sum, r) => sum + tupleSize(size, r.name, r.args, r.callId), 0);
 
 const run = (
+  name: string,
   definition: MethodDefinition,
   args: Args,
   scope: RequestScope,
@@ -147,6 +149,14 @@ const run = (
   ) {
     return Result.err(jmapError("accountNotSupportedByMethod"));
   }
+  // A restricted app password's call is refused here too, not only at the edge (ADR 0065).
+  const refused =
+    binding.allow === undefined
+      ? null
+      : restrictedRefusal(binding.allow, name, definition.needs);
+  if (refused !== null) {
+    return Result.err(refused);
+  }
   return definition.handler(args, {
     ...binding,
     // A card's photos are blobs of its Account too (`k` blobIds, RFC 9610 §3).
@@ -155,7 +165,7 @@ const run = (
       : {}),
     account: scope.account,
     createdIds,
-    emit: (name, extra) => emitted.push([name, extra]),
+    emit: (emittedName, extra) => emitted.push([emittedName, extra]),
     limits: config.limits,
     now: config.now,
     ...budgets,
@@ -257,6 +267,7 @@ export const runRequest = async (
           // Method calls run one after another: each may read the results of the ones before.
           // oxlint-disable-next-line no-await-in-loop
           result = await run(
+            name,
             definition,
             resolved.value,
             scope,

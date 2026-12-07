@@ -1,4 +1,5 @@
 import { base32, randomId } from "@cubby/directory";
+import { lacking, mayUpload } from "@cubby/jmap";
 import { decodePartBlobId } from "@cubby/mime";
 import type { PartRef } from "@cubby/mime";
 
@@ -85,8 +86,9 @@ const problem = (type: string, status: number): Response =>
 const roleAtLeastReader = (ctx: InternalContext): boolean =>
   ctx.role === "reader" || ctx.role === "member" || ctx.role === "admin";
 
-const roleAtLeastMember = (ctx: InternalContext): boolean =>
-  ctx.role === "member" || ctx.role === "admin";
+/** Uploading needs member or admin, and of a restricted app password what Blob/upload does. */
+const mayWriteBlobs = (ctx: InternalContext): boolean =>
+  (ctx.role === "member" || ctx.role === "admin") && mayUpload(ctx.allow);
 
 const contentLength = (request: Request): number | null => {
   const value = request.headers.get("content-length");
@@ -244,7 +246,7 @@ export const upload = async (
   accountId: string,
   object?: AccountObject
 ): Promise<Response> => {
-  if (!roleAtLeastMember(ctx)) {
+  if (!mayWriteBlobs(ctx)) {
     return problem("forbidden", 403);
   }
 
@@ -603,6 +605,10 @@ export const download = (
   object?: AccountObject
 ): Promise<Response> => {
   const type = safeMediaType(new URL(request.url).searchParams.get("type"));
+  // A restricted app password reads with `read` (ADR 0065).
+  if (lacking(ctx.allow, ["read"]) !== null) {
+    return Promise.resolve(problem("forbidden", 403));
+  }
   if (!roleAtLeastReader(ctx)) {
     // A sharee may read a photo of a card they see, and a message they see or its parts (ADR
     // 0033), which the Account checks; no other blob of the Account exists for them.

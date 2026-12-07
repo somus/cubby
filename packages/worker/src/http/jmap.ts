@@ -1,5 +1,4 @@
 /* oxlint-disable no-await-in-loop -- JMAP calls and stream reads must preserve request order */
-import { writesNothing } from "@cubby/directory";
 import {
   CORE,
   DEFAULT_LIMITS,
@@ -19,6 +18,7 @@ import {
   RESPONSE_BUDGET,
   RESPONSES_START,
   resolveReferences,
+  restrictedRefusal,
   tupleSize,
 } from "@cubby/jmap";
 import type {
@@ -424,7 +424,9 @@ const shareContext = (
 /**
  * The context of a call to one Account: the caller's Role there and how to reach the others, and
  * what Object shares need (ADR 0031): whether they reach it by shares, their Principal, their own
- * Addresses and the credential, for the audit of a share change.
+ * Addresses and the credential, for the audit of a share change. A read-only app password's calls
+ * are read only (ADR 0056), and a restricted one's carry its Permissions (ADR 0065); a route that
+ * does not enforce them yet marks its own calls read only.
  */
 export const accountContext = (
   ctx: InternalContext,
@@ -437,7 +439,7 @@ export const accountContext = (
   roles: caller.roles,
   sharedAccount: caller.accounts[accountId]?.isShared === true,
   via: "jmap",
-  ...(writesNothing(caller.scope) ? { readOnly: true } : {}),
+  ...(caller.scope?.readOnly === true ? { readOnly: true } : {}),
   ...(caller.scope?.allow ? { allow: caller.scope.allow } : {}),
   ...(caller.objects === undefined ? {} : { objects: caller.objects }),
   ...(caller.shares === undefined
@@ -643,8 +645,8 @@ export const EDGE_METHODS: ReadonlySet<string> = new Set([
 
 /**
  * What a restricted app password needs for every JMAP method (ADR 0065): the Account's registry,
- * Principal's, which the edge answers, and the Push hub's. Data only for now: a restricted
- * password writes nothing until each route enforces it.
+ * Principal's, which the edge answers, and the Push hub's. The edge refuses a call by it
+ * (`restrictedDenial`), and the Account again by its registry's.
  */
 export const METHOD_NEEDS: ReadonlyMap<string, MethodNeeds> = new Map([
   ...[...METHODS].map(([name, { needs }]) => [name, needs] as const),
@@ -710,31 +712,44 @@ const writes = (caller: VerifiedCaller, accountId: string): boolean => {
 };
 
 /**
- * Whether the call writes where the caller may not: anything but a read by an app password that
- * writes nothing (read only, ADR 0056, or restricted by `allow` until its routes enforce it, ADR
- * 0065), not even what a reader may (its own `$seen` and `isSubscribed`, a Calendar's own values, a
- * notification's dismissal); and a copy by a reader or a sharee (no upload by a sharee, S12).
+ * Whether the call writes where the caller may not: anything but a read by a read-only app password
+ * (ADR 0056), which writes nothing, not even what a reader may (its own `$seen` and `isSubscribed`,
+ * a Calendar's own values, a notification's dismissal); and a copy by a reader or a sharee (no
+ * upload by a sharee, S12).
  */
 const writeRefused = (
   name: string,
   caller: VerifiedCaller,
   accountId: string
 ): boolean =>
-  (writesNothing(caller.scope) && !isReadOnlyMethod(name)) ||
+  (caller.scope?.readOnly === true && !isReadOnlyMethod(name)) ||
   (name.endsWith("/copy") && !writes(caller, accountId));
+
+/**
+ * A restricted app password's refusal of a call by its method's needs (`METHOD_NEEDS`, ADR 0065),
+ * or null: `accountReadOnly` when its Permissions allow no write, else `forbidden` naming what it
+ * lacks. The methods the edge and the Push hub answer are held to it too (F4).
+ */
+const restrictedDenial = (
+  name: string,
+  caller: VerifiedCaller
+): CallError | null => {
+  const allow = caller.scope?.allow;
+  return allow ? restrictedRefusal(allow, name, METHOD_NEEDS.get(name)) : null;
+};
 
 /** The edge-side authorization of one resolved call; null when it may be forwarded. */
 const denial = (
   name: string,
   args: Invocation[1],
   caller: VerifiedCaller
-): string | null => {
+): CallError | null => {
   const id = args.accountId;
   if (typeof id !== "string") {
-    return "invalidArguments";
+    return { type: "invalidArguments" };
   }
   if (!reaches(caller, id)) {
-    return "accountNotFound";
+    return { type: "accountNotFound" };
   }
   const from = args.fromAccountId;
   if (
@@ -743,9 +758,12 @@ const denial = (
     !Object.hasOwn(caller.roles, from)
   ) {
     // Any Grant includes reader; without one the source Account does not exist for the caller.
-    return "fromAccountNotFound";
+    return { type: "fromAccountNotFound" };
   }
-  return writeRefused(name, caller, id) ? "accountReadOnly" : null;
+  return (
+    restrictedDenial(name, caller) ??
+    (writeRefused(name, caller, id) ? { type: "accountReadOnly" } : null)
+  );
 };
 
 /**
@@ -894,28 +912,45 @@ const dispatchCalls = async (
     }
     return null;
   };
-  for (const [name, args, callId] of input.methodCalls) {
-    if (EDGE_METHODS.has(name)) {
+  /**
+   * Answers a call the edge or the Push hub owns, a restricted app password held to its Permissions
+   * first (F4); false when the call is an Account's.
+   */
+  const answerOwn = async (call: Invocation): Promise<boolean> => {
+    const [name, , callId] = call;
+    const edge = EDGE_METHODS.has(name);
+    if (!(edge || Object.hasOwn(PUSH_METHODS, name))) {
+      return false;
+    }
+    const restricted = restrictedDenial(name, caller);
+    if (restricted) {
+      record(["error", restricted, callId]);
+      return true;
+    }
+    if (edge) {
       recordOwn(
         await edgeResponse(
           { caller, ctx, env, using: input.using },
-          [name, args, callId],
+          call,
           resolveCall
         )
       );
-      continue;
+      return true;
     }
-    if (Object.hasOwn(PUSH_METHODS, name)) {
-      const { createdIds: next, response } = await runPushCall(
-        push,
-        input.using,
-        [name, args, callId],
-        resolveCall,
-        createdIds
-      );
-      ran = true;
-      recordOwn(response);
-      createdIds = next;
+    const { createdIds: next, response } = await runPushCall(
+      push,
+      input.using,
+      call,
+      resolveCall,
+      createdIds
+    );
+    ran = true;
+    recordOwn(response);
+    createdIds = next;
+    return true;
+  };
+  for (const [name, args, callId] of input.methodCalls) {
+    if (await answerOwn([name, args, callId])) {
       continue;
     }
     if (
@@ -933,7 +968,7 @@ const dispatchCalls = async (
     }
     const denied = denial(name, resolved.value, caller);
     if (denied) {
-      record(["error", { type: denied }, callId]);
+      record(["error", denied, callId]);
       continue;
     }
     const failed = await callOn(resolved.value.accountId as string, [

@@ -1,7 +1,7 @@
 // Principal/* (RFC 9670), answered at the edge (ADR 0031): the Directory lists the Principals a
 // User may see, and the Account DO, which never reads the Directory, takes no part. Each runs only
 // on the caller's Personal Account, the one with the `principals` account capability.
-import { sha256Hex, writesNothing } from "@cubby/directory";
+import { sha256Hex } from "@cubby/directory";
 import type { PrincipalView } from "@cubby/directory";
 import { CALENDARS, DEFAULT_LIMITS, PRINCIPAL_METHODS } from "@cubby/jmap";
 import type { Args, Listing } from "@cubby/jmap";
@@ -301,7 +301,8 @@ export const principalCall = async (
   if (!handler) {
     return ["error", { type: "unknownMethod" }];
   }
-  if (name === PRINCIPAL_SET && writesNothing(caller.scope)) {
+  // A restricted app password's Principal/set is judged by its Permissions at the edge (ADR 0065).
+  if (name === PRINCIPAL_SET && caller.scope?.readOnly === true) {
     return ["error", { type: "accountReadOnly" }];
   }
   const result = handler(args, await listingFor(env, ctx, caller, accountId));
