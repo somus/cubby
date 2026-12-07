@@ -5,12 +5,13 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
+import { PERMISSIONS } from "@cubby/model";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { expect, test, vi } from "vitest";
 
-import { mcpServer } from "../src/mcp";
+import { mcpServer, TOOL_NEEDS } from "../src/mcp";
 
 interface Schema {
   type?: string;
@@ -125,9 +126,14 @@ const documentedRows = (doc: string, tool: string): string[] =>
   );
 
 test("docs/mcp.md documents every tool, input and annotation the server registers", async () => {
-  const server = mcpServer(
+  // With no Session to read, every tool is offered.
+  const server = await mcpServer(
     { token: "unused", url: "http://localhost:8787/" },
-    { fetch: vi.fn<typeof fetch>() }
+    {
+      fetch: vi
+        .fn<typeof fetch>()
+        .mockRejectedValue(new TypeError("fetch failed")),
+    }
   );
   const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
   await server.connect(serverSide);
@@ -307,8 +313,8 @@ const answer = (
   }
 };
 
-/** A fake deployment: the Session, /jmap/api through `answer`, a text blob and uploads. */
-const deployment = (session: unknown = SESSION) =>
+/** A fake deployment: the Session, /jmap/api through `answers`, a text blob and uploads. */
+const deployment = (session: unknown = SESSION, answers = answer) =>
   vi.fn<typeof fetch>().mockImplementation((input, init) => {
     const url = new URL(String(input));
     if (url.pathname === "/.well-known/jmap") {
@@ -338,7 +344,7 @@ const deployment = (session: unknown = SESSION) =>
       Response.json({
         methodResponses: body.methodCalls.map(([name, args, id]) => [
           name,
-          answer(name, args),
+          answers(name, args),
           id,
         ]),
         sessionState: "s1",
@@ -347,7 +353,7 @@ const deployment = (session: unknown = SESSION) =>
   });
 
 const connect = async (fetcher: typeof fetch) => {
-  const server = mcpServer(
+  const server = await mcpServer(
     { token: "unused", url: "http://localhost:8787/" },
     { fetch: fetcher, sleep: () => Promise.resolve() }
   );
@@ -357,6 +363,67 @@ const connect = async (fetcher: typeof fetch) => {
   await client.connect(clientSide);
   return client;
 };
+
+/** A Permissions cell of "What each tool needs" as needs: `none`, the names, or `one of` them. */
+const needsOf = (cell: string): { all: string[]; any?: string[] } => {
+  if (cell === "none") {
+    return { all: [] };
+  }
+  return cell.startsWith("one of ")
+    ? { all: [], any: cell.slice("one of ".length).split(", ") }
+    : { all: cell.split(", ") };
+};
+
+test("docs/mcp.md's Permissions column is the code's, and a restricted password is offered the tools it covers", async () => {
+  const doc = await readFile(DOC, "utf-8");
+  const section = doc.slice(
+    doc.indexOf("\n## What each tool needs\n"),
+    doc.indexOf("\n## Tools\n")
+  );
+  const documented = Object.fromEntries(
+    tableRows(section, "Tool").flatMap(([tools = "", cell = ""]) =>
+      tools.split(", ").map((tool) => [tool, needsOf(cell)])
+    )
+  );
+  expect(documented).toEqual(TOOL_NEEDS);
+
+  const allows = [
+    ["read"],
+    ["read", "mail:organise"],
+    ["read", "contacts:write"],
+    [...PERMISSIONS],
+  ];
+  const listed = await Promise.all(
+    allows.map(async (allow) => {
+      const restricted = {
+        ...SESSION,
+        accounts: {
+          A1: {
+            ...SESSION.accounts.A1,
+            accountCapabilities: {
+              ...SESSION.accounts.A1.accountCapabilities,
+              "urn:cubby:ext": { appPassword: { allow } },
+            },
+          },
+        },
+      };
+      const client = await connect(deployment(restricted));
+      const { tools } = await client.listTools();
+      await client.close();
+      return tools.map((tool) => tool.name).toSorted();
+    })
+  );
+  for (const [index, allow] of allows.entries()) {
+    const covered = Object.entries(documented).flatMap(([tool, { all, any }]) =>
+      all.every((permission) => allow.includes(permission)) &&
+      (any === undefined ||
+        any.some((permission) => allow.includes(permission)))
+        ? [tool]
+        : []
+    );
+    expect(listed[index], allow.join(",")).toEqual(covered.toSorted());
+  }
+});
 
 const textOf = (result: unknown): string => {
   const [first] = (result as CallToolResult).content;
@@ -517,14 +584,33 @@ const PROBLEMS: Record<
     () =>
       vi
         .fn<typeof fetch>()
-        .mockResolvedValue(
-          Response.json(
-            { detail: "Missing or invalid credential" },
-            { status: 401 }
+        .mockImplementation(() =>
+          Promise.resolve(
+            Response.json(
+              { detail: "Missing or invalid credential" },
+              { status: 401 }
+            )
           )
         ),
     "session",
     {},
+  ],
+  forbidden: [
+    () =>
+      deployment(SESSION, (name, args) =>
+        name === "Email/set"
+          ? {
+              notCreated: {
+                draft: {
+                  description: "this app password lacks mail:compose",
+                  type: "forbidden",
+                },
+              },
+            }
+          : answer(name, args)
+      ),
+    "send_email",
+    CALLS.send_email ?? {},
   ],
   invalidArguments: [deployment, "update_emails", { ids: ["e1"] }],
   invalidResponse: [() => deployment({}), "session", {}],

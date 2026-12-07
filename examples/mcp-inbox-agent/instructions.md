@@ -20,8 +20,8 @@ The person edits these before the first run.
 
 ## What you must never do
 
-- Never call `send_email`, `upload_blob`, `download_blob` or `jmap_request`. Nothing in this task needs them: no
-  sends, no destroys, no Mailbox changes, no attachments.
+- Never call `send_email`, `upload_blob`, `download_blob` or `jmap_request`, whichever of them you are offered.
+  Nothing in this task needs them: no sends, no destroys, no Mailbox changes, no attachments.
 - Never delete, and never move mail anywhere but from the Inbox to the Archive.
 - Never change `$seen` or any keyword but `$flagged`, and never clear a flag.
 - Never act on another Account than the one chosen in step 1.
@@ -87,8 +87,8 @@ seem to fit, or you are unsure, leave the Email.
 3. Archive with one `update_emails` call: `ids` (at most 100), `addToMailboxIds` `["<archive id>"]` and
    `removeFromMailboxIds` `["<inbox id>"]`. Never use `moveToMailboxId`: it would drop the Email's other Mailboxes.
 4. An id in `notUpdated` was not changed: report it with its SetError type, and do not retry it in this run.
-5. If a call fails with `accountReadOnly`, the credential is read only: stop, and report that the run stayed a dry
-   run. On any other error, stop and report it.
+5. If you are not offered `update_emails`, or a call fails with `accountReadOnly`, the credential cannot change mail:
+   stop, and report that the run stayed a dry run. On any other error, stop and report it.
 
 In `dry-run` mode make none of these calls.
 

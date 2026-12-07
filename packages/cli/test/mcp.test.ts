@@ -95,7 +95,7 @@ const fakeServer = (
 };
 
 const connect = async (fetcher: typeof fetch) => {
-  const server = mcpServer(
+  const server = await mcpServer(
     { token: "agent-app-password", url: "http://localhost:8787/" },
     { fetch: fetcher, sleep: () => Promise.resolve() }
   );
@@ -111,6 +111,13 @@ const call = async (
   name: string,
   args: Record<string, unknown> = {}
 ) => (await client.callTool({ arguments: args, name })) as CallToolResult;
+
+/** The names of the tools a server on `fetcher` offers, sorted. */
+const offered = async (fetcher: typeof fetch): Promise<string[]> => {
+  const client = await connect(fetcher);
+  const { tools } = await client.listTools();
+  return tools.map((tool) => tool.name).toSorted();
+};
 
 const text = (result: CallToolResult): string => {
   const [first] = result.content;
@@ -204,6 +211,55 @@ describe("mcp server", () => {
       tools.find((tool) => tool.name === "search_emails")!.annotations
         ?.readOnlyHint
     ).toBe(true);
+  });
+
+  test("offers a restricted app password only the tools its Permissions cover", async () => {
+    const restricted = (allow: string[]) =>
+      fakeServer(() => ["x", {}], undefined, {
+        ...sessionDocument,
+        accounts: {
+          ...sessionDocument.accounts,
+          A1: {
+            ...sessionDocument.accounts.A1,
+            accountCapabilities: {
+              ...sessionDocument.accounts.A1.accountCapabilities,
+              "urn:cubby:ext": { appPassword: { allow } },
+            },
+          },
+        },
+      }).fetcher;
+    const every = await offered(fakeServer(() => ["x", {}]).fetcher);
+    expect(every).toHaveLength(9);
+    expect(await offered(restricted(["read"]))).toEqual([
+      "download_blob",
+      "jmap_request",
+      "list_mailboxes",
+      "read_email",
+      "search_emails",
+      "session",
+    ]);
+    expect(await offered(restricted(["read", "mail:organise"]))).toEqual([
+      "download_blob",
+      "jmap_request",
+      "list_mailboxes",
+      "read_email",
+      "search_emails",
+      "session",
+      "update_emails",
+    ]);
+    expect(
+      await offered(
+        restricted(["read", "mail:compose", "mail:send", "mail:organise"])
+      )
+    ).toEqual(every);
+    // Without mail:organise a send could not be filed in Sent, so it is not offered.
+    expect(
+      await offered(restricted(["read", "mail:compose", "mail:send"]))
+    ).not.toContain("send_email");
+    // With no Session to read, every tool is offered and the server refuses what it must.
+    expect(
+      await offered(vi.fn<typeof fetch>().mockImplementation(unauthorized))
+    ).toEqual(every);
   });
 
   test("session trims the Session to accounts, capabilities and limits, and reads it once", async () => {

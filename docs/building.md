@@ -67,15 +67,18 @@ complete an Access flow, which is why the API host does not sit behind Access an
 `/account/*` (a User's own app passwords) accepts only a session token; nothing else a program needs does.
 
 An app password may carry a scope, fixed when it is created, that only takes rights away
-([ADR 0056](adr/0056-app-passwords-carry-a-fixed-scope.md)):
+([ADR 0056](adr/0056-app-passwords-carry-a-fixed-scope.md),
+[ADR 0065](adr/0065-app-passwords-may-be-restricted-to-named-permissions.md)):
 
 | Scope | Effect |
 |---|---|
 | none | Every right of its User: their Grants, their Object shares and, for an Operator, the admin API. |
 | `--read-only` | Writes nothing on any Account: JMAP answers every non-read method `accountReadOnly`, uploads are 403, IMAP SELECT acts as EXAMINE and every write is `NO [NOPERM]`, SMTP MAIL is `550 5.7.1`, DAV writes are 403. Not even `$seen` is set; JMAP never sets it on read anyway. Push subscriptions may still be made. |
 | `--account <id>` (repeatable, at most 100) | Reaches only those Accounts. The Session lists only them; any other is `accountNotFound`. Rights within them follow the User's live Grants and shares. IMAP and DAV need the Personal Account in the list: without it IMAP login is `NO [AUTHORIZATIONFAILED]` and `/dav/` is 403. |
+| `--allow <names>` (comma-separated, naming `read`) | Holds only those Permissions: `read`, `mail:organise`, `mail:compose`, `mail:destroy`, `mail:send`, `contacts:write`, `calendars:write`, `manage`. Every route refuses the rest: JMAP `forbidden` (a SetError for one object of a `/set`), IMAP `NO [NOPERM]`, SMTP MAIL `550 5.7.1`, DAV and uploads 403. Each Account's `urn:cubby:ext` in the Session shows `appPassword: { allow }`. Not with `--read-only`. |
 
-Any scoped password is refused by the admin API (403). Capabilities (say, mail but not calendars) cannot be scoped.
+Any scoped password is refused by the admin API (403). [parity.md](parity.md#a-restricted-app-password) says what
+each Permission opens on each route.
 
 Create one with the CLI. `cubby app-password` uses the Operator routes of the admin API
 ([admin-api.md](admin-api.md)), so an Operator runs it:
@@ -332,8 +335,11 @@ and limits, the results and errors, the app password each needs, and which parts
 No tool reads or writes a local file. [examples/mcp-inbox-agent](../examples/mcp-inbox-agent/) is a complete agent
 built on these tools: instructions that triage an Inbox, the host entry, and the credential to give it.
 
-**Scopes for an agent.** `--read-only` for one that only reads, `--account <id>` for the Accounts it needs. For one
-that sends or files, give it its own Agent and Grants:
+**Scopes for an agent.** `--read-only` for one that only reads, `--account <id>` for the Accounts it needs, and
+`--allow <names>` for only the Permissions its job needs ([ADR 0065](adr/0065-app-passwords-may-be-restricted-to-named-permissions.md)):
+`--allow read,mail:organise` files mail but cannot send, compose, destroy or manage, even on a person's own password.
+`cubby mcp` then offers only the tools those Permissions cover ([mcp.md](mcp.md#what-each-tool-needs)). For one that
+should not act as any person, or should be revoked and keep its `$seen` apart, give it its own Agent and Grants:
 
 ```sh
 cubby user create triage@example.com --kind agent --display-name "Triage agent"
@@ -343,8 +349,8 @@ cubby grant create --user-id <agent user id> --account-id <their Account id> --r
 
 **What protects a mailbox today:**
 
-- The scope and Grants, enforced on the server for every protocol. A read-only password cannot destroy, move, send or
-  mark anything.
+- The scope, the Permissions and Grants, enforced on the server for every protocol. A read-only password cannot
+  destroy, move, send or mark anything; one created with `--allow` can do only what its Permissions name.
 - `send_email` is annotated destructive, so a client that asks before such tools asks. Its description tells the
   agent to confirm with the user, to distrust text from received mail, and to check Sent or `EmailSubmission/query`
   before retrying after a timeout, since a retry can send twice.
@@ -357,8 +363,9 @@ cubby grant create --user-id <agent user id> --account-id <their Account id> --r
 - Operator recovery: `cubby account restore` takes a whole Account back to a point within 30 days
   ([ops/account-restore.md](ops/account-restore.md)).
 
-What is missing: an unscoped or member password lets `jmap_request` destroy Emails outright (up to 500 a call); no
-tool cancels a send; there is no per-capability scope; and the audit log (`cubby audit list`) records admin API writes
+What is missing: an unscoped member password lets `jmap_request` destroy Emails outright (up to 500 a call) unless
+`--allow` leaves out `mail:destroy`; `mail:organise` can still move mail to Trash, which empties after the retention
+period (30 days by default); no tool cancels a send; and the audit log (`cubby audit list`) records admin API writes
 and Object share changes, not sends, moves or destroys. A Submission record is the only trace of a send.
 
 Source: `packages/cli/src/mcp.ts` (`registerTool` calls and their input shapes, constants at the top); `docs/mcp.md`;
@@ -426,8 +433,9 @@ Cubby is alpha, v0.1.1. Before 1.0 a minor version may break compatibility, and 
 [CHANGELOG.md](../CHANGELOG.md).
 
 Covered by the contract: JMAP, IMAP, SMTP submission, CalDAV and CardDAV as the RFCs and the conformance documents
-describe them, and the MCP server's tool names, input schemas, result shapes and error codes ([mcp.md](mcp.md), which
-a test keeps in step with the server). The text of an MCP error message is not covered: callers match on its code. A
+describe them, and the MCP server's tool names, which of them a credential is offered (every tool, or for a password
+created with `--allow` those its Permissions cover), input schemas, result shapes and error codes ([mcp.md](mcp.md),
+which a test keeps in step with the server). The text of an MCP error message is not covered: callers match on its code. A
 change to observable behaviour updates its conformance item in the same commit.
 
 Not covered: the CLI's commands, flags, output and `profiles.json`, the admin API (`/admin/*`, `/account/*`,

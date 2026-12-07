@@ -8,19 +8,25 @@ Before 1.0, a minor version may break compatibility.
 
 - An app password may be created restricted to named Permissions (`cubby app-password create <label> --allow
   read,mail:organise`, or `allow` on `POST /admin/app-passwords`): `read`, `mail:organise`, `mail:compose`,
-  `mail:destroy`, `mail:send`, `contacts:write`, `calendars:write` and `manage`, `read` always among them (ADR 0065).
-  JMAP mail enforces them: a call whose method needs a Permission the password lacks is `forbidden`, as is each
-  create, update or destroy of a `/set` that does, while the rest of the call proceeds; a Mailbox's `myRights`
-  show only what the Permissions give, and HTTP upload and download follow them too. IMAP enforces them as
-  RFC 4314 rights (`NO [NOPERM]` past them), MOVE within an Account needing only `mail:organise`, and SMTP
-  submission sends only with `mail:send`. A full mail client editing drafts over IMAP needs `mail:destroy` as
-  well. CardDAV and JMAP's Contacts writes need `contacts:write`, CalDAV and JMAP's Calendars writes
-  `calendars:write` (403 `DAV:need-privileges` over DAV, with `current-user-privilege-set` to match), a `shareWith`
-  change `manage`; CalendarEvent/set with `sendSchedulingMessages` needs `mail:send`, and a CalDAV write that
-  schedules without it is stored with each recipient's SCHEDULE-STATUS `5.3` and sends nothing. Every route
-  enforces them. The JMAP Session names the Permissions in each Account's `urn:cubby:ext` as `appPassword.allow`,
-  and `app-password list` shows `allow`.
-  Directory migration v7 adds one column; a Directory dump from before it cannot be restored into this build.
+  `mail:destroy`, `mail:send`, `contacts:write`, `calendars:write` and `manage`, `read` always among them and
+  `--read-only` not with them (ADR 0065). It holds only what both its User's rights and its Permissions allow, and
+  every route enforces them. JMAP answers a call that needs a Permission the password lacks `forbidden`, and each
+  create, update or destroy of a `/set` that does a SetError `forbidden` while the rest proceeds; uploads are 403
+  without `mail:compose`, `contacts:write` or `calendars:write`. IMAP shows and enforces them as RFC 4314 rights
+  (`NO [NOPERM]` past them), MOVE within an Account needing only `mail:organise`; SMTP submission sends only with
+  `mail:send`. CalDAV and CardDAV writes need `calendars:write` or `contacts:write` (403 `DAV:need-privileges`,
+  with `current-user-privilege-set` to match), and a CalDAV write that schedules without `mail:send` is stored with
+  each recipient's SCHEDULE-STATUS `5.3` and sends nothing. The JMAP Session names the Permissions in each Account's
+  `urn:cubby:ext` as `appPassword.allow`, and `app-password list` shows `allow`. A full mail client editing drafts
+  over IMAP needs `mail:destroy` as well; restricted passwords suit agents and single-purpose clients.
+- `cubby mcp` reads the Session when it starts and offers a restricted app password only the tools its Permissions
+  cover: `update_emails` needs `mail:organise`, `upload_blob` one of the upload Permissions, and `send_email`
+  `mail:compose`, `mail:send` and `mail:organise`; `session` and `jmap_request` are always offered. Tool names are
+  unchanged, but which are offered now depends on the credential, and that is part of the contract
+  (`docs/mcp.md`, "What each tool needs", which also documents `forbidden`). An unrestricted or read-only password
+  gets every tool, as before. `examples/mcp-inbox-agent` applies with `--allow read,mail:organise`.
+- Directory migration v7 adds the app password's `allow` column. A Directory dump taken before it cannot be restored
+  into this build.
 - For builders: `docs/admin-api.md` describes the admin HTTP API (`/admin/*`, `/account/*`): every route, who may
   call it and with which credential, its body and query fields, its answers and errors, idempotency and what is
   delayed or destructive, with a worked example run against a local deployment. It is documented, not promised:

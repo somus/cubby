@@ -1,8 +1,10 @@
 // `cubby mcp`: a local MCP server on stdio that reaches Cubby only through JMAP, as the
 // profile's credential (ADR 0055). Every tool result is bounded in bytes so it cannot flood the
 // client's context.
+import type { Permission } from "@cubby/model";
 import { Result } from "@cubby/result";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
@@ -13,6 +15,7 @@ import type { CliProblem, Profile } from "./client";
 import {
   CORE,
   createdBy,
+  CUBBY_EXT,
   httpProblem,
   jmapClient,
   listOf,
@@ -928,11 +931,76 @@ const emailPatch = (args: UpdateArgs): Record<string, unknown> => ({
   ),
 });
 
-/** Every tool on one MCP server, each a thin wrapper over JMAP as the profile's credential. */
-export const mcpServer = (
+interface ToolNeeds {
+  all: readonly Permission[];
+  any?: readonly Permission[];
+}
+
+/**
+ * The Permissions of a restricted app password (ADR 0065) each tool's calls need: all of `all`,
+ * and one of `any`. The server refuses what a password lacks; a tool whose needs it lacks is not
+ * offered, so a model is never handed one that can only fail. `send_email` creates a draft
+ * (`mail:compose`), submits it (`mail:send`) and files it with `onSuccessUpdateEmail`
+ * (`mail:organise`); `jmap_request` is bounded by the server call by call.
+ */
+export const TOOL_NEEDS = {
+  download_blob: { all: ["read"] },
+  jmap_request: { all: [] },
+  list_mailboxes: { all: ["read"] },
+  read_email: { all: ["read"] },
+  search_emails: { all: ["read"] },
+  send_email: {
+    all: ["read", "mail:compose", "mail:send", "mail:organise"],
+  },
+  session: { all: [] },
+  update_emails: { all: ["read", "mail:organise"] },
+  upload_blob: {
+    all: [],
+    any: ["mail:compose", "contacts:write", "calendars:write"],
+  },
+} as const satisfies Record<string, ToolNeeds>;
+type ToolName = keyof typeof TOOL_NEEDS;
+
+const appPasswordSchema = z.object({
+  appPassword: z.object({ allow: z.array(z.string()) }),
+});
+
+/**
+ * The Permissions the credential is restricted to, from `urn:cubby:ext` of the primary mail
+ * Account, else of any Account (they are the same in each); undefined when unrestricted.
+ */
+const allowOf = (value: SessionDocument): readonly string[] | undefined => {
+  const primary = value.primaryAccounts?.[MAIL];
+  const accounts = [
+    ...(primary === undefined ? [] : [value.accounts[primary]]),
+    ...Object.values(value.accounts),
+  ];
+  for (const entry of accounts) {
+    const parsed = appPasswordSchema.safeParse(
+      entry?.accountCapabilities?.[CUBBY_EXT]
+    );
+    if (parsed.success) {
+      return parsed.data.appPassword.allow;
+    }
+  }
+  return undefined;
+};
+
+const covers = (allow: readonly string[] | undefined, needs: ToolNeeds) =>
+  allow === undefined ||
+  (needs.all.every((permission) => allow.includes(permission)) &&
+    (needs.any === undefined ||
+      needs.any.some((permission) => allow.includes(permission))));
+
+/**
+ * Every tool on one MCP server, each a thin wrapper over JMAP as the profile's credential. The
+ * Session is read first, and a restricted app password is offered only the tools its Permissions
+ * cover; when the Session cannot be read, every tool is, and the server refuses what it must.
+ */
+export const mcpServer = async (
   profile: Profile,
   runtime: JmapRuntime
-): McpServer => {
+): Promise<McpServer> => {
   let cachedSession: SessionDocument | undefined;
   const client = jmapClient(profile, {
     ...runtime,
@@ -944,6 +1012,7 @@ export const mcpServer = (
     },
   });
   const server = new McpServer({ name: "cubby", version: rootPackage.version });
+  const tools = {} as Record<ToolName, RegisteredTool>;
 
   /** The Session, kept until an API response names another state; a failed read is not kept. */
   const session = async (): Promise<Result<SessionDocument, CliProblem>> => {
@@ -1012,7 +1081,7 @@ export const mcpServer = (
     );
   };
 
-  server.registerTool(
+  tools.session = server.registerTool(
     "session",
     {
       annotations: { openWorldHint: false, readOnlyHint: true },
@@ -1043,7 +1112,7 @@ export const mcpServer = (
     }
   );
 
-  server.registerTool(
+  tools.jmap_request = server.registerTool(
     "jmap_request",
     {
       annotations: { destructiveHint: true, openWorldHint: true },
@@ -1096,7 +1165,7 @@ export const mcpServer = (
     }
   );
 
-  server.registerTool(
+  tools.list_mailboxes = server.registerTool(
     "list_mailboxes",
     {
       annotations: { openWorldHint: false, readOnlyHint: true },
@@ -1152,7 +1221,7 @@ export const mcpServer = (
     }
   );
 
-  server.registerTool(
+  tools.search_emails = server.registerTool(
     "search_emails",
     {
       annotations: { openWorldHint: false, readOnlyHint: true },
@@ -1173,7 +1242,7 @@ export const mcpServer = (
     }
   );
 
-  server.registerTool(
+  tools.read_email = server.registerTool(
     "read_email",
     {
       annotations: { openWorldHint: false, readOnlyHint: true },
@@ -1233,7 +1302,7 @@ export const mcpServer = (
     }
   );
 
-  server.registerTool(
+  tools.download_blob = server.registerTool(
     "download_blob",
     {
       annotations: { openWorldHint: false, readOnlyHint: true },
@@ -1303,7 +1372,7 @@ export const mcpServer = (
     }
   );
 
-  server.registerTool(
+  tools.upload_blob = server.registerTool(
     "upload_blob",
     {
       annotations: {
@@ -1361,7 +1430,7 @@ export const mcpServer = (
     }
   );
 
-  server.registerTool(
+  tools.send_email = server.registerTool(
     "send_email",
     {
       annotations: {
@@ -1417,7 +1486,7 @@ export const mcpServer = (
     }
   );
 
-  server.registerTool(
+  tools.update_emails = server.registerTool(
     "update_emails",
     {
       annotations: {
@@ -1482,6 +1551,13 @@ export const mcpServer = (
     }
   );
 
+  const started = await session();
+  const allow = started.isOk() ? allowOf(started.value) : undefined;
+  for (const [name, needs] of Object.entries(TOOL_NEEDS)) {
+    if (!covers(allow, needs)) {
+      tools[name as ToolName].remove();
+    }
+  }
   return server;
 };
 

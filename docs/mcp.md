@@ -4,7 +4,8 @@ The tools `cubby mcp` serves, as a contract for agent authors and builders: each
 app password it needs and what it cannot do. It describes the code of 0.1.1 as read and run against `wrangler dev`
 on 2026-12-05. `packages/cli/test/mcp-doc.test.ts` reads this file and fails when the tool list, an input field, its
 type, whether it is required, its limits, a tool's annotations, a result field or its type, or the error codes stop
-matching what the server registers and returns.
+matching what the server registers and returns, or a tool's Permissions stop matching the tools a restricted app
+password is offered.
 
 How to create the app password, start the server and add it to an MCP host is in
 [building.md section 5](building.md#5-agents-through-mcp) and [packages/cli/README.md](../packages/cli/README.md)
@@ -14,8 +15,9 @@ How to create the app password, start the server and add it to an MCP host is in
 ## What you can depend on
 
 Cubby is alpha. [building.md section 8](building.md#8-stability) puts the MCP server's tool names, input schemas,
-result shapes and error codes inside the contract: a change to them is recorded in [CHANGELOG.md](../CHANGELOG.md),
-and before 1.0 a minor version may still make one. Below, that is the tool headings, the inputs and Returns tables,
+result shapes and error codes inside the contract, with which tools a credential is offered: a change to them is
+recorded in [CHANGELOG.md](../CHANGELOG.md), and before 1.0 a minor version may still make one. Below, that is the
+tool headings, the Permissions column of [What each tool needs](#what-each-tool-needs), the inputs and Returns tables,
 the cut form of a result too large to return ([Results](#results)), and the forms and codes of an error
 ([Errors](#errors)). A new result field is a change like any other, but ignore fields you do not know, so that adding
 one does not break your parser.
@@ -42,8 +44,9 @@ Expect these to change, from the [roadmap](../README.md#roadmap):
 - **Requests**: every tool speaks JMAP to the deployment as a Bearer token. Each HTTP attempt waits 30 s for an answer
   (`cubby mcp --timeout <seconds>` changes it); a 429 or 503 is retried after its `Retry-After` (at most 120 s), up
   to six attempts in all.
-- **The Session**: read at the first tool call that needs it and kept until an API response names another
-  `sessionState`, so a new Grant or share shows without a restart.
+- **The Session**: read when the server starts, to choose the tools it offers, and kept until an API response names
+  another `sessionState`, so a new Grant or share shows without a restart. A start read that failed is tried again at
+  the first tool call that needs the Session.
 - **`accountId`**: every tool but `session` and `jmap_request` takes it, and it defaults to the Session's primary
   mail Account (`primaryAccounts["urn:ietf:params:jmap:mail"]`), normally the User's Personal Account. `session`
   lists the others.
@@ -82,7 +85,8 @@ Every error is a tool result with `isError: true`, never a protocol error or a c
    | `timeout`, `networkError` | No answer within the timeout, or the deployment could not be reached |
    | `invalidResponse` | The server's answer lacked what the tool reads |
    | `httpError` | An HTTP failure whose body names no problem type, such as a wrong app password (401, `Missing or invalid credential`) |
-   | any other | The server's own: a JMAP method error type (`accountReadOnly`, `unsupportedFilter`, `requestTooLarge`, ...), the SetError type of a refused create (`invalidProperties`, ...), or the problem type of an HTTP failure (`forbidden` for an upload refused with 403, `urn:ietf:params:jmap:error:unknownCapability` for a `using` the Session lacks). The conformance documents define them. |
+   | `forbidden` | The server refused the call, the create or the upload: the app password's Permissions do not cover it ([What each tool needs](#what-each-tool-needs)), or an upload the Role does not allow (403) |
+   | any other | The server's own: a JMAP method error type (`accountReadOnly`, `unsupportedFilter`, `requestTooLarge`, ...), the SetError type of a refused create (`invalidProperties`, ...), or the problem type of an HTTP failure (`urn:ietf:params:jmap:error:unknownCapability` for a `using` the Session lacks). The conformance documents define them. |
 
    When the server gives no description, the message names the method the tool called (`accountReadOnly: Email/set
    was refused, and the server gave no description`); the code is what to read.
@@ -109,21 +113,51 @@ The MCP tool annotations each tool declares. A client that asks before a destruc
 
 ## What each tool needs
 
-The server enforces the app password's scope ([ADR 0056](adr/0056-app-passwords-carry-a-fixed-scope.md)) and the
-User's Role on each Account; the tools add no rule of their own. A password limited with `--account` reaches only
-those Accounts: any other is `accountNotFound`.
+The server enforces the app password's scope ([ADR 0056](adr/0056-app-passwords-carry-a-fixed-scope.md)), its
+Permissions ([ADR 0065](adr/0065-app-passwords-may-be-restricted-to-named-permissions.md)) and the User's Role on each
+Account; the tools add no rule of their own. A password limited with `--account` reaches only those Accounts: any
+other is `accountNotFound`.
 
-| Tool | Read-only password | Role on the Account |
-|---|---|---|
-| `session` | works | any |
-| `list_mailboxes`, `search_emails`, `read_email`, `download_blob` | works | reader or above |
-| `update_emails` | refused, `accountReadOnly` | member or admin; a reader may set only its own `$seen` |
-| `upload_blob` | refused, `forbidden` (HTTP 403) | member or admin |
-| `send_email` | refused, `accountReadOnly` | member or admin, and the Account has an Identity to send as |
-| `jmap_request` | reads work; every other method is `accountReadOnly` | what each method needs |
+| Tool | Permissions | Read-only password | Role on the Account |
+|---|---|---|---|
+| `session` | none | works | any |
+| `list_mailboxes`, `search_emails`, `read_email`, `download_blob` | `read` | works | reader or above |
+| `update_emails` | `read`, `mail:organise` | refused, `accountReadOnly` | member or admin; a reader may set only its own `$seen` |
+| `upload_blob` | one of `mail:compose`, `contacts:write`, `calendars:write` | refused, `forbidden` (HTTP 403) | member or admin |
+| `send_email` | `read`, `mail:compose`, `mail:send`, `mail:organise` | refused, `accountReadOnly` | member or admin, and the Account has an Identity to send as |
+| `jmap_request` | none | reads work; every other method is `accountReadOnly` | what each method needs |
 
-No tool reaches the admin API, so whether the password is scoped makes no difference to what the tools can reach
-beyond the scope itself.
+Permissions is what a password created with `--allow` needs for the tool to work. `send_email` needs four, since it
+creates a draft (`mail:compose`), submits it (`mail:send`) and files it in Sent with `onSuccessUpdateEmail`
+(`mail:organise`). `jmap_request` needs none of its own: the server judges each method in it by the method's needs
+(the table in ADR 0065), so a method the password lacks a Permission for is `forbidden`, as is one object of a `/set`
+in its `notCreated`, `notUpdated` or `notDestroyed`.
+
+**Which tools are offered.** `cubby mcp` reads the Session when it starts and offers only the tools whose Permissions
+the password holds, read from `appPassword.allow` in `urn:cubby:ext` of the primary mail Account (the same in every
+Account the password reaches). An unrestricted password, a read-only one, or a start where the Session could not be
+read gets every tool. A tool's name never changes, but whether it is offered depends on the credential, and that is
+part of the contract: a host or agent should read the tool list rather than expect all nine. Filtering only keeps a
+model from being offered a tool that can only fail; the server's refusal is what enforces the Permissions. The list is
+fixed for the life of the process, as the password's Permissions are.
+
+A refusal by Permissions has the code `forbidden`: a typed tool's problem (`forbidden: this app password lacks
+mail:send; the message stays a draft, Email <id>` when the Submission is refused), `update_emails`'s `notUpdated` entry
+(`{"type": "forbidden", ...}`, marking the result an error), or an `["error", {"type": "forbidden", ...}, ...]`
+response in `jmap_request`'s result. A password whose Permissions are `read` alone is refused as a read-only one is,
+with `accountReadOnly`.
+
+**Least privilege.** Give the agent a password with only what its job needs, and let the tool list follow:
+
+- Read and summarise: `cubby app-password create agent --user-id <id> --allow read` offers `session`, `jmap_request`
+  and the four read tools.
+- File mail: `--allow read,mail:organise` adds `update_emails`. The password can still move mail to Trash, which
+  empties after the retention period (30 days by default).
+- Send: `--allow read,mail:compose,mail:send,mail:organise` adds `upload_blob` and `send_email`, and nothing that
+  destroys mail.
+
+No tool reaches the admin API, and a restricted password is refused it in any case, so whether the password is scoped
+makes no difference to what the tools can reach beyond the scope itself.
 
 ## Tools
 
@@ -178,8 +212,8 @@ The server's `sessionState` and `createdIds` are left out, and the text is cut a
 `notUpdated`, `notDestroyed`) does not mark it. An HTTP-level failure, such as a `using` naming a capability the
 Session lacks, is a problem (`<code>: <message>`).
 
-It sends whatever it is given as the credential. With a member or admin Role and a password that is not read only,
-that includes `Email/set` destroys (up to 500 a call, [jmap-conformance.md](jmap-conformance.md) E11), Mailbox
+It sends whatever it is given as the credential. With a member or admin Role and a password that is neither read only
+nor restricted by `--allow`, that includes `Email/set` destroys (up to 500 a call, [jmap-conformance.md](jmap-conformance.md) E11), Mailbox
 destroys and sends. The server's limits apply: 16 method calls a request, 500 objects a `/get` or `/set`
 ([building.md section 7](building.md#7-limits-you-will-hit)).
 

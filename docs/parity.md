@@ -30,6 +30,28 @@ contacts or calendars, so those tables leave that column out. The DAV column app
 carry the function. Evidence names a file and symbol, or a conformance item (`jmap` M10 is
 [jmap-conformance.md](jmap-conformance.md) item M10; `imap`, `smtp`, `caldav` and `carddav` likewise).
 
+### A restricted app password
+
+The matrix is for an unrestricted app password. One created with `--allow`
+([ADR 0065](adr/0065-app-passwords-may-be-restricted-to-named-permissions.md)) keeps of each cell only what its
+Permissions open, on every route alike: what a Permission opens on one route it opens on the others, and the server
+refuses the rest. `read` is always among them. This table is not counted in the Totals.
+
+| Permission | JMAP | IMAP/SMTP | MCP tools it opens | DAV |
+|---|---|---|---|---|
+| `read` | every read, and its own PushSubscriptions | LIST, SELECT, FETCH, SEARCH, STATUS, GETACL | `list_mailboxes`, `search_emails`, `read_email`, `download_blob` | every read |
+| `mail:organise` | `Email/set` update (moves, Trash included, and keywords), `isSubscribed`, notification dismissal | STORE, COPY and MOVE within an Account, SUBSCRIBE | `update_emails` | none |
+| `mail:compose` | `Email/set` create, `Email/import`, `Email/copy`, uploads | APPEND, COPY or MOVE into another Account | `upload_blob` | none |
+| `mail:destroy` | `Email/set` destroy, `onSuccessDestroyEmail`, a Submission's destroy, `onDestroyRemoveEmails` | EXPUNGE, MOVE out of an Account, DELETE of a Mailbox holding Emails | none (`jmap_request`) | none |
+| `mail:send` | `EmailSubmission/set`, `MDN/send`, `sendSchedulingMessages` | SMTP MAIL | `send_email`, with `mail:compose` and `mail:organise` | a CalDAV write that schedules |
+| `contacts:write` | Contacts' writes, uploads | n/a | `upload_blob` | CardDAV writes |
+| `calendars:write` | Calendars' writes, uploads | n/a | `upload_blob` | CalDAV writes |
+| `manage` | Mailbox create, rename, destroy and `shareWith`, a collection's `shareWith`, Identities, Share links, `Import/set`, `Principal/set`, Sieve and vacation (with `mail:send`) | CREATE, RENAME, DELETE, SETACL | none (`jmap_request`) | none |
+
+`cubby mcp` offers only the tools a password's Permissions cover ([mcp.md](mcp.md#what-each-tool-needs)); `session`
+and `jmap_request` always. The CLI's admin commands refuse a restricted password, as any scoped one; its JMAP
+commands (`account export`, the imports, `identity`) get what JMAP gives it.
+
 # Part 1. The capability matrix
 
 ## Reading mail
