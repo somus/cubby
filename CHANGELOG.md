@@ -6,6 +6,20 @@ Before 1.0, a minor version may break compatibility.
 
 ## [Unreleased]
 
+- For builders: the admin API's uneven answers are evened out. Every error is `{code, message}`, with `details` only
+  when there is something in it; the Worker's edge sent `details: null`, on every route it refuses, JMAP's and DAV's
+  401 included. A method a route does not take is 405 `invalidMethod` everywhere, where a resource route answered 400.
+  `DELETE /admin/domains/:id` removes a Domain as `POST /admin/domains/:id/remove` does, where it answered 405.
+  Undeleting an Account that is not deleted is 409 `accountNotDeleted`, not `accountDisabled`. `GET /admin/audit`
+  refuses a `since` or `until` that is not integer epoch milliseconds with 400, where it answered an empty list.
+  `DELETE /admin/shares/:id` with an unknown id is 404 `notFound` and writes no audit row, and `GET /admin/shares/:id`
+  without `accountId` is 400 `invalidArguments`. `POST /admin/domains/:id/catch-all` no longer needs the Cloudflare
+  credentials, and `accountId` is required in its body, `null` to clear (an absent one cleared the catch-all).
+  `POST /admin/grants` answers 200 when it changed an existing Grant's Role and 201 only when it created one.
+  `import/start` checks the Import's fields, port, host and provider before it reaches the Account, so a refused start
+  no longer creates the object of an Account never used, and a refusal for its properties has a one-line message
+  naming them (`Invalid import: host, username`).
+
 ## [0.2.0] - 2026-12-07
 
 - An app password may be created restricted to named Permissions (`cubby app-password create <label> --allow

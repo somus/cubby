@@ -20,10 +20,9 @@ during 0.x. This page describes the API as it is; it does not promise it. Build 
 response by the fields you need, ignore fields you do not know, and match an error on its `code`, never on its
 `message`.
 
-Most likely to change, from the [roadmap](../README.md#roadmap) and the
-[known inconsistencies](#known-inconsistencies): the audit log (it gains sends, moves and destroys, and has no paging
-over HTTP today), app password scopes (`allow`, enforced on every route), and Shared Account management (planned from
-JMAP and MCP as well).
+Most likely to change, from the [roadmap](../README.md#roadmap): the audit log (it gains sends, moves and destroys,
+and has no paging over HTTP today), app password scopes (`allow`, enforced on every route), and Shared Account
+management (planned from JMAP and MCP as well).
 
 ## Calling it
 
@@ -780,12 +779,6 @@ curl -s -H "Authorization: Bearer $AGENT_TOKEN" "$CUBBY_URL/admin/users"
 To let it file or send, give it a Grant instead of `readOnly` (`POST /admin/grants` with `role: "member"`), and to
 take it away, `DELETE /admin/app-passwords/<id>`. [building.md section 5](building.md#5-agents-through-mcp) hands such
 a password to `cubby mcp`.
-
-## Known inconsistencies
-
-What the code does today where it is uneven. Each is written down as it behaves, not as it should; any of them may
-change.
-
 
 ## How this page is checked
 
