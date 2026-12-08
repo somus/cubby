@@ -3,10 +3,10 @@
 The HTTP routes under `/admin/*` and `/account/*` that administer a deployment: Users, Accounts, Addresses, Domains,
 Grants, app passwords, settings, the audit log, backups, restores and moves. The `cubby` CLI is their main client,
 and this page describes what it sends and gets back, for builders who want to call them directly. It describes the
-code after 0.2.0 as read on 2026-12-07. Every `GET` under `/admin` and the writes marked **run** below were called
+code of 0.3.0 as read on 2026-12-07. Every `GET` under `/admin` and the writes marked **run** below were called
 with curl as the Operator against a local deployment (`bun run conformance --serve`, see
 [building.md](building.md#a-local-deployment)) on 2026-12-06, with the common errors; the answers changed since then
-(the error shape, 405, and the routes the CHANGELOG lists after 0.2.0) are covered by tests and were not called by
+(the error shape, 405, and the routes the CHANGELOG lists for 0.3.0) are covered by tests and were not called by
 hand again; the rest is written from the code. Nothing here was run against a deployed Worker. The Domain writes, the metrics views, the Directory restore
 and switch, `/auth/login` with a real Access JWT and `/account/*` with a session token need Cloudflare or Access, or
 would end the local run, so they are written from the code. `packages/worker/test/admin/admin-api-doc.test.ts` reads
