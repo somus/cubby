@@ -350,9 +350,9 @@ and gives Grants (`cubby grant create`). An admin of it then adds an Identity (`
    ShareNotification; IMAP spam labels train nothing (Part 1, note 4); `cubby` has no command for Object shares,
    though the admin API lists and revokes them (Part 1, note 29).
 10. **Manual checks lag the routes.** The IMAP checklists cover reading and marking read in shared folders
-    (`docs/checklists/imap-thunderbird.md`, `imap-apple-mail.md`) and Bulwark covers per-User `$seen`
-    (`docs/checklists/bulwark.md`), but none covers sending from a Shared Account over SMTP, a shared Sent folder, or a
-    Grant holder's first subscription state.
+    (`docs/checklists/imap-thunderbird.md`, `imap-apple-mail.md`), Thunderbird covers a Grant holder's first
+    subscription state, and Bulwark covers per-User `$seen` (`docs/checklists/bulwark.md`), but none covers sending
+    from a Shared Account over SMTP or a shared Sent folder.
 
 # Part 3. Gaps
 
