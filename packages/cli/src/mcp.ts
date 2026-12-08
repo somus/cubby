@@ -995,12 +995,13 @@ const covers = (allow: readonly string[] | undefined, needs: ToolNeeds) =>
 /**
  * Every tool on one MCP server, each a thin wrapper over JMAP as the profile's credential. The
  * Session is read first, and a restricted app password is offered only the tools its Permissions
- * cover; when the Session cannot be read, every tool is, and the server refuses what it must.
+ * cover; when the Session cannot be read, every tool is, and the server refuses what it must. A
+ * credential the Session refuses (403), such as a send-only app password, gets no server.
  */
 export const mcpServer = async (
   profile: Profile,
   runtime: JmapRuntime
-): Promise<McpServer> => {
+): Promise<Result<McpServer, CliProblem>> => {
   let cachedSession: SessionDocument | undefined;
   const client = jmapClient(profile, {
     ...runtime,
@@ -1552,13 +1553,16 @@ export const mcpServer = async (
   );
 
   const started = await session();
+  if (started.isErr() && started.error.status === 403) {
+    return Result.err(started.error);
+  }
   const allow = started.isOk() ? allowOf(started.value) : undefined;
   for (const [name, needs] of Object.entries(TOOL_NEEDS)) {
     if (!covers(allow, needs)) {
       tools[name as ToolName].remove();
     }
   }
-  return server;
+  return Result.ok(server);
 };
 
 /**

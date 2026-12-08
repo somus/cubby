@@ -22,7 +22,8 @@ is a separate name: its record points at the relay and is not proxied, so it can
   ```
 
   `--read-only` makes a password write nothing, `--account <id>` limits it to those Accounts, and `--allow <names>`
-  restricts it to named Permissions, such as `read,mail:organise` to file mail without sending; IMAP and DAV need
+  restricts it to named Permissions, such as `read,mail:organise` to file mail without sending, or `mail:send` alone
+  for SMTP submission and nothing else; IMAP and DAV need
   the Personal Account in the Account list ([building.md](building.md), "Credentials";
   [ADR 0056](adr/0056-app-passwords-carry-a-fixed-scope.md),
   [ADR 0065](adr/0065-app-passwords-may-be-restricted-to-named-permissions.md)). A restricted password suits an agent

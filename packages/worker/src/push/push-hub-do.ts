@@ -1,7 +1,7 @@
 /* oxlint-disable no-await-in-loop -- ordered fan-out bounds subrequests and preserves retry order */
 import type { RequestProblem } from "@cubby/jmap";
 import { utf8Length } from "@cubby/mime";
-import { PERMISSIONS } from "@cubby/model";
+import { PERMISSIONS, sendOnly } from "@cubby/model";
 import type { Role } from "@cubby/model";
 import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
@@ -673,7 +673,8 @@ export class PushHub extends DurableObject<Env> implements PushMethodsRpc {
     ctx: PushContext
   ): Promise<PushContext | null> {
     const caller = await this.resolveCaller(ctx);
-    if (!caller) {
+    // A send-only app password (ADR 0065) reaches SMTP alone; the edge refuses it first.
+    if (!caller || sendOnly(caller.scope?.allow)) {
       return null;
     }
     if (caller.scope === undefined) {

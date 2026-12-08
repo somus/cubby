@@ -6,6 +6,13 @@ Before 1.0, a minor version may break compatibility.
 
 ## [Unreleased]
 
+- An app password may be send-only: `cubby app-password create <label> --allow mail:send`, or `allow:
+  ["mail:send"]` on `POST /admin/app-passwords` and `POST /account/app-passwords`, the one Permission list without
+  `read` (ADR 0065). It sends over SMTP submission as any address its User may send as, `--account` limiting it as
+  for any password, and nothing else: IMAP answers its login `NO [AUTHORIZATIONFAILED] This app password may only
+  send mail`, which is no failed login, and JMAP, uploads, downloads, push, CalDAV and CardDAV answer 403 with that
+  message; the admin API still refuses it as any scoped password. `cubby mcp` with one exits at start with the
+  message. Any other list without `read` is still refused (`allow must include read, unless it is mail:send alone`).
 - For builders: the admin API's uneven answers are evened out. Every error is `{code, message}`, with `details` only
   when there is something in it; the Worker's edge sent `details: null`, on every route it refuses, JMAP's and DAV's
   401 included. A method a route does not take is 405 `invalidMethod` everywhere, where a resource route answered 400.

@@ -35,7 +35,9 @@ carry the function. Evidence names a file and symbol, or a conformance item (`jm
 The matrix is for an unrestricted app password. One created with `--allow`
 ([ADR 0065](adr/0065-app-passwords-may-be-restricted-to-named-permissions.md)) keeps of each cell only what its
 Permissions open, on every route alike: what a Permission opens on one route it opens on the others, and the server
-refuses the rest. `read` is always among them. This table is not counted in the Totals.
+refuses the rest. `read` is always among them, except in a send-only password, `mail:send` alone: it reaches SMTP
+submission and nothing else, and every other route, `cubby mcp` included, refuses it at login. This table is not
+counted in the Totals.
 
 | Permission | JMAP | IMAP/SMTP | MCP tools it opens | DAV |
 |---|---|---|---|---|

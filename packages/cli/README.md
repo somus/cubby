@@ -94,7 +94,8 @@ Grants and shares, never past a reader's when read only. `--allow <names>`, comm
 Permissions (`read`, `mail:organise`, `mail:compose`, `mail:destroy`, `mail:send`, `contacts:write`,
 `calendars:write`, `manage`); the list must name `read`, and `--read-only` with `--allow` is an error ([ADR
 0065](../../docs/adr/0065-app-passwords-may-be-restricted-to-named-permissions.md)), which JMAP, IMAP, SMTP,
-CalDAV and CardDAV honour. `app-password list` shows each password's `readOnly`, `accountIds` (null for every
+CalDAV and CardDAV honour. `--allow mail:send` alone is the one list without `read`: the password sends over SMTP
+submission and every other route refuses it at login (`This app password may only send mail`), `cubby mcp` included. `app-password list` shows each password's `readOnly`, `accountIds` (null for every
 Account) and `allow` (null when unrestricted). A scoped password cannot use the admin API, so a CLI profile for administration needs an unscoped
 one.
 

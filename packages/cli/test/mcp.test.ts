@@ -95,10 +95,11 @@ const fakeServer = (
 };
 
 const connect = async (fetcher: typeof fetch) => {
-  const server = await mcpServer(
+  const started = await mcpServer(
     { token: "agent-app-password", url: "http://localhost:8787/" },
     { fetch: fetcher, sleep: () => Promise.resolve() }
   );
+  const server = started.unwrap();
   const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
   await server.connect(serverSide);
   const client = new Client({ name: "test", version: "1" });
@@ -260,6 +261,27 @@ describe("mcp server", () => {
     expect(
       await offered(vi.fn<typeof fetch>().mockImplementation(unauthorized))
     ).toEqual(every);
+  });
+
+  test("a credential the Session refuses gets no server, and the refusal says why", async () => {
+    const started = await mcpServer(
+      { token: "agent-app-password", url: "http://localhost:8787/" },
+      {
+        fetch: vi.fn<typeof fetch>().mockResolvedValue(
+          Response.json(
+            {
+              code: "forbidden",
+              message: "This app password may only send mail",
+            },
+            { status: 403 }
+          )
+        ),
+      }
+    );
+    expect(started.isErr() && started.error).toMatchObject({
+      message: "This app password may only send mail",
+      status: 403,
+    });
   });
 
   test("session trims the Session to accounts, capabilities and limits, and reads it once", async () => {

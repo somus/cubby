@@ -1,7 +1,7 @@
 // The Directory store: every operation is one synchronous transaction over a Db.
 // Secrets arrive already hashed (see ./crypto.ts): WebCrypto is async and a transaction must not await,
 // so the Directory DO hashes first and then calls in here.
-import { isPermission } from "@cubby/model";
+import { isPermission, sendOnly } from "@cubby/model";
 import type { Permission, Role } from "@cubby/model";
 import {
   Forbidden,
@@ -657,7 +657,8 @@ const invalid = (description: string) =>
 
 /**
  * The `allow` an app password is created with, deduplicated and sorted: known Permissions, `read`
- * among them, and not with `readOnly` (ADR 0065). Null is unrestricted.
+ * among them unless it is `mail:send` alone, and not with `readOnly` (ADR 0065). Null is
+ * unrestricted.
  */
 const checkedAllow = (
   given: readonly string[] | null,
@@ -671,8 +672,8 @@ const checkedAllow = (
     return invalid(`unknown Permission ${unknown}`);
   }
   const allow = [...new Set(given)].filter(isPermission).toSorted();
-  if (!allow.includes("read")) {
-    return invalid("allow must include read");
+  if (!(allow.includes("read") || sendOnly(allow))) {
+    return invalid("allow must include read, unless it is mail:send alone");
   }
   if (readOnly) {
     return invalid("allow and readOnly cannot both be set");
@@ -2479,7 +2480,8 @@ export class DirectoryStore {
 
   /**
    * Stores an app password by its hash. The secret itself was shown to the caller and never arrives
-   * here. `allow` is checked here: known Permissions, `read` among them, and not with `readOnly`.
+   * here. `allow` is checked here: known Permissions, `read` among them unless it is `mail:send`
+   * alone, and not with `readOnly`.
    */
   createAppPassword(
     userId: string,

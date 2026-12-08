@@ -37,6 +37,7 @@ import type {
   PreparedImports,
   RemoteAccount,
 } from "@cubby/jmap";
+import { SEND_ONLY, sendOnly } from "@cubby/model";
 import type { DeliveryRecord, Permission } from "@cubby/model";
 import { Result } from "@cubby/result";
 import { durableObjectDb } from "@cubby/sql/durable-object";
@@ -567,6 +568,13 @@ const mayChangeShares = (body: unknown): boolean => {
   );
 };
 
+/** A send-only app password (ADR 0065) reaches SMTP alone; the edge and IMAP refuse it at login. */
+const refuseSendOnly = (ctx: InternalContext): void => {
+  if (ctx.via !== "smtp" && sendOnly(ctx.allow)) {
+    throw new StatusError(403, SEND_ONLY);
+  }
+};
+
 /** One Account, with serialized operations so an R2 deletion cannot race a new blob reference. */
 export class Account extends DurableObject<Env> implements AccountRpc {
   readonly #db: MeteredDb;
@@ -920,6 +928,7 @@ export class Account extends DurableObject<Env> implements AccountRpc {
       );
       throw new Error("Invalid internal marker");
     }
+    refuseSendOnly(ctx);
     if (
       !this.#ready &&
       Date.now() >= this.#migrationRetryAt &&

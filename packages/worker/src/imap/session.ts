@@ -34,6 +34,7 @@ import type {
   StatusItem,
   StoreFlag,
 } from "@cubby/imap";
+import { SEND_ONLY, sendOnly } from "@cubby/model";
 import { FETCH_META_PAGE, objectId, roleLetters } from "@cubby/store";
 import type {
   Expunged,
@@ -1438,27 +1439,28 @@ export class ImapSession implements FetchHost {
       );
       return true;
     }
-    const accountId =
-      outcome.kind === "ok"
-        ? personalAccount(outcome.caller).personalAccountId
-        : undefined;
-    if (outcome.kind === "ok" && accountId !== undefined) {
-      this.#loggedIn(tag, outcome.caller, accountId, { password, username });
+    if (outcome.kind !== "ok") {
+      await this.#loginFailed(tag, outcome.kind === "limited");
       return true;
     }
-    if (outcome.kind === "ok") {
-      // An app password scoped away from the Personal Account (ADR 0056): IMAP's names are rooted
-      // there, so it has no session. The password was right; this is no failed login.
+    const accountId = personalAccount(outcome.caller).personalAccountId;
+    const sendsOnly = sendOnly(outcome.caller.scope?.allow);
+    if (accountId === undefined || sendsOnly) {
+      // A send-only app password reaches SMTP alone (ADR 0065), and one scoped away from the
+      // Personal Account, where IMAP's names are rooted, has no session (ADR 0056). The password
+      // was right; this is no failed login.
       statusResponse(
         this.w,
         tag,
         "NO",
         { code: "AUTHORIZATIONFAILED" },
-        "This app password does not reach the Personal Account"
+        sendsOnly
+          ? SEND_ONLY
+          : "This app password does not reach the Personal Account"
       );
       return true;
     }
-    await this.#loginFailed(tag, outcome.kind === "limited");
+    this.#loggedIn(tag, outcome.caller, accountId, { password, username });
     return true;
   }
 
