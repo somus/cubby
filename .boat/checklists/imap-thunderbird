@@ -3,7 +3,8 @@
 # sandbox's X display, driven through Marionette with its own mail APIs (tb/ops.js) rather
 # than by clicking, with a screenshot after the steps that change what it shows, its IMAP protocol
 # log, and each change checked on the server over JMAP. CUBBY_SYNC_COUNT (default 10000) sets the
-# size of the sync step.
+# size of the sync step. With the argument `read-only`, it runs only the read-only app password
+# steps (tb-read-only.sh), which a full run takes last.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 
@@ -12,6 +13,10 @@ own_messages tbird
 . "$here/thunderbird.sh"
 note "Thunderbird is driven through Marionette in its chrome context, calling the mail APIs its UI commands call (tb/ops.js): the account is created as the manual setup fills it in, moves use the copy service rather than a drag, and the password is held in memory as if typed at the first prompt."
 trap tb_stop EXIT
+if [ "${1:-}" = read-only ]; then
+  . "$here/tb-read-only.sh"
+  exit
+fi
 tb_start
 
 connect() {
@@ -35,7 +40,6 @@ special_use() {
 }
 check Connect "The folder pane shows the six special-use folders, with no duplicate Trash or Sent" special_use
 
-tb_connections() { ss -tnp state established "( dport = :$CUBBY_IMAP_PORT )" | grep -c thunderbird || true; }
 connections() {
   sleep 5
   echo "$(tb_connections) connections to $CUBBY_IMAP_PORT after setup (the IDLE step records it again with folders open)"
@@ -227,3 +231,5 @@ quota() {
   echo "GETQUOTAROOT: $(jq -r 'map("\(.name) \(.usage) of \(.limit) KB") | join(", ")' <<<"$quotas")"
 }
 check "Shared Accounts, shares and quota" "The Inbox's Properties, Quota tab, shows the usage and limit (GETQUOTAROOT)" quota
+
+. "$here/tb-read-only.sh"
