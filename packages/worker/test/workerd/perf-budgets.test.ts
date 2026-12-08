@@ -70,12 +70,14 @@ import type {
 import type { Directory } from "../../src/directory/directory-do";
 import { sha256Base32 } from "../../src/encoding";
 import type { Env } from "../../src/env";
-import { runJmap } from "../../src/http/jmap";
+import { accountContext, runJmap } from "../../src/http/jmap";
+import { submitMessage } from "../../src/http/submit";
 import { IMAP_CONTRACT } from "../../src/imap/ops";
 import { searchHeaderValues } from "../../src/imap/search";
 import { THREAD_FIELDS } from "../../src/imap/thread";
 import { inboundRecord } from "../../src/inbound/common";
 import worker from "../../src/index";
+import { SMTP_DATA_BYTES } from "../../src/mail-session/memory";
 import type { PushHub } from "../../src/push/push-hub-do";
 import { SMTP_CONTRACT } from "../../src/smtp/ops";
 import type { SmtpOp } from "../../src/smtp/ops";
@@ -87,6 +89,7 @@ import { seedBayesFlips } from "./bayes-fixture";
 import {
   openSession,
   openSessionAcross,
+  perfCaller,
   plantStructures,
 } from "./imap-session-fixture";
 import { labelCalls, seedLabels } from "./label-counts-fixture";
@@ -3292,6 +3295,69 @@ const smtpSessionFlows = async () => {
   await done;
 };
 
+/**
+ * HTTP submission (`POST /submit`) of the SMTP session's message to 3 recipients, its envelope
+ * from the header: MAIL's preflight, the header read for the envelope and again by the end of
+ * DATA's check, assembly and R2 put, and the submit. `rpcCalls` counts the `smtp()` calls.
+ */
+const httpSubmitFlows = async () => {
+  const name = "perf-http-submit";
+  const smtp = await account(name);
+  await smtp.rpc.applySettings(ctx, settings);
+  await smtp.inDb((db) =>
+    new AccountStore(db).createIdentity({ email: "me@example.org" }).unwrap()
+  );
+  await runInDurableObject(smtp.stub, (object: Account, state) => {
+    const wrapped = object as unknown as { env: Env };
+    wrapped.env = { ...wrapped.env, DIRECTORY: reserving };
+    // The Submission's send job is the send flows' to count: arm no alarm for it.
+    state.storage.setAlarm = () => Promise.resolve();
+  });
+  const calls = { count: 0 };
+  const caller = perfCaller(name);
+  const text = message(
+    "From: Me <me@example.org>\nTo: a@example.net, b@example.net\nCc: c@example.net\nSubject: perf\nDate: Mon, 26 Oct 2026 09:00:00 +0000\nMessage-ID: <perf-http@example.org>",
+    "hello\r\n"
+  );
+  const work = await measure(smtp.probe, async () => {
+    const response = await submitMessage(
+      new Request("https://mail.example.org/submit", {
+        body: text,
+        headers: { "content-type": "message/rfc822" },
+        method: "POST",
+      }),
+      caller,
+      {
+        account: () => ({
+          smtp: (context, op) => {
+            calls.count += 1;
+            return smtp.rpc.smtp(context, op);
+          },
+        }),
+        bucket: meterBucket(bindings.MAIL, smtp.probe),
+        context: (accountId) => ({
+          ...accountContext(
+            { marker: MARKER, requestId: "perf", role: null, userId: "user" },
+            caller,
+            accountId
+          ),
+          via: "httpSubmit",
+        }),
+        memoryBudget: SMTP_DATA_BYTES,
+        requestId: "perf",
+        resolve: () => Promise.resolve(name),
+        sandbox: () => Promise.resolve(null),
+      }
+    );
+    expect(response.status).toBe(202);
+    expect(await response.json()).toEqual({ id: "1" });
+  });
+  table["HTTP submit: a message to 3 recipients"] = {
+    ...work,
+    rpcCalls: calls.count,
+  };
+};
+
 const MDN_USING = [...USING, "urn:ietf:params:jmap:mdn"];
 
 /** An MDN for `<orig@example.net>`, as a mail client sends one. */
@@ -6328,6 +6394,7 @@ test(
     await mdnFlows();
     await smtpFlows();
     await smtpSessionFlows();
+    await httpSubmitFlows();
     await contactsFlows();
     await shareNotificationFlow();
     await calendarFlows();

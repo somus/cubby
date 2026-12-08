@@ -157,6 +157,7 @@ export type PlacementVia =
   | "admin"
   | "imap"
   | "smtp"
+  | "httpSubmit"
   | "dav";
 
 /**

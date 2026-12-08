@@ -1,3 +1,4 @@
+export { isMailbox } from "./command";
 export type { Command, CommandError, CommandFailure, Verb } from "./command";
 export type { DataRefusal } from "./data";
 export { LIMITS } from "./limits";

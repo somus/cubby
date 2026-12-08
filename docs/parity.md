@@ -36,7 +36,8 @@ The matrix is for an unrestricted app password. One created with `--allow`
 ([ADR 0065](adr/0065-app-passwords-may-be-restricted-to-named-permissions.md)) keeps of each cell only what its
 Permissions open, on every route alike: what a Permission opens on one route it opens on the others, and the server
 refuses the rest. `read` is always among them, except in a send-only password, `mail:send` alone: it reaches SMTP
-submission and nothing else, and every other route, `cubby mcp` included, refuses it at login. This table is not
+submission, over SMTP or as a raw message to `POST /submit` (`smtp` H1), and nothing else, and every other route,
+`cubby mcp` included, refuses it at login. This table is not
 counted in the Totals.
 
 | Permission | JMAP | IMAP/SMTP | MCP tools it opens | DAV |
@@ -45,7 +46,7 @@ counted in the Totals.
 | `mail:organise` | `Email/set` update (moves, Trash included, and keywords), `isSubscribed`, notification dismissal | STORE, COPY and MOVE within an Account, SUBSCRIBE | `update_emails` | none |
 | `mail:compose` | `Email/set` create, `Email/import`, `Email/copy`, uploads | APPEND, COPY or MOVE into another Account | `upload_blob` | none |
 | `mail:destroy` | `Email/set` destroy, `onSuccessDestroyEmail`, a Submission's destroy, `onDestroyRemoveEmails` | EXPUNGE, MOVE out of an Account, DELETE of a Mailbox holding Emails | none (`jmap_request`) | none |
-| `mail:send` | `EmailSubmission/set`, `MDN/send`, `sendSchedulingMessages` | SMTP MAIL | `send_email`, with `mail:compose` and `mail:organise` | a CalDAV write that schedules |
+| `mail:send` | `EmailSubmission/set`, `MDN/send`, `sendSchedulingMessages` | SMTP MAIL, `POST /submit` | `send_email`, with `mail:compose` and `mail:organise` | a CalDAV write that schedules |
 | `contacts:write` | Contacts' writes, uploads | n/a | `upload_blob` | CardDAV writes |
 | `calendars:write` | Calendars' writes, uploads | n/a | `upload_blob` | CalDAV writes |
 | `manage` | Mailbox create, rename, destroy and `shareWith`, a collection's `shareWith`, Identities, Share links, `Import/set`, `Principal/set`, Sieve and vacation (with `mail:send`) | CREATE, RENAME, DELETE, GETACL, LISTRIGHTS, SETACL | none (`jmap_request`) | none |
@@ -92,7 +93,7 @@ commands (`account export`, the imports, `identity`) get what JMAP gives it.
 
 | Function | JMAP | IMAP/SMTP | CLI | MCP | Evidence |
 |---|---|---|---|---|---|
-| Compose and submit | yes | yes | no (5) | yes (6) | `EmailSubmission/set`; SMTP submission (`smtp` E1); MCP `send_email` |
+| Compose and submit | yes | yes | no (5) | yes (6) | `EmailSubmission/set`; SMTP submission (`smtp` E1), also a raw message over HTTP (`smtp` H1); MCP `send_email` |
 | A Sent copy filed in the sending Account | yes | partial (7) | no | yes | `onSuccessUpdateEmail` (`jmap` S8); `smtp` E5; `send_email` moves the draft to Sent |
 | Held or scheduled send | yes | no (8) | no | yes (J) | `jmap` S3 (HOLDFOR, HOLDUNTIL); `smtp` "Extensions advertised" (no FUTURERELEASE); `send_email` takes no send time |
 | Undo a send within the undo window | yes | no (9) | no | yes (J) | `jmap` S2, S8; `undoWindowSeconds: 0` in `packages/worker/src/account/smtp.ts` |

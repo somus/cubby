@@ -18,7 +18,8 @@ each title names both.
 | [0013](0013-durable-object-placement.md) | Account objects are placed by their first use and moved by copy, never pre-created | Accepted |
 | [0014](0014-cross-site-writes-without-cookies.md) | Cross-site writes are refused by body type, Origin and Fetch Metadata, although no credential is a cookie | Accepted |
 | [0056](0056-app-passwords-carry-a-fixed-scope.md) | An app password may carry a fixed scope that only takes rights away | Accepted, amended by ADR 0065 |
-| [0065](0065-app-passwords-may-be-restricted-to-named-permissions.md) | An app password may be restricted to named Permissions, enforced route by route | Accepted |
+| [0065](0065-app-passwords-may-be-restricted-to-named-permissions.md) | An app password may be restricted to named Permissions, enforced route by route | Accepted, amended by ADR 0066 |
+| [0066](0066-a-send-only-password-may-submit-a-raw-message-over-http.md) | A send-only app password may submit a raw message over HTTP, through SMTP submission's path | Accepted |
 | [0059](0059-a-personal-account-starts-with-its-owners-identity.md) | A Personal Account starts with its owner's Identity, made at its first use | Accepted |
 
 ## Storage and blobs

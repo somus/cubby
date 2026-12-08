@@ -1,6 +1,6 @@
 # An app password may be restricted to named Permissions
 
-Status: Accepted (decided 2026-12-07)
+Status: Accepted (decided 2026-12-07), amended by ADR 0066
 
 Decided 2026-12-07 by the owner. Amends [ADR 0056](0056-app-passwords-carry-a-fixed-scope.md): its two dimensions
 become three. Its read-only decision is unchanged.
@@ -49,7 +49,9 @@ Permissions was chosen.
   push and DAV 403), and the Account and the Push hub refuse it again on any entry but SMTP. Other lists without
   `read` stay refused: organising, composing or destroying is a write to mail the credential could not see, and
   sending over JMAP needs `mail:compose` and answers with state (the Session, a Submission's status), so a JMAP
-  send-only password is left for later.
+  send-only password is left for later. Amended 2026-12-08 (owner's choice, [ADR 0066](0066-a-send-only-password-may-submit-a-raw-message-over-http.md)):
+  a send-only password also reaches `POST /submit`, a raw message over SMTP submission's path, which the edge and the
+  Account admit (`via: "httpSubmit"`); EmailSubmission/set was not chosen, as it sends any stored Email by id.
 - **It only takes rights away.** The effective right is an intersection: the Role and Object shares of the User on an
   Account in scope (ADR 0031, read live) ∩ the ceiling of the Permissions ∩ read only when `readOnly`. A reader Grant
   with `mail:destroy` destroys nothing; a Mailbox share's `w` is kept only with `mail:organise`; an Account outside
