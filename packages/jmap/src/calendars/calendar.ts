@@ -48,20 +48,31 @@ const PROPERTIES = new Set([
   "myRights",
 ]);
 
+/** A Grant holder on a Shared Account, subscribed to its Calendars by default (CAL2); no sharee. */
+const subscribedByDefault = (ctx: MethodContext): boolean =>
+  ctx.sharedAccount === true && ctx.sharesOnly !== true;
+
 /**
  * The Calendars the caller sees, as they have them: every one for the owner and a Grant holder;
  * for a caller with per-Calendar rights only those they read (`mayReadItems`), since one shared
  * for free/busy alone "MUST NOT be returned" (JMAP Calendars 4.1).
  */
 const visibleCalendars = (ctx: MethodContext): CalendarView[] => {
-  const all = ctx.store.listCalendars(subscriberOf(ctx));
+  const all = ctx.store.listCalendars(
+    subscriberOf(ctx),
+    subscribedByDefault(ctx)
+  );
   const access = calendarAccess(ctx);
   return access === undefined ? all : readableCalendars(all, access);
 };
 
 /** A Calendar the caller sees, or null for one they cannot. */
 const calendarFor = (ctx: MethodContext, id: string): CalendarView | null => {
-  const calendar = ctx.store.getCalendar(id, subscriberOf(ctx));
+  const calendar = ctx.store.getCalendar(
+    id,
+    subscriberOf(ctx),
+    subscribedByDefault(ctx)
+  );
   const access = calendarAccess(ctx);
   return calendar !== null &&
     (access === undefined || access.readable.has(Number(id)))
@@ -232,7 +243,8 @@ const calendarSet = collectionSet<CalendarView>({
       id,
       patch as CalendarPatch,
       subscriberOf(ctx),
-      ctx.role === "admin" && ctx.sharedAccount === true
+      ctx.role === "admin" && ctx.sharedAccount === true,
+      subscribedByDefault(ctx)
     ),
 });
 

@@ -4,7 +4,8 @@ import { AccountStore, BAYES_TRAIN_JOB, FETCH_META_PAGE } from "@cubby/store";
 /// <reference types="@cloudflare/vitest-plugin/types" />
 // IMAP's shared namespaces (ADR 0038) through `connect()` and the real Directory and Account
 // objects: Grant holders of a Shared Account, a Mailbox sharee, the labels and flattened names, the
-// ACL reads and QUOTA as each sees them, and IDLE on a shared Mailbox.
+// ACL reads and QUOTA as each sees them, and IDLE on a shared Mailbox; with a Grant holder's default
+// subscription to a Shared Account's Calendars beside its Mailboxes.
 import {
   createExecutionContext,
   env,
@@ -31,6 +32,7 @@ bindings.IMAP_PREAMBLE_SECRET = "imap-shared-preamble";
 const CORE = "urn:ietf:params:jmap:core";
 const MAIL = "urn:ietf:params:jmap:mail";
 const MAIL_SHARE = "urn:ietf:params:jmap:mail:share";
+const CALENDARS = "urn:ietf:params:jmap:calendars";
 
 type Invocation = [string, Record<string, unknown>, string];
 
@@ -460,6 +462,48 @@ describe("namespaces", () => {
       "d OK LSUB completed",
     ]);
     await client.close();
+  });
+
+  test("a Grant holder is subscribed to the Shared Account's Calendars, later ones too, until they unsubscribe; not on a Personal Account", async () => {
+    const using = [CORE, CALENDARS];
+    const subscribed = async (who: Login, accountId: string) => {
+      const [[, got]] = (await jmap(
+        who,
+        [
+          [
+            "Calendar/get",
+            { accountId, properties: ["name", "isSubscribed"] },
+            "0",
+          ],
+        ],
+        using
+      )) as [[string, { list: { name: string; isSubscribed: boolean }[] }]];
+      return Object.fromEntries(got.list.map((c) => [c.name, c.isSubscribed]));
+    };
+    const set = (who: Login, args: Record<string, unknown>) =>
+      jmap(who, [["Calendar/set", { accountId: team, ...args }, "0"]], using);
+    const [[, made]] = (await set(olive, {
+      create: { c: { name: "Rota" } },
+    })) as [[string, { created: Record<string, { id: string }> }]];
+    const rota = made.created.c?.id ?? "";
+    expect(await subscribed(ann, team)).toMatchObject({
+      Calendar: true,
+      Rota: true,
+    });
+    await set(ann, { update: { [rota]: { isSubscribed: false } } });
+    await set(olive, { create: { c: { name: "Later" } } });
+    expect(await subscribed(ann, team)).toMatchObject({
+      Calendar: true,
+      Later: true,
+      Rota: false,
+    });
+    const cara = await user("cara");
+    await inDirectory((store) => {
+      store.grant(cara.userId, olive.accountId, "reader").unwrap();
+    });
+    expect(await subscribed(cara, olive.accountId)).toEqual({
+      Calendar: false,
+    });
   });
 });
 

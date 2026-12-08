@@ -9,6 +9,11 @@ Before 1.0, a minor version may break compatibility.
 - SMTP submission refuses MAIL from a read-only app password with `550 5.7.1 This app password may not send mail`,
   for any address, as it does one restricted without `mail:send`. It answered `Not authorised to send as this
   address`, which a mail client shows as a wrong address, not a password that cannot send.
+- A Grant holder on a Shared Account is subscribed to every Calendar of it by default, those made later included, as
+  to its Mailboxes, so a client that shows subscribed Calendars only shows a team Calendar without each User
+  subscribing by hand. An unsubscribe still holds. A Grant holder on another User's Personal Account still starts
+  unsubscribed, and a sharee is still subscribed only to what is shared with them. Being subscribed sends no alert and
+  adds no busy time.
 
 ## [0.3.0] - 2026-12-08
 

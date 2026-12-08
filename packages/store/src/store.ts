@@ -1338,16 +1338,24 @@ export class AccountStore {
 
   // ---------------------------------------------------------------- calendars/calendar-store.ts
 
-  /** The Calendars as `subscriber` has them: the owner's values, or the User's own (JMAP Calendars 4.3). */
-  listCalendars(subscriber: Subscriber = null): CalendarView[] {
-    return listCalendars(this.ctx, subscriber);
+  /**
+   * The Calendars as `subscriber` has them: the owner's values, or the User's own (JMAP Calendars
+   * 4.3). Without a value of their own a User is unsubscribed, but subscribed with
+   * `subscribedByDefault`, a Grant holder on a Shared Account (CAL2).
+   */
+  listCalendars(
+    subscriber: Subscriber = null,
+    subscribedByDefault = false
+  ): CalendarView[] {
+    return listCalendars(this.ctx, subscriber, subscribedByDefault);
   }
 
   getCalendar(
     calendarId: string,
-    subscriber: Subscriber = null
+    subscriber: Subscriber = null,
+    subscribedByDefault = false
   ): CalendarView | null {
-    return getCalendar(this.ctx, calendarId, subscriber);
+    return getCalendar(this.ctx, calendarId, subscriber, subscribedByDefault);
   }
 
   /**
@@ -1373,19 +1381,23 @@ export class AccountStore {
    * see, but for the description, which every User shares (JMAP Calendars 4.3). With `writesShared`
    * (an admin of a Shared Account, which has no owner) their name, color and time zone are the
    * Calendar's, which every User without their own inherits, unless they hold their own already.
+   * `subscribedByDefault` is `listCalendars`'s: setting the subscription a User has by default
+   * writes nothing.
    */
   updateCalendar(
     calendarId: string,
     patch: CalendarPatch,
     subscriber: Subscriber = null,
-    writesShared = false
+    writesShared = false,
+    subscribedByDefault = false
   ): Result<void, NotFound | InvalidProperties> {
     return updateCalendar(
       this.ctx,
       calendarId,
       patch,
       subscriber,
-      writesShared
+      writesShared,
+      subscribedByDefault
     );
   }
 

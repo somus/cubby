@@ -123,26 +123,28 @@ export type OwnCalendarValues = Partial<
 
 /**
  * What a User other than the Personal Account's owner has until they set their own (JMAP Calendars
- * 4.3): the owner's name, color and time zone, and the defaults for the rest, unsubscribed and out of
- * their availability in an Account that is not theirs.
+ * 4.3): the owner's name, color and time zone, and the defaults for the rest, unsubscribed (but a
+ * Grant holder on a Shared Account, `rowsOf`) and out of their availability in an Account that is
+ * not theirs.
  */
 const OWN_DEFAULTS: OwnCalendarValues = {
   defaultAlertsWithTime: null,
   defaultAlertsWithoutTime: null,
   includeInAvailability: "none",
-  isSubscribed: false,
   isVisible: true,
   sortOrder: 0,
 };
 
 /**
  * The Calendars, or with an id only that one, in id order, as `userId` has them: the shared rows
- * for the owner (null), else with their own values over the defaults.
+ * for the owner (null), else with their own values over the defaults, subscribed by default with
+ * `subscribedByDefault` (a Grant holder on a Shared Account).
  */
 const rowsOf = (
   db: Db,
   id: number | null,
-  userId: string | null
+  userId: string | null,
+  subscribedByDefault: boolean
 ): CalendarView[] =>
   userId === null
     ? db
@@ -164,19 +166,23 @@ const rowsOf = (
         .map((row) => ({
           ...view(row),
           ...OWN_DEFAULTS,
+          isSubscribed: subscribedByDefault,
           ...(JSON.parse(row.own ?? "{}") as OwnCalendarValues),
         }));
 
 export const listCalendarRows = (
   db: Db,
-  userId: string | null = null
-): CalendarView[] => rowsOf(db, null, userId);
+  userId: string | null = null,
+  subscribedByDefault = false
+): CalendarView[] => rowsOf(db, null, userId, subscribedByDefault);
 
 export const calendarRow = (
   db: Db,
   id: number,
-  userId: string | null = null
-): CalendarView | null => rowsOf(db, id, userId)[0] ?? null;
+  userId: string | null = null,
+  subscribedByDefault = false
+): CalendarView | null =>
+  rowsOf(db, id, userId, subscribedByDefault)[0] ?? null;
 
 /** The Account's `timeZone` setting, as the Directory last pushed it; null for none. */
 export const timeZoneSetting = (db: Db): string | null => {

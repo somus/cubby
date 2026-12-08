@@ -24,6 +24,12 @@ const state = async (a: Account, type: string) => {
   return got.state as string;
 };
 
+/** Calendar name to `isSubscribed`, as `a` has them. */
+const subscribed = async (a: Account) => {
+  const list = await calendars(a, ["name", "isSubscribed"]);
+  return Object.fromEntries(list.map((c) => [c.name, c.isSubscribed]));
+};
+
 /** The one Calendar an Account starts with, as `a` has it. */
 const only = async (a: Account, properties: string[]) => {
   const [calendar] = await calendars(a, properties);
@@ -88,6 +94,32 @@ describe("a Grant holder's own Calendar values", () => {
     await ok(member, "Calendar/set", { update: { [id]: { name: "Mine" } } });
     expect(await only(member, ["name"])).toMatchObject({ name: "Mine" });
     expect(await only(admin, ["name"])).toMatchObject({ name: "Support" });
+  });
+
+  it("a Grant holder on a Shared Account is subscribed to every Calendar until they unsubscribe", async () => {
+    const team = account();
+    const shared = (subscriber: string, role: Role): Account => ({
+      ...team,
+      binding: { ...team.binding, role, sharedAccount: true, subscriber },
+    });
+    const admin = shared("user-a", "admin");
+    const member = shared("user-m", "member");
+    const calendar = await only(member, ["id"]);
+    const id = String(calendar?.id);
+    expect(await subscribed(member)).toEqual({ Calendar: true });
+    const before = await state(member, "Calendar");
+    const set = await ok(member, "Calendar/set", {
+      update: { [id]: { isSubscribed: true } },
+    });
+    expect(set.newState).toBe(before);
+    await ok(member, "Calendar/set", {
+      update: { [id]: { isSubscribed: false } },
+    });
+    await ok(admin, "Calendar/set", { create: { c: { name: "Later" } } });
+    expect(await subscribed(member)).toEqual({ Calendar: false, Later: true });
+    // On another User's Personal Account a Grant holder starts unsubscribed.
+    const guest = as(account(), "user-g", "member");
+    expect(await subscribed(guest)).toEqual({ Calendar: false });
   });
 
   it("a reader sets their own values, and nothing shared", async () => {

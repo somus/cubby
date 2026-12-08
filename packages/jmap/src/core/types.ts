@@ -300,8 +300,8 @@ export interface AccountBinding {
   subscriber?: Subscriber;
   /**
    * The Account is a Shared Account, which no User owns (docs/jmap-conformance.md CAL2: who
-   * writes a Calendar's shared name and an event's owner's copy; M8: a Grant holder is subscribed
-   * to a Mailbox by default). False by default.
+   * writes a Calendar's shared name and an event's owner's copy; M8 and CAL2: a Grant holder is
+   * subscribed to a Mailbox and a Calendar by default). False by default.
    */
   sharedAccount?: boolean;
   /**
