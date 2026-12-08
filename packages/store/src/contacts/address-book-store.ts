@@ -3,7 +3,7 @@ import { NotFound, Result } from "@cubby/result";
 import type { InvalidProperties } from "@cubby/result";
 
 import { accountIdOf } from "../core/account-store";
-import type { StoreContext } from "../core/context";
+import type { StoreContext, Subscriber } from "../core/context";
 import { parseId } from "../core/object-ids";
 import { mutate } from "../core/transaction";
 import { NO_ACTOR } from "../mail/mailbox-store";
@@ -20,6 +20,7 @@ import {
   listAddressBookRows,
   patchAddressBook,
   writeAddressBook,
+  writeBookSubscription,
 } from "./address-books";
 import type {
   AddressBookInput,
@@ -29,15 +30,23 @@ import type {
 import { destroyBookIn } from "./cards";
 import type { BookDestroyError } from "./cards";
 
-export const listAddressBooks = (ctx: StoreContext): AddressBookView[] =>
-  listAddressBookRows(ctx.db);
+export const listAddressBooks = (
+  ctx: StoreContext,
+  subscriber: Subscriber = null,
+  subscribedByDefault = false
+): AddressBookView[] =>
+  listAddressBookRows(ctx.db, subscriber, subscribedByDefault);
 
 export const getAddressBook = (
   ctx: StoreContext,
-  bookId: string
+  bookId: string,
+  subscriber: Subscriber = null,
+  subscribedByDefault = false
 ): AddressBookView | null => {
   const id = parseId(bookId);
-  return id === null ? null : addressBookRow(ctx.db, id);
+  return id === null
+    ? null
+    : addressBookRow(ctx.db, id, subscriber, subscribedByDefault);
 };
 
 export const createAddressBook = (
@@ -47,10 +56,17 @@ export const createAddressBook = (
     requests: readonly ShareRequest[];
     actor: ShareActor;
     targets: ReadonlyMap<string, ShareTarget>;
-  }
+  },
+  subscriber: Subscriber = null
 ): Result<string, InvalidProperties | ShareWriteError> =>
   mutate(ctx, (tx): Result<string, InvalidProperties | ShareWriteError> => {
-    const inserted = insertAddressBook(ctx.db, tx.changeId(), input);
+    // Another User's create leaves the owner at their default; the creator's value is their row.
+    const { isSubscribed, ...row } = input;
+    const inserted = insertAddressBook(
+      ctx.db,
+      tx.changeId(),
+      subscriber === null ? input : row
+    );
     if (inserted.isErr()) {
       return Result.err(inserted.error);
     }
@@ -76,13 +92,29 @@ export const createAddressBook = (
         return shared;
       }
     }
+    if (subscriber !== null) {
+      writeBookSubscription(
+        ctx.db,
+        inserted.value,
+        subscriber,
+        isSubscribed ?? true,
+        tx.now
+      );
+    }
     return Result.ok(String(inserted.value));
   });
 
+/**
+ * Patches a book: the owner's `isSubscribed` (`subscriber` null) on the row with the rest, with a
+ * Change every User sees; another User's in their own row, with one only they see, when it differs
+ * from what they have (`subscribedByDefault` is `listAddressBooks`'s).
+ */
 export const updateAddressBook = (
   ctx: StoreContext,
   bookId: string,
-  patch: AddressBookPatch
+  patch: AddressBookPatch,
+  subscriber: Subscriber = null,
+  subscribedByDefault = false
 ): Result<void, NotFound | InvalidProperties> =>
   mutate(ctx, (tx): Result<void, NotFound | InvalidProperties> => {
     const current = getAddressBook(ctx, bookId);
@@ -91,13 +123,32 @@ export const updateAddressBook = (
         new NotFound({ description: `AddressBook ${bookId} not found` })
       );
     }
-    const next = patchAddressBook(current, patch);
+    const { isSubscribed, ...shared } = patch;
+    const next = patchAddressBook(
+      current,
+      subscriber === null ? patch : shared
+    );
     if (next.isErr()) {
       return Result.err(next.error);
     }
     if (next.value !== null) {
       writeAddressBook(ctx.db, tx.changeId(), next.value);
       tx.record("AddressBook", current.id, "updated");
+    }
+    if (
+      subscriber !== null &&
+      isSubscribed !== undefined &&
+      getAddressBook(ctx, bookId, subscriber, subscribedByDefault)
+        ?.isSubscribed !== isSubscribed
+    ) {
+      writeBookSubscription(
+        ctx.db,
+        Number(current.id),
+        subscriber,
+        isSubscribed,
+        tx.now
+      );
+      tx.recordOwn("AddressBook", Number(current.id), subscriber);
     }
     return Result.ok();
   });

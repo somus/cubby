@@ -102,7 +102,7 @@ A flag on an Email shared across all its Mailboxes, such as `$seen`, `$flagged`,
 _Avoid_: flag (reserve for IMAP wire format), tag
 
 **Own state**:
-What one User of an Account has apart from its other Users: their `isSubscribed` of each Mailbox, their `$seen` of each Email, their per-user values of each Calendar and event (name, color, alerts, keywords and the like), the Event notifications they dismissed, and their Mailbox, Email, Calendar, CalendarEvent and CalendarEventNotification states. Without a value of their own a User has the default: subscribed to a Mailbox or a Calendar for a Grant holder on a Shared Account and unsubscribed for anyone else, the shared `$seen`, or a Calendar's name, color and time zone with the defaults for the rest. The Personal Account's owner keeps theirs in the shared rows.
+What one User of an Account has apart from its other Users: their `isSubscribed` of each Mailbox and Address book, their `$seen` of each Email, their per-user values of each Calendar and event (name, color, alerts, keywords and the like), the Event notifications they dismissed, and their Mailbox, Email, Calendar, CalendarEvent, AddressBook and CalendarEventNotification states. Without a value of their own a User has the default: subscribed to a Mailbox, a Calendar or an Address book for a Grant holder on a Shared Account and unsubscribed for anyone else, the shared `$seen`, or a Calendar's name, color and time zone with the defaults for the rest. The Personal Account's owner keeps theirs in the shared rows.
 _Avoid_: private flag, user keyword, per-user state (alone)
 
 **Viewer**:

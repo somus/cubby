@@ -80,18 +80,20 @@ export const ADDRESS_BOOKS: SharedType = {
 
 /**
  * AddressBook/changes and ContactCard/changes: a sharee's are kept to what they may read
- * (`shareeChangesSince`), every other caller's are the type's Changes as every User sees them.
+ * (`shareeChangesSince`), every other caller's are the type's Changes as `view` takes them:
+ * `contactsView`, or for AddressBook each User's own, since a User's `isSubscribed` is theirs (K2).
  */
 export const contactsChanges = (
-  type: ChangeType & ("AddressBook" | "ContactCard")
+  type: ChangeType & ("AddressBook" | "ContactCard"),
+  view: (ctx: MethodContext) => StateView = contactsView
 ) =>
   changesHandler(type, {}, (ctx) => {
     const { shares } = ctx;
     return shares === undefined || ctx.sharesOnly !== true
-      ? { view: contactsView(ctx) }
+      ? { view: view(ctx) }
       : {
           pageOf: (since, size) =>
             ctx.store.shareeChangesSince(type, since, size, shares),
-          view: contactsView(ctx),
+          view: view(ctx),
         };
   });

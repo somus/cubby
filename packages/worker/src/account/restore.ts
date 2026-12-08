@@ -800,15 +800,18 @@ const repairCardMedia = (db: Db, row: CardRepairRow): CardColumns => {
 /**
  * The contacts tables as their cards need them (ADR 0025): exactly one default Address book (a dump
  * with books but no default makes its first one the default, and one with none gets a new
- * "Contacts", without a Change, as migration v17 does); no book row naming a missing card or book;
- * a card left in no book in the default one. Each card's addresses are written again
- * (`repairCards`).
+ * "Contacts", without a Change, as migration v17 does); no book row naming a missing card or book,
+ * and no subscription to a missing book; a card left in no book in the default one. Each card's
+ * addresses are written again (`repairCards`).
  */
 const repairBooks = (db: Db): void => {
   repairDefaultBook(db, changeOf(db));
   db.run(
     `DELETE FROM card_books WHERE cardId NOT IN (SELECT id FROM cards)
        OR bookId NOT IN (SELECT id FROM address_books)`
+  );
+  db.run(
+    "DELETE FROM address_book_subscriptions WHERE bookId NOT IN (SELECT id FROM address_books)"
   );
   db.run(
     `INSERT INTO card_books (bookId, cardId)

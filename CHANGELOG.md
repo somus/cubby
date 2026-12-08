@@ -14,6 +14,11 @@ Before 1.0, a minor version may break compatibility.
   subscribing by hand. An unsubscribe still holds. A Grant holder on another User's Personal Account still starts
   unsubscribed, and a sharee is still subscribed only to what is shared with them. Being subscribed sends no alert and
   adds no busy time.
+- An Address book's `isSubscribed` is each User's own, as a Mailbox's and a Calendar's: one Grant holder
+  unsubscribing a Shared Account's book unsubscribed it for every Grant holder. On upgrade, a Grant holder on a Shared
+  Account sees every book subscribed until they unsubscribe, so a book someone had unsubscribed for everyone shows
+  subscribed again. A Grant holder on another User's Personal Account, who saw the owner's value, sees its books
+  unsubscribed until they subscribe. The owner and sharees keep what they had. CardDAV still lists every book.
 
 ## [0.3.0] - 2026-12-08
 

@@ -296,8 +296,8 @@ SH6). Every Keyword is shared but `$seen`, which each User keeps over the shared
 User's own; a Grant holder on a Shared Account starts with every Mailbox subscribed, one on another User's Personal
 Account with none, and a sharee with each Mailbox shared with them (`jmap` E9, M8;
 [ADR 0015](adr/0015-per-user-mailbox-state-and-buffered-limits.md), [ADR 0024](adr/0024-per-user-seen-overlay.md)).
-Calendars keep per-User names, colors, alerts and `isSubscribed` the same way, with the same subscription defaults
-(`jmap` CAL2).
+Calendars keep per-User names, colors, alerts and `isSubscribed` the same way, and Address books their `isSubscribed`,
+with the same subscription defaults (`jmap` CAL2, K2).
 
 In JMAP the Session always lists an Account reached by a Grant, and one reached by shares alone only while the sharee
 is subscribed to something in it (`jmap` SH4, SH5). `myRights` is the union; `mail:share`, which shares Mailboxes,

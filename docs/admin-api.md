@@ -609,8 +609,8 @@ else the User's, the owner's implicit Grant included.
 | `userId` | string | no | |
 
 `POST /admin/grants` creates the Grant and answers 201, or changes the Role of the one the pair already has and
-answers 200. A Grant to an Account's owner is 409 `ownerGrant`. A new Grant starts subscribed to the Account's Mailboxes
-and Calendars by default (a Shared Account's all, another User's Personal Account none).
+answers 200. A Grant to an Account's owner is 409 `ownerGrant`. A new Grant starts subscribed to the Account's Mailboxes,
+Calendars and Address books by default (a Shared Account's all, another User's Personal Account none).
 
 #### `POST /admin/grants` body
 

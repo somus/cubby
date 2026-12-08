@@ -39,6 +39,13 @@ records them; RFC text checked on rfc-editor.org (RFC 9610, RFC 9553, RFC 9555, 
 - `isSubscribed` is one value per Account, default true (D3). RFC 9610 has only a SHOULD for the default on shared
   Accounts and, unlike RFC 8621 for Mailboxes, no per-user MUST; a per-User value can follow ADR 0015 if a client needs
   it.
+- Amended 2026-12-08 (owner's choice): `isSubscribed` is each User's own, as a Mailbox's (ADR 0015) and a Calendar's
+  (ADR 0027): the Personal Account owner's on the book row, every other User's an `address_book_subscriptions` row,
+  the table sharees already used. Without one a Grant holder on a Shared Account is subscribed, to books made later
+  too; a Grant holder on another User's Personal Account and a sharee are not. One Grant holder unsubscribing a team
+  book unsubscribed it for every one of them. The default is read, never stored, from the Worker's `sharedAccount`, and
+  a new Grant forgets the User's rows. No migration: the row's value stays the owner's, and on a Shared Account no User
+  reads it.
 - The default book cannot be destroyed (D8), as role Mailboxes cannot; clients move the default first with
   `onSuccessSetIsDefault`.
 - `mayCreateAddressBook` is false for a reader, so the account capability differs by Role.

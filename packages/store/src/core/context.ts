@@ -56,8 +56,9 @@ export type Subscriber = string | null;
 
 /**
  * The types a Subscriber has an own state of: Mailbox and Email (ADR 0015, ADR 0024), Calendar
- * and CalendarEvent (JMAP Calendars 4.3, 5.4), and AddressBook and ContactCard, which a sharee sees
- * only part of (ADR 0031): their own `isSubscribed`, and the floor a share change sets.
+ * and CalendarEvent (JMAP Calendars 4.3, 5.4), and AddressBook and ContactCard: each User's own
+ * `isSubscribed` of a book, and the floor a share change sets for a sharee, who sees only part of
+ * them (ADR 0031).
  */
 export type OwnStateType =
   | "Mailbox"
