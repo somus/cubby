@@ -376,26 +376,6 @@ const subscribe = (
   }
 };
 
-/**
- * Deletes a sharee's own subscription of an Address book whose share is gone. A Mailbox
- * subscription stays: it may be a Grant holder's own value (ADR 0015), it names a Mailbox the sharee
- * no longer sees, and `forgetUser` retires it once they reach the Account no more.
- */
-const unsubscribe = (
-  db: Db,
-  kind: ShareKind,
-  objectId: number,
-  userId: string
-): void => {
-  if (kind === "AddressBook") {
-    db.run(
-      "DELETE FROM address_book_subscriptions WHERE bookId = ? AND userId = ?",
-      objectId,
-      userId
-    );
-  }
-};
-
 /** A collection as share changes describe it. */
 export interface SharedCollection {
   kind: ShareKind;
@@ -437,7 +417,6 @@ const applyMove = (
       objectId,
       principalId
     );
-    unsubscribe(db, kind, objectId, userId);
   } else {
     db.run(
       `INSERT INTO object_shares (kind, objectId, principalId, userId, rights, createdAt, changeId)
@@ -874,13 +853,16 @@ export const forgetShareeIn = (db: Db, tx: Tx, principalId: string): number => {
     principalId
   );
   for (const row of rows) {
-    unsubscribe(db, row.kind, row.objectId, row.userId);
     tx.record(row.kind, row.objectId, "updated");
   }
-  // Their own Calendar and event values here go with them (JMAP Calendars 4.3, 5.4).
-  for (const userId of new Set(
-    rows.filter((row) => row.kind === "Calendar").map((row) => row.userId)
-  )) {
+  const usersOf = (kind: ShareKind) =>
+    new Set(rows.filter((row) => row.kind === kind).map((row) => row.userId));
+  // Their own Address book subscriptions, and Calendar and event values, here go with them (JMAP
+  // Calendars 4.3, 5.4).
+  for (const userId of usersOf("AddressBook")) {
+    db.run("DELETE FROM address_book_subscriptions WHERE userId = ?", userId);
+  }
+  for (const userId of usersOf("Calendar")) {
     db.run("DELETE FROM calendar_user_state WHERE userId = ?", userId);
     db.run("DELETE FROM calendar_event_user WHERE userId = ?", userId);
   }

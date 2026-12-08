@@ -122,6 +122,11 @@ from another organizer takes 500 participants and 16,000 keys.
   occurrence the shared event still makes; own values of an event are capped at 4 KiB, as no tally counts them; a
   delegate's new event in a Personal Account seeds the owner's copy; a Shared Account's admin sets the name, color
   and time zone every User inherits (CAL2's Interpretations).
+- Amended 2026-12-08 (owner's choice): a Grant holder on a Shared Account without a value of their own is subscribed
+  to its Calendars, those made later by anyone too, as to its Mailboxes (ADR 0015, amended 2026-12-04); a Grant holder
+  on another User's Personal Account and a sharee without one stay unsubscribed. A team Calendar was hidden in clients
+  until each User subscribed by hand. The default is read, never stored, from the Worker's `sharedAccount` on each
+  call. Their own `isSubscribed` drives nothing else: availability reads the Calendar rows, and no alert is sent.
 - ParticipantIdentity is derived from the Account's Identities, `mailto:<email>`, so it follows S7: create, update and
   destroy are `forbidden`, and only `onSuccessSetIsDefault` is kept, per User.
 - Calendars are shared by Account, through Grants (ADR 0001): `shareWith` is null, `mayShare` false and `myRights`

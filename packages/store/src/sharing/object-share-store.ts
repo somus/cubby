@@ -3,7 +3,10 @@ import { CannotCalculateChanges, NotFound, Result } from "@cubby/result";
 import type { InvalidArguments } from "@cubby/result";
 
 import { listAddressBooks } from "../contacts/address-book-store";
-import { addressBookRow } from "../contacts/address-books";
+import {
+  addressBookRow,
+  writeBookSubscription,
+} from "../contacts/address-books";
 import type { AddressBookView } from "../contacts/address-books";
 import { accountIdOf } from "../core/account-store";
 import { changesSince } from "../core/change-tracking";
@@ -40,7 +43,6 @@ import type { ShareNotificationView } from "./share-notifications";
 import {
   readableBooks,
   shareeBookChanges,
-  shareeBooks,
   shareeCardChanges,
   visibleCards,
 } from "./sharee-views";
@@ -94,42 +96,31 @@ export const subscribeAddressBook = (
 ): Result<void, NotFound> =>
   mutate(ctx, (tx): Result<void, NotFound> => {
     const id = parseId(bookId);
-    if (id === null || !addressBookRow(ctx.db, id)) {
+    const book = id === null ? null : addressBookRow(ctx.db, id, sharee.userId);
+    if (id === null || !book) {
       return Result.err(
         new NotFound({ description: `AddressBook ${bookId} not found` })
       );
     }
-    const [row] = ctx.db.exec<{ isSubscribed: number }>(
-      "SELECT isSubscribed FROM address_book_subscriptions WHERE bookId = ? AND userId = ?",
-      id,
-      sharee.userId
-    );
-    if ((row?.isSubscribed === 1) === isSubscribed) {
+    if (book.isSubscribed === isSubscribed) {
       return Result.ok();
     }
-    ctx.db.run(
-      `INSERT INTO address_book_subscriptions (bookId, userId, isSubscribed, updatedAt) VALUES (?, ?, ?, ?)
-         ON CONFLICT (bookId, userId) DO UPDATE SET isSubscribed = excluded.isSubscribed, updatedAt = excluded.updatedAt`,
-      id,
-      sharee.userId,
-      Number(isSubscribed),
-      tx.now
-    );
+    writeBookSubscription(ctx.db, id, sharee.userId, isSubscribed, tx.now);
     tx.recordOwn("AddressBook", id, sharee.userId);
     queueShareEdge(ctx.db, tx.now, sharee.principalId);
     return Result.ok();
   });
 
+/** The books a sharee may read, with their own `isSubscribed` (missing reads false). */
 export const shareeAddressBooks = (
   ctx: StoreContext,
   access: ShareAccess
-): AddressBookView[] =>
-  shareeBooks(
-    ctx.db,
-    listAddressBooks(ctx),
-    readableBooks(access),
-    access.userId
+): AddressBookView[] => {
+  const readable = readableBooks(access);
+  return listAddressBooks(ctx, access.userId).filter((book) =>
+    readable.has(Number(book.id))
   );
+};
 
 export const shareeCardIds = (
   ctx: StoreContext,

@@ -126,7 +126,7 @@ const requiredMeta = (
  * The types `subscriber` has an own state of: Mailbox and Email for each; Calendar and
  * CalendarEvent for a User other than the Personal Account's owner, whose per-user values of them
  * are the shared rows, written with Changes every User sees; and AddressBook and ContactCard for
- * such a User too, though only a sharee moves them. CalendarEventNotification for each: every User
+ * such a User too, moved by their own `isSubscribed` of a book and a sharee's floors. CalendarEventNotification for each: every User
  * dismisses a notification for themselves alone (JMAP Calendars 7).
  */
 export const ownStateTypes = (subscriber: Subscriber): OwnStateType[] =>

@@ -216,7 +216,7 @@ describe("Address book shares", () => {
       .unwrap();
   });
 
-  test("a revoked share goes with its subscription, and the notice says so; narrowing sends no alarm", () => {
+  test("a revoked share leaves the sharee's own subscription, and the notice says so; narrowing sends no alarm", () => {
     const { store, db } = setup();
     const bookId = String(store.listAddressBooks()[0]?.id);
     const share = (letters: string) =>
@@ -234,7 +234,11 @@ describe("Address book shares", () => {
     share("");
     expect(verifyInvariants(db)).toEqual([]);
     expect(store.addressBookShares().size).toBe(0);
-    expect(db.exec("SELECT * FROM address_book_subscriptions")).toEqual([]);
+    // It may be a Grant holder's own value too; `forgetUser` retires it once they reach the Account
+    // no more, as a Mailbox's.
+    expect(
+      db.exec("SELECT userId, isSubscribed FROM address_book_subscriptions")
+    ).toEqual([{ isSubscribed: 1, userId: "user-p-b" }]);
     expect(jobs(db, "share notice").at(-1)).toMatchObject({
       after: "",
       before: READ,
@@ -257,6 +261,7 @@ describe("Address book shares", () => {
     store.destroyAddressBook(bookId, false, OWNER).unwrap();
     expect(verifyInvariants(db)).toEqual([]);
     expect(store.addressBookShares().size).toBe(0);
+    expect(db.exec("SELECT * FROM address_book_subscriptions")).toEqual([]);
     expect(jobs(db, "share notice")).toMatchObject([
       { after: "", before: READ, name: "Team", objectId: bookId },
     ]);
@@ -276,6 +281,7 @@ describe("Address book shares", () => {
     expect(store.forgetSharee("p-b")).toBe(1);
     expect(verifyInvariants(db)).toEqual([]);
     expect(store.sharedPrincipals()).toEqual([]);
+    expect(db.exec("SELECT * FROM address_book_subscriptions")).toEqual([]);
     expect(jobs(db, "share notice")).toEqual([]);
     expect(jobs(db, "share edge")).toEqual([{ principalId: "p-b" }]);
   });

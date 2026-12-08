@@ -1015,32 +1015,60 @@ export class AccountStore {
 
   // ---------------------------------------------------------------- contacts/address-book-store.ts
 
-  listAddressBooks(): AddressBookView[] {
-    return listAddressBooks(this.ctx);
+  /**
+   * The Address books as `subscriber` has them: the owner's `isSubscribed`, or the User's own.
+   * Without one of their own a User is unsubscribed, but subscribed with `subscribedByDefault`, a
+   * Grant holder on a Shared Account (K2).
+   */
+  listAddressBooks(
+    subscriber: Subscriber = null,
+    subscribedByDefault = false
+  ): AddressBookView[] {
+    return listAddressBooks(this.ctx, subscriber, subscribedByDefault);
   }
 
-  getAddressBook(bookId: string): AddressBookView | null {
-    return getAddressBook(this.ctx, bookId);
+  getAddressBook(
+    bookId: string,
+    subscriber: Subscriber = null,
+    subscribedByDefault = false
+  ): AddressBookView | null {
+    return getAddressBook(this.ctx, bookId, subscriber, subscribedByDefault);
   }
 
-  /** Creates an Address book, with its first shares in the same transaction: a refused share makes none. */
+  /**
+   * Creates an Address book, with its first shares in the same transaction: a refused share makes
+   * none. A `subscriber` other than the owner is subscribed to it, unless the input says otherwise.
+   */
   createAddressBook(
     input: AddressBookInput,
     shares?: {
       requests: readonly ShareRequest[];
       actor: ShareActor;
       targets: ReadonlyMap<string, ShareTarget>;
-    }
+    },
+    subscriber: Subscriber = null
   ): Result<string, InvalidProperties | ShareWriteError> {
-    return createAddressBook(this.ctx, input, shares);
+    return createAddressBook(this.ctx, input, shares, subscriber);
   }
 
-  /** Changes an Address book's client-set properties; an unchanged patch writes nothing. */
+  /**
+   * Changes an Address book's client-set properties; an unchanged patch writes nothing. The
+   * `isSubscribed` of a `subscriber` other than the owner is their own, with a Change only they see;
+   * `subscribedByDefault` is `listAddressBooks`'s, so setting their default writes nothing.
+   */
   updateAddressBook(
     bookId: string,
-    patch: AddressBookPatch
+    patch: AddressBookPatch,
+    subscriber: Subscriber = null,
+    subscribedByDefault = false
   ): Result<void, NotFound | InvalidProperties> {
-    return updateAddressBook(this.ctx, bookId, patch);
+    return updateAddressBook(
+      this.ctx,
+      bookId,
+      patch,
+      subscriber,
+      subscribedByDefault
+    );
   }
 
   /**
@@ -1338,16 +1366,24 @@ export class AccountStore {
 
   // ---------------------------------------------------------------- calendars/calendar-store.ts
 
-  /** The Calendars as `subscriber` has them: the owner's values, or the User's own (JMAP Calendars 4.3). */
-  listCalendars(subscriber: Subscriber = null): CalendarView[] {
-    return listCalendars(this.ctx, subscriber);
+  /**
+   * The Calendars as `subscriber` has them: the owner's values, or the User's own (JMAP Calendars
+   * 4.3). Without a value of their own a User is unsubscribed, but subscribed with
+   * `subscribedByDefault`, a Grant holder on a Shared Account (CAL2).
+   */
+  listCalendars(
+    subscriber: Subscriber = null,
+    subscribedByDefault = false
+  ): CalendarView[] {
+    return listCalendars(this.ctx, subscriber, subscribedByDefault);
   }
 
   getCalendar(
     calendarId: string,
-    subscriber: Subscriber = null
+    subscriber: Subscriber = null,
+    subscribedByDefault = false
   ): CalendarView | null {
-    return getCalendar(this.ctx, calendarId, subscriber);
+    return getCalendar(this.ctx, calendarId, subscriber, subscribedByDefault);
   }
 
   /**
@@ -1373,19 +1409,23 @@ export class AccountStore {
    * see, but for the description, which every User shares (JMAP Calendars 4.3). With `writesShared`
    * (an admin of a Shared Account, which has no owner) their name, color and time zone are the
    * Calendar's, which every User without their own inherits, unless they hold their own already.
+   * `subscribedByDefault` is `listCalendars`'s: setting the subscription a User has by default
+   * writes nothing.
    */
   updateCalendar(
     calendarId: string,
     patch: CalendarPatch,
     subscriber: Subscriber = null,
-    writesShared = false
+    writesShared = false,
+    subscribedByDefault = false
   ): Result<void, NotFound | InvalidProperties> {
     return updateCalendar(
       this.ctx,
       calendarId,
       patch,
       subscriber,
-      writesShared
+      writesShared,
+      subscribedByDefault
     );
   }
 

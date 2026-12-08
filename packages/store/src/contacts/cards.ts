@@ -829,6 +829,7 @@ export const destroyBookIn = (
   onDestroy?.({ id, name: book.name });
   emptyBookIn(db, tx, id);
   db.run("DELETE FROM address_books WHERE id = ?", id);
+  db.run("DELETE FROM address_book_subscriptions WHERE bookId = ?", id);
   tx.record("AddressBook", id, "destroyed");
   return Result.ok();
 };

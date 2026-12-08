@@ -18,13 +18,8 @@ import {
 } from "../core/share-with";
 import type { MethodContext } from "../core/types";
 import { collectionSet } from "../mail/collection";
-import { UnsignedInt } from "../mail/common";
-import {
-  ADDRESS_BOOKS,
-  bookRights,
-  contactsChanges,
-  contactsView,
-} from "./sharing";
+import { subscriberOf, UnsignedInt } from "../mail/common";
+import { ADDRESS_BOOKS, bookRights, contactsChanges } from "./sharing";
 
 export const CONTACTS = "urn:ietf:params:jmap:contacts";
 
@@ -40,13 +35,13 @@ const PROPERTIES = new Set([
 ]);
 
 /**
- * The books the caller sees: every book for a Grant holder, with the Account's `isSubscribed`
- * (K2); only the books shared with a sharee, with their own.
+ * The books the caller sees, each with their own `isSubscribed` (K2): every book for the owner and a
+ * Grant holder, subscribed by default on a Shared Account; only the books shared with a sharee.
  */
 const visibleBooks = (ctx: MethodContext): AddressBookView[] =>
   ctx.shares !== undefined && ctx.sharesOnly === true
     ? ctx.store.shareeAddressBooks(ctx.shares)
-    : ctx.store.listAddressBooks();
+    : ctx.store.listAddressBooks(subscriberOf(ctx), ctx.sharedAccount === true);
 
 const render = (
   book: AddressBookView,
@@ -64,7 +59,7 @@ const addressBookGet = sharedGet({
   render,
   shared: ADDRESS_BOOKS,
   type: "AddressBook",
-  view: contactsView,
+  view: subscriberOf,
 });
 
 const Mutable = {
@@ -102,7 +97,8 @@ const addressBookSet = collectionSet<AddressBookView>({
         )
       : ctx.store.createAddressBook(
           input as unknown as AddressBookInput,
-          newShares(ADDRESS_BOOKS, ctx, shares)
+          newShares(ADDRESS_BOOKS, ctx, shares),
+          subscriberOf(ctx)
         ),
   createSchema: CreateObject,
   destroy: (ctx, id, removeContents) => {
@@ -132,9 +128,8 @@ const addressBookSet = collectionSet<AddressBookView>({
         );
   },
   get: (ctx, id) => bookFor(ctx, id),
-  // A sharee keeps their own isSubscribed (docs/jmap-conformance.md item K2).
-  ownProperties: (ctx) =>
-    ctx.sharesOnly === true ? ["isSubscribed"] : undefined,
+  // Each User keeps their own isSubscribed, a reader and a sharee too (docs/jmap-conformance.md K2).
+  ownProperties: ["isSubscribed"],
   patchSchema: PatchObject,
   removeArgument: "onDestroyRemoveContents",
   // Only the server-set properties are compared against it, so the shares are not read.
@@ -164,16 +159,18 @@ const addressBookSet = collectionSet<AddressBookView>({
             isSubscribed
           );
     }
-    return ctx.store.updateAddressBook(id, {
-      ...rest,
-      ...(isSubscribed === undefined ? {} : { isSubscribed }),
-    });
+    return ctx.store.updateAddressBook(
+      id,
+      { ...rest, ...(isSubscribed === undefined ? {} : { isSubscribed }) },
+      subscriberOf(ctx),
+      ctx.sharedAccount === true
+    );
   },
-  view: contactsView,
+  view: subscriberOf,
 });
 
 export const addressBookMethods = {
-  changes: contactsChanges("AddressBook"),
+  changes: contactsChanges("AddressBook", subscriberOf),
   get: addressBookGet,
   set: addressBookSet,
 };

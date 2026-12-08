@@ -296,7 +296,8 @@ SH6). Every Keyword is shared but `$seen`, which each User keeps over the shared
 User's own; a Grant holder on a Shared Account starts with every Mailbox subscribed, one on another User's Personal
 Account with none, and a sharee with each Mailbox shared with them (`jmap` E9, M8;
 [ADR 0015](adr/0015-per-user-mailbox-state-and-buffered-limits.md), [ADR 0024](adr/0024-per-user-seen-overlay.md)).
-Calendars keep per-User names, colors and alerts the same way (`jmap` CAL2).
+Calendars keep per-User names, colors, alerts and `isSubscribed` the same way, and Address books their `isSubscribed`,
+with the same subscription defaults (`jmap` CAL2, K2).
 
 In JMAP the Session always lists an Account reached by a Grant, and one reached by shares alone only while the sharee
 is subscribed to something in it (`jmap` SH4, SH5). `myRights` is the union; `mail:share`, which shares Mailboxes,
@@ -349,9 +350,9 @@ and gives Grants (`cubby grant create`). An admin of it then adds an Identity (`
    ShareNotification; IMAP spam labels train nothing (Part 1, note 4); `cubby` has no command for Object shares,
    though the admin API lists and revokes them (Part 1, note 29).
 10. **Manual checks lag the routes.** The IMAP checklists cover reading and marking read in shared folders
-    (`docs/checklists/imap-thunderbird.md`, `imap-apple-mail.md`) and Bulwark covers per-User `$seen`
-    (`docs/checklists/bulwark.md`), but none covers sending from a Shared Account over SMTP, a shared Sent folder, or a
-    Grant holder's first subscription state.
+    (`docs/checklists/imap-thunderbird.md`, `imap-apple-mail.md`), Thunderbird covers a Grant holder's first
+    subscription state, and Bulwark covers per-User `$seen` (`docs/checklists/bulwark.md`), but none covers sending
+    from a Shared Account over SMTP or a shared Sent folder.
 
 # Part 3. Gaps
 

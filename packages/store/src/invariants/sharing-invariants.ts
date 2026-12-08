@@ -82,16 +82,14 @@ const shares = (db: Db): string[] => [
   ),
 ];
 
-// A sharee's own subscription names a book shared with them; a protected Email exists until its
-// `until` passes, the store's time being that of its last Change.
+// A User's own subscription names a book that exists; a protected Email exists until its `until`
+// passes, the store's time being that of its last Change.
 const ownRows = (db: Db): string[] => [
   ...each<{ bookId: number; userId: string }>(
     db,
-    `SELECT bookId, userId FROM address_book_subscriptions b
-     WHERE NOT EXISTS (SELECT 1 FROM object_shares s
-       WHERE s.kind = 'AddressBook' AND s.objectId = b.bookId AND s.userId = b.userId)`,
-    (r) =>
-      `sharing: ${r.userId}'s subscription to book ${r.bookId} has no share behind it`
+    `SELECT bookId, userId FROM address_book_subscriptions s
+     WHERE NOT EXISTS (SELECT 1 FROM address_books b WHERE b.id = s.bookId)`,
+    (r) => `sharing: subscription ${r.userId}/book ${r.bookId} is dangling`
   ),
   ...each<{ emailId: number }>(
     db,

@@ -36,16 +36,20 @@ import type { CalendarInput, CalendarPatch, CalendarView } from "./calendars";
 
 export const listCalendars = (
   ctx: StoreContext,
-  subscriber: Subscriber = null
-): CalendarView[] => listCalendarRows(ctx.db, subscriber);
+  subscriber: Subscriber = null,
+  subscribedByDefault = false
+): CalendarView[] => listCalendarRows(ctx.db, subscriber, subscribedByDefault);
 
 export const getCalendar = (
   ctx: StoreContext,
   calendarId: string,
-  subscriber: Subscriber = null
+  subscriber: Subscriber = null,
+  subscribedByDefault = false
 ): CalendarView | null => {
   const id = parseId(calendarId);
-  return id === null ? null : calendarRow(ctx.db, id, subscriber);
+  return id === null
+    ? null
+    : calendarRow(ctx.db, id, subscriber, subscribedByDefault);
 };
 
 /** `createCalendar`'s row, and its creator's own values when they are not the owner. */
@@ -161,10 +165,16 @@ export const updateCalendar = (
   calendarId: string,
   patch: CalendarPatch,
   subscriber: Subscriber = null,
-  writesShared = false
+  writesShared = false,
+  subscribedByDefault = false
 ): Result<void, NotFound | InvalidProperties> =>
   mutate(ctx, (tx): Result<void, NotFound | InvalidProperties> => {
-    const current = getCalendar(ctx, calendarId, subscriber);
+    const current = getCalendar(
+      ctx,
+      calendarId,
+      subscriber,
+      subscribedByDefault
+    );
     if (!current) {
       return Result.err(
         new NotFound({ description: `Calendar ${calendarId} not found` })

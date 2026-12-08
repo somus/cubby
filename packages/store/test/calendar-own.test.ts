@@ -151,6 +151,49 @@ describe("a User's own Calendar values", () => {
     expect(store.getCalendar(id, "user-c")?.isSubscribed).toBe(false);
   });
 
+  test("on a Shared Account a Grant holder is subscribed until they unsubscribe, to a Calendar made later too", () => {
+    const { store, sound, db, clock } = setup();
+    const team = store.createCalendar({ name: "Team" }).unwrap();
+    sound();
+    const subscribed = (userId: string, sharedAccount: boolean) =>
+      Object.fromEntries(
+        store
+          .listCalendars(userId, sharedAccount)
+          .map((c) => [c.name, c.isSubscribed])
+      );
+    expect(subscribed("user-b", true)).toEqual({ Calendar: true, Team: true });
+    expect(subscribed("user-b", false)).toEqual({
+      Calendar: false,
+      Team: false,
+    });
+    expect(store.getCalendar(team, "user-b", true)?.isSubscribed).toBe(true);
+    // Subscribing to that default writes nothing; an unsubscribe writes their own value.
+    const before = state(store, "Calendar", "user-b");
+    store
+      .updateCalendar(team, { isSubscribed: true }, "user-b", false, true)
+      .unwrap();
+    expect(state(store, "Calendar", "user-b")).toBe(before);
+    expect(db.exec("SELECT 1 FROM calendar_user_state")).toEqual([]);
+    store
+      .updateCalendar(team, { isSubscribed: false }, "user-b", false, true)
+      .unwrap();
+    sound();
+    store.createCalendar({ name: "Later" }).unwrap();
+    sound();
+    store.createCalendar({ name: "Theirs" }, "user-c").unwrap();
+    sound();
+    expect(subscribed("user-b", true)).toEqual({
+      Calendar: true,
+      Later: true,
+      Team: false,
+      Theirs: true,
+    });
+    // A new Grant forgets their own values and starts from the default again.
+    store.forgetCalendarState("user-b", clock.now + 1);
+    sound();
+    expect(subscribed("user-b", true).Team).toBe(true);
+  });
+
   test("of a Shared Account's admin: name, color and time zone are every User's, unless they hold their own", () => {
     const { store, sound } = setup();
     const id = store.createCalendar({ name: "Team" }).unwrap();

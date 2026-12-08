@@ -4,7 +4,8 @@ import { AccountStore, BAYES_TRAIN_JOB, FETCH_META_PAGE } from "@cubby/store";
 /// <reference types="@cloudflare/vitest-plugin/types" />
 // IMAP's shared namespaces (ADR 0038) through `connect()` and the real Directory and Account
 // objects: Grant holders of a Shared Account, a Mailbox sharee, the labels and flattened names, the
-// ACL reads and QUOTA as each sees them, and IDLE on a shared Mailbox.
+// ACL reads and QUOTA as each sees them, and IDLE on a shared Mailbox; with a Grant holder's default
+// subscription to a Shared Account's Calendars and Address books beside its Mailboxes.
 import {
   createExecutionContext,
   env,
@@ -16,7 +17,10 @@ import { beforeAll, describe, expect, test } from "vitest";
 
 import { record } from "../../../store/test/fixtures";
 import type { Account } from "../../src/account/account-do";
+import { internalContext } from "../../src/contracts";
+import type { InternalContext } from "../../src/contracts";
 import type { Directory } from "../../src/directory/directory-do";
+import type { OutboxHandlers } from "../../src/directory/outbox";
 import type { Env } from "../../src/env";
 import { forgetCredentials } from "../../src/http/auth";
 import { forgetPrincipals } from "../../src/http/principals";
@@ -31,6 +35,8 @@ bindings.IMAP_PREAMBLE_SECRET = "imap-shared-preamble";
 const CORE = "urn:ietf:params:jmap:core";
 const MAIL = "urn:ietf:params:jmap:mail";
 const MAIL_SHARE = "urn:ietf:params:jmap:mail:share";
+const CALENDARS = "urn:ietf:params:jmap:calendars";
+const CONTACTS = "urn:ietf:params:jmap:contacts";
 
 type Invocation = [string, Record<string, unknown>, string];
 
@@ -460,6 +466,129 @@ describe("namespaces", () => {
       "d OK LSUB completed",
     ]);
     await client.close();
+  });
+
+  test("a Grant holder is subscribed to the Shared Account's Calendars, later ones too, until they unsubscribe; not on a Personal Account", async () => {
+    const using = [CORE, CALENDARS];
+    const subscribed = async (who: Login, accountId: string) => {
+      const [[, got]] = (await jmap(
+        who,
+        [
+          [
+            "Calendar/get",
+            { accountId, properties: ["name", "isSubscribed"] },
+            "0",
+          ],
+        ],
+        using
+      )) as [[string, { list: { name: string; isSubscribed: boolean }[] }]];
+      return Object.fromEntries(got.list.map((c) => [c.name, c.isSubscribed]));
+    };
+    const set = (who: Login, args: Record<string, unknown>) =>
+      jmap(who, [["Calendar/set", { accountId: team, ...args }, "0"]], using);
+    const [[, made]] = (await set(olive, {
+      create: { c: { name: "Rota" } },
+    })) as [[string, { created: Record<string, { id: string }> }]];
+    const rota = made.created.c?.id ?? "";
+    expect(await subscribed(ann, team)).toMatchObject({
+      Calendar: true,
+      Rota: true,
+    });
+    await set(ann, { update: { [rota]: { isSubscribed: false } } });
+    await set(olive, { create: { c: { name: "Later" } } });
+    expect(await subscribed(ann, team)).toMatchObject({
+      Calendar: true,
+      Later: true,
+      Rota: false,
+    });
+    const cara = await user("cara");
+    await inDirectory((store) => {
+      store.grant(cara.userId, olive.accountId, "reader").unwrap();
+    });
+    expect(await subscribed(cara, olive.accountId)).toEqual({
+      Calendar: false,
+    });
+  });
+
+  test("each Grant holder keeps their own isSubscribed of the Shared Account's Address books, later ones subscribed; a new Grant starts from the default; not on a Personal Account", async () => {
+    const using = [CORE, CONTACTS];
+    const subscribed = async (who: Login, accountId: string) => {
+      const [[, got]] = (await jmap(
+        who,
+        [
+          [
+            "AddressBook/get",
+            { accountId, properties: ["name", "isSubscribed"] },
+            "0",
+          ],
+        ],
+        using
+      )) as [[string, { list: { name: string; isSubscribed: boolean }[] }]];
+      return Object.fromEntries(got.list.map((b) => [b.name, b.isSubscribed]));
+    };
+    const set = (who: Login, args: Record<string, unknown>) =>
+      jmap(
+        who,
+        [["AddressBook/set", { accountId: team, ...args }, "0"]],
+        using
+      );
+    const [[, made]] = (await set(olive, {
+      create: { b: { name: "Clients" } },
+    })) as [[string, { created: Record<string, { id: string }> }]];
+    const clients = made.created.b?.id ?? "";
+    const kit = await user("kit");
+    await inDirectory((store) => {
+      store.grant(kit.userId, team, "member").unwrap();
+    });
+    expect(await subscribed(kit, team)).toEqual({
+      Clients: true,
+      Contacts: true,
+    });
+    // A reader unsubscribes for themselves alone.
+    await set(ann, { update: { [clients]: { isSubscribed: false } } });
+    await set(olive, { create: { c: { name: "Suppliers" } } });
+    expect(await subscribed(ann, team)).toEqual({
+      Clients: false,
+      Contacts: true,
+      Suppliers: true,
+    });
+    expect(await subscribed(kit, team)).toEqual({
+      Clients: true,
+      Contacts: true,
+      Suppliers: true,
+    });
+    // Kit's own unsubscribe goes with a Grant revoked and made again.
+    await set(kit, { update: { [clients]: { isSubscribed: false } } });
+    expect(await subscribed(kit, team)).toMatchObject({ Clients: false });
+    await inDirectory((store) => {
+      store.revoke(kit.userId, team).unwrap();
+      store.grant(kit.userId, team, "member").unwrap();
+    });
+    await runInDurableObject(
+      bindings.DIRECTORY.get(bindings.DIRECTORY.idFromName("directory")),
+      (object: Directory) =>
+        (
+          object as unknown as {
+            outboxHandlers: (ctx: InternalContext) => OutboxHandlers;
+          }
+        )
+          .outboxHandlers(
+            internalContext(bindings.INTERNAL_MARKER, "imap-shared", null)
+          )
+          .newGrant(team, kit.userId, Date.now() + 1000)
+    );
+    expect(await subscribed(kit, team)).toMatchObject({ Clients: true });
+    expect(await subscribed(ann, team)).toMatchObject({ Clients: false });
+    const erin = await user("erin");
+    await inDirectory((store) => {
+      store.grant(erin.userId, olive.accountId, "reader").unwrap();
+    });
+    expect(await subscribed(erin, olive.accountId)).toEqual({
+      Contacts: false,
+    });
+    expect(await subscribed(olive, olive.accountId)).toEqual({
+      Contacts: true,
+    });
   });
 });
 

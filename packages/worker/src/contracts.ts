@@ -61,7 +61,8 @@ export interface InternalContext {
   /**
    * The called Account is a Shared Account, which no User owns. Set by the Worker on every forwarded
    * JMAP call; a Calendar's and an event's per-user values are written differently there (docs/
-   * jmap-conformance.md CAL2), and a Grant holder is subscribed to a Mailbox by default (M8).
+   * jmap-conformance.md CAL2), and a Grant holder is subscribed to a Mailbox (M8), a Calendar
+   * (CAL2) and an Address book (K2) by default.
    */
   sharedAccount?: boolean;
   /**

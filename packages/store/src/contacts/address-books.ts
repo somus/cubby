@@ -55,19 +55,76 @@ const view = (row: AddressBookRow): AddressBookView => ({
   sortOrder: row.sortOrder,
 });
 
-export const listAddressBookRows = (db: Db): AddressBookView[] =>
+/**
+ * The books, or with an id only that one, in id order, with `userId`'s own `isSubscribed`: without
+ * a row of their own it is `subscribedByDefault` (a Grant holder on a Shared Account).
+ */
+const ownRows = (
+  db: Db,
+  id: number | null,
+  userId: string,
+  subscribedByDefault: boolean
+): AddressBookView[] =>
   db
     .exec<AddressBookRow>(
-      "SELECT id, name, description, sortOrder, isDefault, isSubscribed FROM address_books ORDER BY id"
+      `SELECT b.id, b.name, b.description, b.sortOrder, b.isDefault, coalesce(s.isSubscribed, ?) AS isSubscribed
+       FROM address_books b LEFT JOIN address_book_subscriptions s ON s.bookId = b.id AND s.userId = ?
+       ${id === null ? "" : "WHERE b.id = ?"} ORDER BY b.id`,
+      Number(subscribedByDefault),
+      userId,
+      ...(id === null ? [] : [id])
     )
     .map(view);
 
-export const addressBookRow = (db: Db, id: number): AddressBookView | null => {
+/**
+ * The books as `userId` has them: the owner's (null) `isSubscribed` is the row's, every other
+ * User's their own (`ownRows`).
+ */
+export const listAddressBookRows = (
+  db: Db,
+  userId: string | null = null,
+  subscribedByDefault = false
+): AddressBookView[] =>
+  userId === null
+    ? db
+        .exec<AddressBookRow>(
+          "SELECT id, name, description, sortOrder, isDefault, isSubscribed FROM address_books ORDER BY id"
+        )
+        .map(view)
+    : ownRows(db, null, userId, subscribedByDefault);
+
+export const addressBookRow = (
+  db: Db,
+  id: number,
+  userId: string | null = null,
+  subscribedByDefault = false
+): AddressBookView | null => {
+  if (userId !== null) {
+    return ownRows(db, id, userId, subscribedByDefault)[0] ?? null;
+  }
   const [row] = db.exec<AddressBookRow>(
     "SELECT id, name, description, sortOrder, isDefault, isSubscribed FROM address_books WHERE id = ?",
     id
   );
   return row ? view(row) : null;
+};
+
+/** Writes a User's own `isSubscribed` of a book, any but the Personal Account owner's. */
+export const writeBookSubscription = (
+  db: Db,
+  bookId: number,
+  userId: string,
+  isSubscribed: boolean,
+  now: number
+): void => {
+  db.run(
+    `INSERT INTO address_book_subscriptions (bookId, userId, isSubscribed, updatedAt) VALUES (?, ?, ?, ?)
+     ON CONFLICT (bookId, userId) DO UPDATE SET isSubscribed = excluded.isSubscribed, updatedAt = excluded.updatedAt`,
+    bookId,
+    userId,
+    Number(isSubscribed),
+    now
+  );
 };
 
 const invalid = (property: string, description: string) =>

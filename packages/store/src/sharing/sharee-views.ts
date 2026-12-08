@@ -1,10 +1,9 @@
 // What a sharee (a caller reaching this Account by Object shares alone, ADR 0031) may see and do:
-// the books and cards they may read, their own `isSubscribed`, and the rules for card writes. Data
+// the books and cards they may read and the rules for card writes. Data
 // they have no right to read is treated as nonexistent (RFC 8621 §9.5, RFC 9610 §2), so no id,
 // count or content of it leaves these functions.
 import type { Db } from "@cubby/sql";
 
-import type { AddressBookView } from "../contacts/address-books";
 import type { ChangePage, ChangePosition } from "../core/changes";
 import type { ShareAccess } from "./object-shares";
 import { shareKey } from "./object-shares";
@@ -52,33 +51,6 @@ export const cardChangeRefusal = (
   return moved.every((book) => writes(letters(book)))
     ? null
     : "adding a contact to an address book or removing it needs mayWrite there";
-};
-
-/** The books of `ids` a sharee may read, with their own `isSubscribed` (missing reads false). */
-export const shareeBooks = (
-  db: Db,
-  books: readonly AddressBookView[],
-  readable: ReadonlyMap<number, Letters>,
-  userId: string
-): AddressBookView[] => {
-  const visible = books.filter((book) => readable.has(Number(book.id)));
-  if (visible.length === 0) {
-    return [];
-  }
-  const subscribed = new Set(
-    db
-      .exec<{ bookId: number }>(
-        `SELECT bookId FROM address_book_subscriptions
-         WHERE userId = ? AND isSubscribed = 1 AND bookId IN (SELECT value FROM json_each(?))`,
-        userId,
-        JSON.stringify(visible.map((book) => Number(book.id)))
-      )
-      .map((row) => String(row.bookId))
-  );
-  return visible.map((book) => ({
-    ...book,
-    isSubscribed: subscribed.has(book.id),
-  }));
 };
 
 /** A page of AddressBook changes, kept to the books a sharee may read. */
