@@ -1,4 +1,4 @@
-/* oxlint-disable avoid-new,no-empty-function,prefer-destructuring,prefer-module,require-await,switch-case-braces -- not a module: the second half of the script prelude.js starts (see there); its top-level returns and XPCOM listener stubs are that context's */
+/* oxlint-disable avoid-new,no-await-in-loop,no-bitwise,no-empty-function,prefer-destructuring,prefer-module,require-await,switch-case-braces -- not a module: the second half of the script prelude.js starts (see there); its top-level returns and XPCOM listener stubs are that context's */
 // The Thunderbird actions the checklist drivers take, run after prelude.js: `args[0]` names the
 // action, the rest are its arguments. Each goes through Thunderbird's own mail APIs, the ones its UI
 // commands call, and returns what the driver checks.
@@ -40,6 +40,22 @@ const listener = () => {
   };
 };
 const composeWindows = () => [...Services.wm.getEnumerator("msgcompose")];
+/** The prompts open now: each a window of its own or a dialog inside one. */
+const prompts = () => {
+  const docs = [];
+  for (const win of Services.wm.getEnumerator(null)) {
+    docs.push(win.document);
+    for (const frame of win.document.querySelectorAll("browser, iframe")) {
+      if (frame.contentDocument) {
+        docs.push(frame.contentDocument);
+      }
+    }
+  }
+  return docs.filter((doc) => doc.documentURI.includes("commonDialog"));
+};
+/** A prompt as "title: text". */
+const promptText = (doc) =>
+  `${doc.querySelector("#infoTitle")?.textContent || doc.title}: ${doc.querySelector("#infoBody")?.textContent}`;
 /** Opens a compose window from the given fields and waits until its editor is ready. */
 const compose = async ({
   to,
@@ -340,6 +356,105 @@ switch (action) {
       win.close();
     }
     return composeWindows().length;
+  }
+  case "watch-alerts": {
+    // Keeps each alert the mail session raises (a server's NO shown to the user among them) in a
+    // window global the `alerts` action reads; returning false leaves Thunderbird to show it as it
+    // would.
+    window.checklistAlerts ??= [];
+    if (!window.checklistAlertListener) {
+      window.checklistAlertListener = {
+        QueryInterface: ChromeUtils.generateQI(["nsIMsgUserFeedbackListener"]),
+        onAlert(message) {
+          window.checklistAlerts.push(message);
+          return false;
+        },
+        onStatus() {},
+      };
+      MailServices.mailSession.addUserFeedbackListener(
+        window.checklistAlertListener
+      );
+    }
+    return true;
+  }
+  case "alerts": {
+    // The alerts kept since the last call and the prompts open now (a separate window, or a
+    // dialog inside one) as "title: text", and whether each compose window is still saving or
+    // sending. `alerts close` dismisses the prompts (Cancel where shown, else OK) and keeps reading
+    // until none opens for 3 s, as Thunderbird opens some only after another closes.
+    const [what] = rest;
+    const seen = [];
+    if (what === "close") {
+      let quiet = 0;
+      while (quiet < 3) {
+        const open = prompts();
+        quiet = open.length === 0 ? quiet + 1 : 0;
+        for (const doc of open) {
+          seen.push(promptText(doc));
+          const dialog = doc.querySelector("dialog");
+          if (dialog.getButton("cancel")?.hidden === false) {
+            dialog.cancelDialog();
+          } else {
+            dialog.acceptDialog();
+          }
+        }
+        await sleep(1000);
+      }
+    } else {
+      seen.push(...prompts().map(promptText));
+    }
+    return {
+      alerts: window.checklistAlerts?.splice(0) ?? [],
+      compose: composeWindows().map((win) => ({
+        saving: Boolean(win.gSaveOperationInProgress),
+        sending: Boolean(win.gSendOperationInProgress),
+      })),
+      prompts: seen,
+    };
+  }
+  case "open-folder": {
+    // Shows a folder and updates it from the server, as selecting it in the folder pane does.
+    const [name] = rest;
+    window.gTabmail.currentAbout3Pane.displayFolder(named(name).URI);
+    await refresh(named(name));
+    await sleep(2000);
+    window.gTabmail.currentAbout3Pane.displayFolder(inbox().URI);
+    return true;
+  }
+  case "state": {
+    // Where Thunderbird shows a message and its read and starred state: each folder whose
+    // database holds it.
+    const [subject] = rest;
+    const all = [];
+    const walk = (folder) => {
+      for (const child of folder.subFolders) {
+        all.push(child);
+        walk(child);
+      }
+    };
+    walk(root());
+    return all.flatMap((folder) =>
+      headers(folder)
+        .filter((found) => found.mime2DecodedSubject.includes(subject))
+        .map((found) => ({
+          deleted: Boolean(found.flags & Ci.nsMsgMessageFlags.IMAPDeleted),
+          flagged: found.isFlagged,
+          folder: folder.localizedName ?? folder.name,
+          read: found.isRead,
+        }))
+    );
+  }
+  case "save-draft": {
+    // Saves one draft and waits the given seconds, leaving the window and any prompt open.
+    const [subject, seconds = "30"] = rest;
+    const win = await compose({
+      to: env("CUBBY_SECONDARY"),
+      subject,
+      body: "A draft.",
+    });
+    win.SaveAsDraft();
+    await sleep(Number(seconds) * 1000);
+    return { windowOpen: !win.closed };
   }
   case "quota": {
     const quotas = inbox().QueryInterface(Ci.nsIMsgImapMailFolder).getQuota();

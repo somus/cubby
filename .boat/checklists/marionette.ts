@@ -6,7 +6,9 @@
 //   bun marionette.ts exec <script file> [json argument ...]
 //   bun marionette.ts screenshot <png file> [window type, default mail:3pane]
 //
-// The script is the body of an async function; `args` holds the arguments.
+// The script is the body of an async function; `args` holds the arguments. A prompt open over the
+// window is dismissed and fails the next command, unless MARIONETTE_PROMPTS names another
+// unhandledPromptBehavior (WebDriver's), such as `accept`.
 /* oxlint-disable no-await-in-loop -- Marionette answers one command at a time */
 import { readFile, writeFile } from "node:fs/promises";
 
@@ -65,7 +67,13 @@ const connect = async () => {
 
 const [command, target = "", ...rest] = Bun.argv.slice(2);
 const client = await connect();
-await client.send("WebDriver:NewSession", {});
+// Marionette reads the capabilities from the parameters themselves, not from alwaysMatch.
+await client.send(
+  "WebDriver:NewSession",
+  process.env.MARIONETTE_PROMPTS
+    ? { unhandledPromptBehavior: process.env.MARIONETTE_PROMPTS }
+    : {}
+);
 await client.send("Marionette:SetContext", { value: "chrome" });
 await client.send("WebDriver:SetTimeouts", { script: 600_000 });
 try {

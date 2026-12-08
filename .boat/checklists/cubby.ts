@@ -10,6 +10,7 @@
 //   bun cubby.ts keyword <user> <subject> <keyword> <true|false>
 //   bun cubby.ts sent <subject>                the files the send stub wrote with that subject
 //   bun cubby.ts check-sent <subject>          the harness's Sent copy, stub and delivery check
+//   bun cubby.ts read-only-password <user>     a new read-only app password for the User (ADR 0056)
 //
 // <user> is `primary` or `secondary`.
 /* oxlint-disable no-await-in-loop -- local delivery and the bulk import run one request at a time: wrangler dev drops parallel ones */
@@ -285,6 +286,43 @@ switch (command) {
         args[0] ?? ""
       )
     );
+    break;
+  }
+  case "read-only-password": {
+    // Through the admin API with the Operator's app password, as `cubby app-password create
+    // <label> --read-only` does.
+    const address = env(`CUBBY_${(args[0] ?? "").toUpperCase()}`);
+    const admin = (pathname: string, body?: unknown) =>
+      request(pathname, {
+        ...(body === undefined
+          ? {}
+          : { body: JSON.stringify(body), method: "POST" }),
+        headers: {
+          authorization: `Bearer ${env("CUBBY_OPERATOR_PASSWORD")}`,
+          "content-type": "application/json",
+        },
+      }).then(async (response) => {
+        if (!response.ok) {
+          throw new Error(
+            `${pathname}: HTTP ${response.status} ${await response.text()}`
+          );
+        }
+        return response.json();
+      });
+    const users = (await admin("/admin/users")) as {
+      id: string;
+      primaryAddress: string;
+    }[];
+    const owner = users.find((row) => row.primaryAddress === address);
+    if (!owner) {
+      throw new Error(`no User ${address}`);
+    }
+    const created = (await admin("/admin/app-passwords", {
+      label: "checklist read-only",
+      readOnly: true,
+      userId: owner.id,
+    })) as { secret: string };
+    console.log(created.secret);
     break;
   }
   default: {

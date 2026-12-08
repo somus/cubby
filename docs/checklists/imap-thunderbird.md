@@ -73,6 +73,22 @@ Sending is covered by [smtp-thunderbird.md](smtp-thunderbird.md).
       `lrs` only, marking a message read works, flagging or deleting it is refused with a message.
 - [ ] The Inbox's Properties, Quota tab, shows the usage and limit (GETQUOTAROOT).
 
+## Read-only app password
+
+A second account (or profile) for the same User with a read-only app password
+(`cubby app-password create <label> --read-only`, ADR 0056); the JMAP client keeps the full password to check the
+server's state. Where Thunderbird's own display differs from the server, record what it shows.
+
+- [ ] The account connects and the folder pane shows the folders; MYRIGHTS is `lr` and SELECT `[READ-ONLY]`.
+- [ ] Open an unread message: it shows, with no error, and stays unread on the server (JMAP).
+- [ ] Star, delete and move a message: the server's Email is unchanged and Thunderbird shows it in its folder again
+      at the next Get Messages. Record what it shows in between (an alert, a local change).
+- [ ] Save a draft: refused with a message, without the compose window hanging; nothing is written. Send a
+      message: refused at MAIL with a message, so no copy is made in Sent.
+- [ ] With the Inbox open and idle, deliver one message: it appears within a few seconds (IDLE).
+- [ ] After the refusals it holds no more connections than with a full password and does not log in again in a
+      loop.
+
 ## Record
 
 - [ ] Thunderbird version, operating system, connection count, the first sync time and the IDLE delay.
@@ -131,3 +147,42 @@ item; this one is the first after a Grant holder started subscribed (N6).
   (`tb/ops.js`): the account is created as the manual setup fills it in, moves use the copy service rather than a
   drag, the password is held in memory as if typed at the first prompt, and its IMAP protocol log (MOZ_LOG) is the
   evidence for what it sent. Not run against a public mail host.
+
+Read-only app password: run 2026-12-08 with Thunderbird 161.0 on Ubuntu 24.04.4 LTS, against local wrangler dev in
+a Boat sandbox at commit 0241b82d (v0.3.0), driven by `.boat/checklists/imap-thunderbird read-only`, which runs only
+this section (a full run takes it last): 9 pass, 0 fail. The rest of the checklist was not run again; its result
+above is the 2026-12-04 run's. Thunderbird ran on a second profile whose one account held a read-only app password
+for `primary@conformance.test`, made with `POST /admin/app-passwords` (`readOnly: true`); the server's state was
+read over JMAP with the full password. Thunderbird works with it: reading, IDLE and connections are as with a full
+password, every change is refused with a message or reverts at the next Get Messages, and the server never changes.
+What may surprise a user: Thunderbird changes its own display first and shows the server's state only later.
+
+- pass: Read-only app password: the account connects and the folder pane shows Inbox, Archives, Drafts, Spam, Sent,
+  Trash and Shared Folders. MYRIGHTS is `lr` on every folder, the Shared Account's too, and each SELECT is answered
+  `OK [READ-ONLY]`; no alert.
+- pass: Read-only app password: opening an unread message shows its body with no alert. Thunderbird shows it read
+  and sends no STORE (none in the whole session); the server keeps it unread (no `$seen` over JMAP). After Get
+  Messages Thunderbird shows it unread again.
+- pass: Read-only app password: star. Thunderbird sends nothing and shows no alert; the star shows until Get
+  Messages, which takes it away. The server's Email is unchanged.
+- pass: Read-only app password: delete. Thunderbird sends `UID MOVE` to Trash, answered `NO [NOPERM] Permission
+  denied`, shows the modal alert "The current operation on 'Inbox' did not succeed. The mail server for account
+  Read-only responded: [NOPERM] Permission denied.", and says "Moved 1 message from Inbox to Trash" in the status
+  bar. The message leaves the Inbox list and shows in Trash; Get Messages brings it back to the Inbox, while its copy
+  in Trash stays until Trash is opened. The server's Email stays in the Inbox.
+- pass: Read-only app password: move to Archive. As delete: `UID MOVE` to Archive, `NO [NOPERM]`, the same alert;
+  after Get Messages Thunderbird shows it in the Inbox only. The server's Email stays in the Inbox.
+- pass: Read-only app password: save a draft. `APPEND "Drafts"` is answered `NO [NOPERM]`; Thunderbird shows the
+  alert "The current operation on 'Drafts' did not succeed ... [NOPERM] Permission denied.", then "Save Draft Error:
+  Unable to save your message as a draft." (seen in a separate pass; the run's screenshot accepted the second before
+  it was read). Once both are dismissed the compose window stays open and is neither saving nor sending; nothing is
+  written on the server.
+- pass: Read-only app password: send. SMTP accepts AUTH and refuses `MAIL FROM` with `550 5.7.1 Not authorised to
+  send as this address`; Thunderbird shows "Sending of the message failed ... The mail server responded: Not
+  authorised to send as this address. Please verify that your email address is correct in your account settings
+  and try again." and keeps the compose window open. No copy to Sent is tried, since the send fails first. The
+  message's wording points at the address, not at the read-only password.
+- pass: Read-only app password: with the Inbox open and idle, a delivered message is listed 2 s after delivery, with
+  no refresh (IDLE).
+- pass: Read-only app password: after the refusals Thunderbird holds 5 connections, still 5 a minute later, with 5
+  logins in the whole session. It retried nothing: the session's only NO answers were the two moves and the APPEND.

@@ -4,8 +4,10 @@
 # SMTP client's log, which Thunderbird writes to the console (thunderbird.log).
 # shellcheck shell=bash disable=SC2154 # out and here come from lib.sh
 
+# The read-only steps (tb-read-only.sh) set these to a second profile's before their tb_start.
 profile="$out/profile"
 tb_log="$out/thunderbird.log"
+protocol_log="$out/protocol.log"
 export DISPLAY=${DISPLAY:-:0}
 
 tb_start() {
@@ -25,8 +27,8 @@ user_pref("mailnews.smtp.loglevel", "All");
 user_pref("devtools.console.stdout.chrome", true);
 EOF
   fi
-  MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1 MOZ_LOG=IMAP:5,timestamp,sync MOZ_LOG_FILE="$out/protocol.log" \
-    setsid thunderbird --profile "$profile" --no-remote --marionette >"$out/thunderbird.log" 2>&1 &
+  MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1 MOZ_LOG=IMAP:5,timestamp,sync MOZ_LOG_FILE="$protocol_log" \
+    setsid thunderbird --profile "$profile" --no-remote --marionette >"$tb_log" 2>&1 &
   tb_pid=$!
   until_true 60 sh -c 'ss -ltn | grep -q ":2828 "'
   sleep 3
@@ -45,12 +47,15 @@ tb() {
   bun "$here/marionette.ts" exec "$out/.script.js" "${json[@]}"
 }
 
-# shot <name> [window type]: a screenshot of a Thunderbird window into the evidence folder.
-shot() { bun "$here/marionette.ts" screenshot "$out/$1.png" "${2:-mail:3pane}" && echo "$1.png"; }
+# shot <name> [window type]: a screenshot of a Thunderbird window into the evidence folder; one
+# that does not return in 60 s (seen with a prompt open over a compose window) is skipped.
+shot() { timeout 60 bun "$here/marionette.ts" screenshot "$out/$1.png" "${2:-mail:3pane}" && echo "$1.png" || echo "no $1.png"; }
+
+tb_connections() { ss -tnp state established "( dport = :$CUBBY_IMAP_PORT )" | grep -c thunderbird || true; }
 
 # Thunderbird's IMAP protocol log (MOZ_LOG names it protocol.log.moz_log), with each line it sent
 # and read.
-imap_log() { cat "$out/protocol.log.moz_log" 2>/dev/null || true; }
+imap_log() { cat "$protocol_log.moz_log" 2>/dev/null || true; }
 
 # The SMTP client's log, read from the given line on, for what the client and server said.
 log_lines() { wc -l <"$tb_log" 2>/dev/null || echo 0; }
