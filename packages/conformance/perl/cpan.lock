@@ -17,6 +17,9 @@ H/HA/HAARG/Module-Runtime-0.018.tar.gz 0bf77ef68e53721914ff554eada20973596310b4e
 R/RJ/RJBS/Throwable-1.001.tar.gz d0cb5e9d7d06d70f2cc56eecf857a83a45eaca43850dcdda91d3feb4ddde4c51
 E/ET/ETHER/Safe-Isa-1.000010.tar.gz 87f4148aa0ff1d5e652723322eab7dafa3801c967d6f91ac9147a3c467b8a66a
 M/MI/MIK/CryptX-0.091.tar.gz 3a82d5cf786985e5de5339d1236ce4b27306db5e6b1ed5fa15038ded6d44859a
+# Added by hand for a Perl without JSON::XS (Ubuntu 24.04's 5.38): JSON::MaybeXS then requires
+# Cpanel::JSON::XS, which the resolve against the macOS Perl never saw. Keep it across a relock.
+R/RU/RURBAN/Cpanel-JSON-XS-4.83.tar.gz daabf6ad0376ee4613e671c521f5d05650c42205e403cac077e79d8594da3ade
 E/ET/ETHER/JSON-MaybeXS-1.004008.tar.gz cd3937afa78831f80a2ad5abab6c51b9e82fca4c31e5856ea208d598db5dc867
 R/RE/REHSACK/MIME-Base32-1.303.tar.gz ab21fa99130e33a0aff6cdb596f647e5e565d207d634ba2ef06bdbef50424e99
 O/OA/OALDERS/URI-5.37.tar.gz 5a8750ddd8ee743d7cc89bebdd542a9b78a34023164ebe19dea0c248e121c21e
