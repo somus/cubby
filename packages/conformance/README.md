@@ -176,8 +176,10 @@ To move to a newer revision, change the pin below, run with `--update`, and tria
 - fastmail: change `commit`, then run `bun run conformance --lock-perl`, which resolves the cpanfile at that commit
   from CPAN over HTTPS and rewrites `perl/cpan.lock` (each distribution's path and SHA-256, in install order). Review
   its diff like any dependency update. The lock was made against the macOS system Perl (5.34), whose bundled LWP and
-  `IO::Socket::SSL` it relies on; another Perl may need a distribution it lacks, and the install then fails naming
-  the module. cpanm itself (1.7049) is pinned by SHA-256 in `src/perl.ts`. Everything stays in the cache; to start
+  `IO::Socket::SSL` it relies on, with one distribution added by hand (Cpanel-JSON-XS, marked in the file) for a
+  Perl without `JSON::XS`, so that it also installs on Ubuntu 24.04 (Perl 5.38) with `liblwp-protocol-https-perl`
+  and `libnet-ssleay-perl`; `--lock-perl` drops that line, so put it back. Another Perl may need a distribution it
+  lacks, and the install then fails naming the module. cpanm itself (1.7049) is pinned by SHA-256 in `src/perl.ts`. Everything stays in the cache; to start
   over, delete `.conformance/perl5`, `.conformance/cpan-dists`, `.conformance/bin` and `.conformance/cpanm-home`.
 - aerc or meli: install the new release and set `AERC_VERSION` or `MELI_VERSION` and the table's `commit` to the
   release's tag commit.
