@@ -6,6 +6,8 @@ Before 1.0, a minor version may break compatibility.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-08
+
 - An app password may be send-only: `cubby app-password create <label> --allow mail:send`, or `allow:
   ["mail:send"]` on `POST /admin/app-passwords` and `POST /account/app-passwords`, the one Permission list without
   `read` (ADR 0065). It sends over SMTP submission as any address its User may send as, `--account` limiting it as
@@ -107,6 +109,7 @@ messages live in R2; mail arrives through Email Routing and leaves through Email
 - Release artifacts: `cubby` binaries for macOS and Linux (arm64 and x64), the relay as `relay.js` with its
   `compose.yaml`, and `SHA256SUMS`.
 
+[0.3.0]: https://github.com/somus/cubby/releases/tag/v0.3.0
 [0.2.0]: https://github.com/somus/cubby/releases/tag/v0.2.0
 [0.1.1]: https://github.com/somus/cubby/releases/tag/v0.1.1
 [0.1.0]: https://github.com/somus/cubby/releases/tag/v0.1.0

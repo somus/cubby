@@ -23,8 +23,8 @@ Each [GitHub Release](https://github.com/somus/cubby/releases) has `cubby-v<vers
 
 ```sh
 shasum -a 256 --ignore-missing -c SHA256SUMS    # Linux: sha256sum --ignore-missing -c SHA256SUMS
-tar -xzf cubby-v0.2.0-darwin-arm64.tar.gz
-cd cubby-v0.2.0-darwin-arm64
+tar -xzf cubby-v0.3.0-darwin-arm64.tar.gz
+cd cubby-v0.3.0-darwin-arm64
 xattr -d com.apple.quarantine cubby             # macOS only
 ./cubby --version
 ```
