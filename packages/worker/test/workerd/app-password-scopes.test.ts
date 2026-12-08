@@ -864,8 +864,12 @@ describe("SMTP submission", () => {
     expect(
       await client.send(`AUTH PLAIN ${plain(alice.address, readOnly.secret)}`)
     ).toBe("235 2.7.0 Authentication successful");
+    // The same refusal for any address, so it names the password and tells nothing of which exist.
     expect(await client.send(`MAIL FROM:<${alice.address}>`)).toBe(
-      "550 5.7.1 Not authorised to send as this address"
+      "550 5.7.1 This app password may not send mail"
+    );
+    expect(await client.send("MAIL FROM:<nobody@example.com>")).toBe(
+      "550 5.7.1 This app password may not send mail"
     );
   });
 });

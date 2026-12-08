@@ -186,11 +186,16 @@ describe("smtp preflight", () => {
         reply: "550 5.7.1",
       }
     );
-    expect(preflight({ ...OWNER, allow: ["read", "mail:compose"] })).toEqual({
-      description: "This app password may not send mail",
-      refused: "forbidden",
-      reply: "550 5.7.1",
-    });
+    for (const scope of [
+      { allow: ["read", "mail:compose"] as const },
+      { readOnly: true as const },
+    ]) {
+      expect(preflight({ ...OWNER, ...scope })).toEqual({
+        description: "This app password may not send mail",
+        refused: "forbidden",
+        reply: "550 5.7.1",
+      });
+    }
     expect(
       preflight({ ...MEMBER, access: "shares", role: null })
     ).toMatchObject({ refused: "forbidden" });

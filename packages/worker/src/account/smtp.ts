@@ -64,11 +64,10 @@ const refuse = (
  * mail:send (ADR 0065) is told it lacks the Permission, as the session's MAIL tells it.
  */
 const sendRefusal = (ctx: InternalContext): SmtpRefusal | null => {
-  if (ctx.allow?.includes("mail:send") === false) {
+  if (ctx.readOnly === true || ctx.allow?.includes("mail:send") === false) {
     return refuse("forbidden", NO_SEND_PERMISSION);
   }
-  return ctx.readOnly !== true &&
-    (ctx.role === "member" || ctx.role === "admin")
+  return ctx.role === "member" || ctx.role === "admin"
     ? null
     : refuse("forbidden", "you may not send as this Account");
 };

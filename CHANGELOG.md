@@ -6,6 +6,10 @@ Before 1.0, a minor version may break compatibility.
 
 ## [Unreleased]
 
+- SMTP submission refuses MAIL from a read-only app password with `550 5.7.1 This app password may not send mail`,
+  for any address, as it does one restricted without `mail:send`. It answered `Not authorised to send as this
+  address`, which a mail client shows as a wrong address, not a password that cannot send.
+
 ## [0.3.0] - 2026-12-08
 
 - An app password may be send-only: `cubby app-password create <label> --allow mail:send`, or `allow:

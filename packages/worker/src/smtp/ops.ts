@@ -9,7 +9,10 @@
  */
 export const SMTP_CONTRACT = 1;
 
-/** The refusal of an app password restricted without mail:send (ADR 0065), at MAIL and in the Account. */
+/**
+ * The refusal of an app password that is read only (ADR 0056) or restricted without mail:send
+ * (ADR 0065), at MAIL and in the Account.
+ */
 export const NO_SEND_PERMISSION = "This app password may not send mail";
 
 /** An ESMTP parameter list as the client sent it (RFC 5321 §4.1.2), values xtext-decoded. */

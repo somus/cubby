@@ -611,8 +611,8 @@ export class SmtpSession {
   }
 
   /**
-   * MAIL's refusals before any call: the session's state and caps, an app password without
-   * mail:send whatever the address, and SIZE.
+   * MAIL's refusals before any call: the session's state and caps, an app password that is read
+   * only or without mail:send whatever the address, and SIZE.
    */
   #mailRefusal(parameters: MailParameters): Uint8Array | null {
     if (this.#caller === null) {
@@ -624,7 +624,11 @@ export class SmtpSession {
     if (this.#transactions >= LIMITS.transactions) {
       throw new CloseError(421, "4.7.0", "Too many transactions");
     }
-    if (this.#caller.scope?.allow?.includes("mail:send") === false) {
+    const { scope } = this.#caller;
+    if (
+      scope?.readOnly === true ||
+      scope?.allow?.includes("mail:send") === false
+    ) {
       return reply(550, "5.7.1", NO_SEND_PERMISSION);
     }
     return (parameters.size ?? 0) > SMTP_SIZE

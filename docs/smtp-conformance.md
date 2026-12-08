@@ -174,10 +174,10 @@ The 220 greeting and EHLO's first line name `mail.host`, the host clients dial, 
 
 - Cubby: AUTH accepts any app password, scoped or not ([ADR 0056](adr/0056-app-passwords-carry-a-fixed-scope.md)).
   MAIL FROM and each RCPT's sending check take the Account of the address and need a member or admin Role there as
-  the scope leaves it, the owner's implicit admin Grant included: a read-only password, or one whose Accounts do
-  not include the sender's, is `550 5.7.1 Not authorised to send as this address`, as a reader Grant is. A password
+  the scope leaves it, the owner's implicit admin Grant included: a password whose Accounts do not include the
+  sender's is `550 5.7.1 Not authorised to send as this address`, as a reader Grant is. A read-only password, or one
   restricted to named Permissions ([ADR 0065](adr/0065-app-passwords-may-be-restricted-to-named-permissions.md))
-  without `mail:send` is `550 5.7.1 This app password may not send mail` at every MAIL, `<>` included, before its
+  without `mail:send`, is `550 5.7.1 This app password may not send mail` at every MAIL, `<>` included, before its
   address is resolved, so the answer tells nothing of which addresses exist; the Account checks it again. With
   `mail:send`, the Role decides as for any password. The Sent copy and any DSN are the server's own writes and need no other Permission.
   A password holding `mail:send` alone, the one set without `read`, sends here exactly as one that also holds
