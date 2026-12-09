@@ -71,6 +71,7 @@ The 220 greeting and EHLO's first line name `mail.host`, the host clients dial, 
 | R4 | With send events off, SUCCESS comes at acceptance and no bounce is reported | RFC 5321 §6.1; RFC 3461 §5.2 | Deviation |
 | R5 | `Diagnostic-Code: X-cubby; ...` for replies Cubby wrote itself | RFC 3464 §2.3.6 | Extension |
 | R6 | No DSN past the hard storage limit or the 7-day retention | RFC 5321 §6.1 | Deviation |
+| H1 | `POST /submit` takes one raw message over HTTP through the same checks, all recipients or none | RFC 6409 | Extension |
 
 ## Transport and syntax
 
@@ -179,9 +180,10 @@ The 220 greeting and EHLO's first line name `mail.host`, the host clients dial, 
   restricted to named Permissions ([ADR 0065](adr/0065-app-passwords-may-be-restricted-to-named-permissions.md))
   without `mail:send`, is `550 5.7.1 This app password may not send mail` at every MAIL, `<>` included, before its
   address is resolved, so the answer tells nothing of which addresses exist; the Account checks it again. With
-  `mail:send`, the Role decides as for any password. The Sent copy and any DSN are the server's own writes and need no other Permission.
+  `mail:send`, the Role decides as for any password. A DSN is the server's own write and needs no other Permission.
   A password holding `mail:send` alone, the one set without `read`, sends here exactly as one that also holds
-  `read`; SMTP submission is the only route it reaches, every other refusing it at login.
+  `read`; SMTP submission, here or over HTTP (H1), is the only thing it reaches, every other route refusing it at
+  login.
 - Why: one rule for every protocol; a read-only credential has nothing to submit.
 
 ## Envelope and message
@@ -286,6 +288,29 @@ The 220 greeting and EHLO's first line name `mail.host`, the host clients dial, 
   soft storage limit; otherwise, and for RET=HDRS or no RET, the header (`text/rfc822-headers`). Past the hard limit a
   DSN is dropped and counted (doctor's `dsnDropped`). A finalized SMTP Submission is destroyed 7 days after its last
   reportable event, so an event after that reports nothing.
+
+## HTTP submission
+
+### H1. `POST /submit` takes one raw message over HTTP
+
+- Cubby: for a client that can make an HTTPS request but not hold an SMTP session, `POST /submit` takes one RFC 5322
+  message as the body (`Content-Type: message/rfc822`, else 415) and runs it through what a transaction here runs
+  ([ADR 0066](adr/0066-a-send-only-password-may-submit-a-raw-message-over-http.md)). The credential is an app
+  password, Bearer or Basic as on every HTTP route; a session token is 403. The query's `from` (once) is MAIL FROM and
+  each `rcpt` a RCPT TO, with no ESMTP parameters, so NOTIFY is FAILURE only (R2); without `from`, MAIL FROM is From's
+  address, and without `rcpt` the recipients are To's, Cc's and Bcc's addresses, each once, read before Bcc is
+  stripped (E1). Paths follow P7. The body is sent as given: no dot-stuffing is undone and no line ending rewritten.
+- Every check of A3, E1, P8 and the outbound sandbox applies, in the same order, with SMTP's text in
+  `{"code", "message"}`. Where SMTP refuses one RCPT and sends to the others, the request is refused whole: HTTP has
+  no per-recipient reply. A reply's class picks the status: `5.7.x` 403 (a read-only password or one without
+  `mail:send`, an address it may not send as, a From that is not its Identity, a suspended Account, a recipient
+  outside the sandbox), `5.3.4` 413 (over `SIZE`), any other `5.x.x` 400 (no recipients, more than 50, a bad path, a
+  header too large to check); `4.7.0` 429 (a budget), any other `4.x.x` 503 with `Retry-After` (an Account that did
+  not answer, a sending Domain not ready, the storage limit, no buffer free).
+- Success is `202 {"id": "<id>"}`, the id `250 2.0.0 Ok: queued as <id>` reports. A retry is answered as E4 says;
+  each request is its own transaction, so a message without its own Message-ID is never answered as a retry.
+- A send-only password reaches this route and SMTP, and no other HTTP route (A3). The route answers whatever
+  `smtp.enabled` says: the switch turns off the listener, not sending.
 
 ## N. Not implemented
 

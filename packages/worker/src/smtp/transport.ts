@@ -29,7 +29,7 @@ const addresses = new Map<
 >();
 
 /** The Account an address is an Address of, never a catch-all's; null when none. */
-const resolveAddress = async (
+export const resolveAddress = async (
   env: Env,
   ctx: InternalContext,
   address: string
@@ -46,6 +46,19 @@ const resolveAddress = async (
   }
   addresses.set(key, { accountId, expiresAt: Date.now() + ADDRESS_TTL_MS });
   return accountId;
+};
+
+/** With the outbound sandbox on, whether it lets mail go to a recipient; null when it is off. */
+export const sandboxCheck = async (
+  env: Env,
+  ctx: InternalContext
+): Promise<((recipient: string) => boolean) | null> => {
+  if (!outboundSandboxed(env)) {
+    return null;
+  }
+  const domains = new Set(await directory(env).sandboxDomains(ctx));
+  const allowed = testAllowlist(env);
+  return (recipient) => sandboxAllows(domains, allowed, recipient);
 };
 
 /** One SMTP session on a forwarded connection, when the Operator enabled it. */
@@ -75,14 +88,7 @@ export const smtpConnect = async (
     host: typeof host === "string" && host !== "" ? host : "cubby",
     memoryBudget: SMTP_DATA_BYTES,
     resolve: (address) => resolveAddress(env, ctx, address),
-    sandbox: async () => {
-      if (!outboundSandboxed(env)) {
-        return null;
-      }
-      const domains = new Set(await directory(env).sandboxDomains(ctx));
-      const allowed = testAllowlist(env);
-      return (recipient) => sandboxAllows(domains, allowed, recipient);
-    },
+    sandbox: () => sandboxCheck(env, ctx),
     times: SMTP_TIMES,
   });
   await session.run();

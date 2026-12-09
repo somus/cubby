@@ -72,7 +72,7 @@ export interface PrepareRefusal {
 
 const refuse = (reply: string): PrepareRefusal => ({ reply });
 
-const FROM_RULE =
+export const FROM_RULE =
   "550 5.7.1 From must be exactly one mailbox: an Identity's address or a +tag subaddress of it";
 
 const join = (chunks: readonly Uint8Array[]): Uint8Array => {

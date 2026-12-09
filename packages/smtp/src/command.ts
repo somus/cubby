@@ -87,7 +87,7 @@ const isDomain = (domain: string, qualified: boolean): boolean => {
 };
 
 /** `Mailbox`: a local part and a qualified Domain; address literals are refused. */
-const isMailbox = (mailbox: string): boolean => {
+export const isMailbox = (mailbox: string): boolean => {
   const at = mailbox.lastIndexOf("@");
   const local = mailbox.slice(0, Math.max(0, at));
   return (

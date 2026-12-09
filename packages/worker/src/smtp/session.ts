@@ -24,7 +24,6 @@ import type {
   RcptParameters,
 } from "@cubby/smtp";
 
-import { blobAccess } from "../account/blobs";
 import type { AccountRpc, InternalContext, VerifiedCaller } from "../contracts";
 import { accountContext, personalAccount } from "../http/jmap";
 import type { SharedDeps } from "../mail-session/deps";
@@ -43,6 +42,15 @@ import type {
 import { mailSmtpParameters, rcptSmtpParameters } from "./params";
 import { prepareSubmission, SMTP_SIZE } from "./prepare";
 import type { Prepared, PrepareRefusal } from "./prepare";
+import {
+  ASSEMBLY_COPIES,
+  FIRST_RESERVATION,
+  maySend,
+  sendsNothing,
+  StaleError,
+  submitPrepared,
+  UnansweredError,
+} from "./submit";
 
 /** What a session needs from the Worker; tests and the perf suite pass their own. */
 export interface SmtpSessionDeps extends SharedDeps {
@@ -74,14 +82,6 @@ export const SMTP_TIMES = {
 /** Refused MAILs in one session before it closes. */
 const MAX_REFUSED_MAILS = 10;
 
-/** What a DATA reserves before its first chunk when MAIL declared no SIZE. */
-const FIRST_RESERVATION = 1024 * 1024;
-/**
- * The bytes a message holds while it is assembled: its chunks, the joined copy and the assembled
- * copy (ADR 0036 counts it twice; `prepareSubmission` joins first).
- */
-const ASSEMBLY_COPIES = 3;
-
 /** Ends the session with this reply. */
 class CloseError extends Error {
   override readonly name = "CloseError";
@@ -92,16 +92,6 @@ class CloseError extends Error {
     this.code = code;
     this.enhanced = enhanced;
   }
-}
-
-/** The Directory or the Account did not answer: the command is answered `451 4.3.0`. */
-class UnansweredError extends Error {
-  override readonly name = "UnansweredError";
-}
-
-/** An Account of another deploy answered `stale`: `421 4.3.0`, after `451 4.3.0` mid-transaction. */
-class StaleError extends Error {
-  override readonly name = "StaleError";
 }
 
 interface Transaction {
@@ -139,14 +129,6 @@ const replyLine = (line: string): Uint8Array => {
   const [code = "", enhanced = "", ...words] = line.split(" ");
   return reply(Number(code), enhanced, printable(words.join(" ") || "Refused"));
 };
-
-/**
- * Only a member or admin sends as an Account (ADR 0001): a Grant of either role, its owner's
- * implicit one included, so never a read-only app password (ADR 0056). A restricted one without
- * mail:send (ADR 0065) is refused at MAIL before any address is resolved (`#mailRefusal`).
- */
-const maySend = (caller: VerifiedCaller, accountId: string): boolean =>
-  caller.roles[accountId] === "member" || caller.roles[accountId] === "admin";
 
 export class SmtpSession {
   readonly #transport: MailTransport;
@@ -624,11 +606,7 @@ export class SmtpSession {
     if (this.#transactions >= LIMITS.transactions) {
       throw new CloseError(421, "4.7.0", "Too many transactions");
     }
-    const { scope } = this.#caller;
-    if (
-      scope?.readOnly === true ||
-      scope?.allow?.includes("mail:send") === false
-    ) {
+    if (sendsNothing(this.#caller.scope)) {
       return reply(550, "5.7.1", NO_SEND_PERMISSION);
     }
     return (parameters.size ?? 0) > SMTP_SIZE
@@ -849,70 +827,27 @@ export class SmtpSession {
       : { accountId, identities: preflight.identities };
   }
 
-  /**
-   * One `submit`, sent again once with the same key when it fails without an answer; after the
-   * second, the MIME is discarded and the client retries. `repairBlob` puts the bytes again first.
-   */
+  /** One `submit` (`submitPrepared`), answered with its queue id or its refusal. */
   async #submit(
     caller: VerifiedCaller,
     transaction: Transaction,
     prepared: Prepared
   ): Promise<void> {
-    const { accountId, mimeHash, size } = prepared;
-    const op: SmtpOp = {
-      contract: SMTP_CONTRACT,
-      envelopeFrom: prepared.envelopeFrom,
-      identityId: prepared.identityId,
-      mailFrom: transaction.from,
-      mailParameters: transaction.parameters,
-      messageId: prepared.messageId,
-      mimeHash,
-      op: "submit",
-      rcptTo: transaction.rcpts,
-      size,
-      submitKey: prepared.submitKey,
-    };
-    let result: SmtpResult;
-    try {
-      result = await this.#op(caller, accountId, op).catch((error: unknown) => {
-        if (error instanceof UnansweredError) {
-          return this.#op(caller, accountId, op);
-        }
-        throw error;
-      });
-    } catch (error) {
-      if (error instanceof UnansweredError) {
-        await this.#op(caller, accountId, {
-          contract: SMTP_CONTRACT,
-          mimeHash,
-          op: "discard",
-          size,
-        }).catch(() => {
-          // Unreachable: the object stays in R2 unreferenced, which the blob reconcile reports.
-        });
-      }
-      throw error;
-    }
-    if ("refused" in result) {
-      this.#reply(replyLine(`${result.reply} ${result.description}`));
+    const committed = await submitPrepared(
+      (op) => this.#op(caller, prepared.accountId, op),
+      this.#deps.bucket,
+      transaction,
+      prepared
+    );
+    if ("refused" in committed) {
+      this.#reply(replyLine(`${committed.reply} ${committed.description}`));
       return;
-    }
-    const committed = result as { submissionId: string; repairBlob?: true };
-    if (committed.repairBlob) {
-      try {
-        await blobAccess(this.#deps.bucket, accountId, Date.now).storeMessage(
-          prepared.mime
-        );
-      } catch {
-        // The client's retry is answered by the submitKey, with repairBlob again.
-        throw new UnansweredError();
-      }
     }
     this.#messages += 1;
     this.#deps.log({
       outcome: "smtpQueued",
       sessionId: this.#deps.sessionId,
-      size,
+      size: prepared.size,
       submissionId: committed.submissionId,
     });
     this.#reply(

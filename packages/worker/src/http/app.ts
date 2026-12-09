@@ -19,6 +19,8 @@ import { DAV_CONTRACT, DAV_PAGE } from "../dav/ops";
 import type { DavOp } from "../dav/ops";
 import { canonicalHostName } from "../directory/settings-schema";
 import type { Env } from "../env";
+import { SMTP_DATA_BYTES } from "../mail-session/memory";
+import { resolveAddress, sandboxCheck } from "../smtp/transport";
 import { errorDetail, errorStatus, StatusError } from "../status-error";
 import {
   authenticate,
@@ -48,6 +50,7 @@ import {
   serverSettings,
 } from "./server-settings";
 import { sessionDocument } from "./session";
+import { submitMessage } from "./submit";
 
 interface HttpEnv {
   Bindings: Env;
@@ -527,11 +530,14 @@ app.use("/admin/*", async (c, next) => {
   await next();
 });
 
-// A send-only app password (ADR 0065) reaches SMTP submission alone: everything behind this gate
-// refuses it, DAV in the plain text of its other credential refusal. After the admin gate, so the
-// admin API keeps its own answer.
+// A send-only app password (ADR 0065) reaches SMTP submission alone, over SMTP or `POST /submit`:
+// everything else behind this gate refuses it, DAV in the plain text of its other credential
+// refusal. After the admin gate, so the admin API keeps its own answer.
 app.use("*", async (c, next) => {
-  if (sendOnly(c.get("caller").scope?.allow)) {
+  if (
+    sendOnly(c.get("caller").scope?.allow) &&
+    !(c.req.method === "POST" && c.req.path === "/submit")
+  ) {
     return c.req.path === "/dav" || c.req.path.startsWith("/dav/")
       ? c.text(SEND_ONLY, 403)
       : c.json({ code: "forbidden", message: SEND_ONLY }, 403);
@@ -557,6 +563,24 @@ app.get("/.well-known/jmap", async (c) => {
       new URL(c.req.url).origin
     )
   );
+});
+// SMTP submission of one raw message over HTTP (`src/http/submit.ts`).
+app.post("/submit", (c) => {
+  const internal = c.get("internal");
+  const caller = c.get("caller");
+  return submitMessage(c.req.raw, caller, {
+    account: (accountId) =>
+      account(c.env, accountId, caller.objects?.[accountId]),
+    bucket: c.env.MAIL,
+    context: (accountId) => ({
+      ...accountContext(internal, caller, accountId),
+      via: "httpSubmit",
+    }),
+    memoryBudget: SMTP_DATA_BYTES,
+    requestId: internal.requestId,
+    resolve: (address) => resolveAddress(c.env, internal, address),
+    sandbox: () => sandboxCheck(c.env, internal),
+  });
 });
 app.post("/jmap/api", (c) =>
   forwardJmap(

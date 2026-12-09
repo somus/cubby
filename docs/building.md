@@ -76,7 +76,7 @@ An app password may carry a scope, fixed when it is created, that only takes rig
 | `--read-only` | Writes nothing on any Account: JMAP answers every non-read method `accountReadOnly`, uploads are 403, IMAP SELECT acts as EXAMINE and every write is `NO [NOPERM]`, SMTP MAIL is `550 5.7.1`, DAV writes are 403. Not even `$seen` is set; JMAP never sets it on read anyway. Push subscriptions may still be made. |
 | `--account <id>` (repeatable, at most 100) | Reaches only those Accounts. The Session lists only them; any other is `accountNotFound`. Rights within them follow the User's live Grants and shares. IMAP and DAV need the Personal Account in the list: without it IMAP login is `NO [AUTHORIZATIONFAILED]` and `/dav/` is 403. |
 | `--allow <names>` (comma-separated, naming `read`) | Holds only those Permissions: `read`, `mail:organise`, `mail:compose`, `mail:destroy`, `mail:send`, `contacts:write`, `calendars:write`, `manage`. Every route refuses the rest: JMAP `forbidden` (a SetError for one object of a `/set`), IMAP `NO [NOPERM]`, SMTP MAIL `550 5.7.1`, DAV and uploads 403. Each Account's `urn:cubby:ext` in the Session shows `appPassword: { allow }`. Not with `--read-only`. |
-| `--allow mail:send` | The one list without `read`: sends over SMTP submission as its User may, and nothing else. IMAP login is `NO [AUTHORIZATIONFAILED]` and every HTTP route 403, each with `This app password may only send mail`. For a device or service that only sends, such as a printer, an alerting job or a relay. |
+| `--allow mail:send` | The one list without `read`: sends over SMTP submission as its User may, over SMTP or as a raw message to `POST /submit`, and nothing else. IMAP login is `NO [AUTHORIZATIONFAILED]` and every other HTTP route 403, each with `This app password may only send mail`. For a device or service that only sends, such as a printer, an alerting job or a relay. |
 
 Any scoped password is refused by the admin API (403). [parity.md](parity.md#a-restricted-app-password) says what
 each Permission opens on each route.
@@ -204,6 +204,18 @@ curl -s -H "$H" -H 'Content-Type: application/json' https://mail.example.com/jma
 
 The Submission's `undoStatus` is `final` at once unless the Account has an undo window or the send is held
 (S2, S3). What the provider did with each recipient shows later in `deliveryStatus` (EmailSubmission/get).
+
+**Send a raw message.** `POST /submit` takes a whole RFC 5322 message and sends it as SMTP submission would, with any
+app password that may send, a send-only one included. The recipients are To, Cc and Bcc unless `rcpt` names them
+(Bcc is stripped before sending); `from` overrides the envelope sender, From's address by default. It answers
+`202 {"id": "<queue id>"}`; nothing is stored, and a failure comes back later as a DSN in the Inbox
+([smtp-conformance.md](smtp-conformance.md) H1).
+
+```sh
+printf 'From: you@example.com\r\nTo: someone@example.org\r\nSubject: Hello\r\nMessage-ID: <hello-1@example.com>\r\n\r\nSent over HTTP.\r\n' |
+  curl -s -H 'Authorization: Bearer <app password>' -H 'Content-Type: message/rfc822' --data-binary @- \
+    https://mail.example.com/submit
+```
 
 **Upload and download a blob.** An upload needs a member or admin Role and a non-read-only password, and answers
 `accountId`, `blobId`, `type` and `size`:

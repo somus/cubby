@@ -20,7 +20,7 @@ A revocable credential issued to a User for one client, used by third-party clie
 _Avoid_: API key, token
 
 **Permission**:
-One kind of thing a restricted app password may do with the rights its User already has: `read`, `mail:organise`, `mail:compose`, `mail:destroy`, `mail:send`, `contacts:write`, `calendars:write` or `manage`. A password names its Permissions in `allow`, `read` among them unless it holds `mail:send` alone, a send-only password that reaches SMTP submission only; it never gains a right its Role or Object shares do not give.
+One kind of thing a restricted app password may do with the rights its User already has: `read`, `mail:organise`, `mail:compose`, `mail:destroy`, `mail:send`, `contacts:write`, `calendars:write` or `manage`. A password names its Permissions in `allow`, `read` among them unless it holds `mail:send` alone, a send-only password that reaches SMTP submission only, over SMTP or `POST /submit`; it never gains a right its Role or Object shares do not give.
 _Avoid_: capability (reserve for a JMAP capability URI), scope (the whole of what a password keeps), right (reserve for JMAP `myRights`)
 
 **External identity**:

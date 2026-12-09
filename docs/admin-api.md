@@ -648,7 +648,7 @@ refused on the create.
 | `label` | string | yes | |
 | `readOnly` | boolean | no | Default false; writes nothing on any Account |
 | `accountIds` | array of string | no | 1 to 100 Accounts the User reaches; absent or null for all |
-| `allow` | array of string | no | The only Permissions it holds: `read` (required in the list, unless it is `["mail:send"]` alone), `mail:organise`, `mail:compose`, `mail:destroy`, `mail:send`, `contacts:write`, `calendars:write`, `manage`. Absent or null for every right; with `readOnly: true`, an unknown name or without `read` in any other list, 400 `invalidArguments`. JMAP, IMAP, SMTP, CalDAV and CardDAV enforce them. `["mail:send"]` sends over SMTP submission only: every other route refuses it at login, HTTP with 403 `forbidden` ("This app password may only send mail") |
+| `allow` | array of string | no | The only Permissions it holds: `read` (required in the list, unless it is `["mail:send"]` alone), `mail:organise`, `mail:compose`, `mail:destroy`, `mail:send`, `contacts:write`, `calendars:write`, `manage`. Absent or null for every right; with `readOnly: true`, an unknown name or without `read` in any other list, 400 `invalidArguments`. JMAP, IMAP, SMTP, CalDAV and CardDAV enforce them. `["mail:send"]` sends over SMTP submission only, over SMTP or `POST /submit` ([smtp-conformance.md](smtp-conformance.md) H1): every other route refuses it at login, HTTP with 403 `forbidden` ("This app password may only send mail") |
 
 #### `GET /admin/app-passwords` query
 

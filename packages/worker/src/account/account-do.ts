@@ -568,9 +568,12 @@ const mayChangeShares = (body: unknown): boolean => {
   );
 };
 
-/** A send-only app password (ADR 0065) reaches SMTP alone; the edge and IMAP refuse it at login. */
+/**
+ * A send-only app password (ADR 0065) reaches SMTP submission alone, over SMTP or HTTP
+ * (`POST /submit`); the edge and IMAP refuse it at login.
+ */
 const refuseSendOnly = (ctx: InternalContext): void => {
-  if (ctx.via !== "smtp" && sendOnly(ctx.allow)) {
+  if (ctx.via !== "smtp" && ctx.via !== "httpSubmit" && sendOnly(ctx.allow)) {
     throw new StatusError(403, SEND_ONLY);
   }
 };

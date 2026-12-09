@@ -6,6 +6,11 @@ Before 1.0, a minor version may break compatibility.
 
 ## [Unreleased]
 
+- A send-only app password can send over HTTP: `POST /submit` takes one raw message (`Content-Type:
+  message/rfc822`) and sends it as SMTP submission does, the recipients from To, Cc and Bcc unless `rcpt` names them,
+  and answers `202 {"id": "<queue id>"}` (ADR 0066). Any app password that may send may use it. The rules and the
+  refusals are SMTP's, as 400, 403, 413, 429 or 503 with SMTP's text; every other HTTP route still refuses a send-only
+  password.
 - SMTP submission refuses MAIL from a read-only app password with `550 5.7.1 This app password may not send mail`,
   for any address, as it does one restricted without `mail:send`. It answered `Not authorised to send as this
   address`, which a mail client shows as a wrong address, not a password that cannot send.

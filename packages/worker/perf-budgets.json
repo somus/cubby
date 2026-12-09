@@ -1531,6 +1531,18 @@
     "statements": 23,
     "rpcCalls": 2
   },
+  "HTTP submit: a message to 3 recipients": {
+    "headerBytesScanned": 1194,
+    "largestRowSet": 1,
+    "r2Bytes": 180,
+    "r2Ops": 1,
+    "returnedBytes": 3385,
+    "returnedRows": 35,
+    "rowsRead": 64,
+    "rowsWritten": 26,
+    "statements": 54,
+    "rpcCalls": 2
+  },
   "ContactCard/get of 500 cards, 5k in the Account": {
     "headerBytesScanned": 0,
     "largestRowSet": 500,
