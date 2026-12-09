@@ -6,6 +6,8 @@ Before 1.0, a minor version may break compatibility.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-10
+
 - A send-only app password can send over HTTP: `POST /submit` takes one raw message (`Content-Type:
   message/rfc822`) and sends it as SMTP submission does, the recipients from To, Cc and Bcc unless `rcpt` names them,
   and answers `202 {"id": "<queue id>"}` (ADR 0066). Any app password that may send may use it. The rules and the
@@ -128,6 +130,7 @@ messages live in R2; mail arrives through Email Routing and leaves through Email
 - Release artifacts: `cubby` binaries for macOS and Linux (arm64 and x64), the relay as `relay.js` with its
   `compose.yaml`, and `SHA256SUMS`.
 
+[0.4.0]: https://github.com/somus/cubby/releases/tag/v0.4.0
 [0.3.0]: https://github.com/somus/cubby/releases/tag/v0.3.0
 [0.2.0]: https://github.com/somus/cubby/releases/tag/v0.2.0
 [0.1.1]: https://github.com/somus/cubby/releases/tag/v0.1.1
