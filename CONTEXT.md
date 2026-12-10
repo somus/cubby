@@ -48,7 +48,7 @@ The fact that a User may use an Account, with one Role. A personal Account's own
 _Avoid_: permission, ACL, share
 
 **Role**:
-The level a Grant confers: reader (read only), member (read, change, send) or admin (member plus manage Grants, Identities and Sieve scripts, and list Addresses; only an Operator changes Addresses). Members may also edit the vacation response.
+The level a Grant confers: reader (read only), member (read, change, send) or admin (member plus manage Grants, Identities and Sieve scripts, and the Account's Addresses on the Operator's Domains). Members may also edit the vacation response.
 _Avoid_: right (reserve for JMAP `myRights`), permission level
 
 **Object share**:

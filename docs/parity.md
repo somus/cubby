@@ -24,7 +24,7 @@ Each cell is one of:
 | unknown | The code read did not settle it; the note says what was read. |
 
 The CLI column counts what a User reaches with an app password. Most CLI commands call the admin API, which answers an
-Operator, and for Grants, Share links and some Account settings an admin of that Account (`authorize` in
+Operator, and for Grants, Addresses, Share links and some Account settings an admin of that Account (`authorize` in
 `packages/worker/src/admin/service.ts`); a note says when a command needs the Operator. IMAP and SMTP carry no
 contacts or calendars, so those tables leave that column out. The DAV column appears only where CalDAV or CardDAV could
 carry the function. Evidence names a file and symbol, or a conformance item (`jmap` M10 is
@@ -243,7 +243,7 @@ Protocols do not carry these; the admin HTTP API ([admin-api.md](admin-api.md)) 
 | Domains: plan, apply, check, catch-all, remove | yes | yes | no | `cubby domain`; `/admin/domains` |
 | Users: create, read, patch, delete | yes | yes | no | `cubby user`; `/admin/users` |
 | Accounts: create, read, patch, delete, undelete | yes | yes | no | `cubby account`; `/admin/accounts` |
-| Addresses: create, move, delete | yes | yes | no | `cubby address`; `/admin/addresses` (list for Account admins too) |
+| Addresses: create, move, delete | yes | yes | no | `cubby address`; `/admin/addresses` (Account admins too, a move an admin of both Accounts, [ADR 0070](adr/0070-an-accounts-admins-manage-its-addresses.md)) |
 | Grants | yes | yes | yes | `cubby grant`; `/admin/grants` (Account admins too); `list_grants`, `set_grant` over `Grant/*` as a member or admin |
 | Object shares across the server: list, revoke | yes | yes | no | `cubby object-share list`, `delete`; `/admin/object-shares` (`packages/worker/src/admin/object-shares.ts`) |
 | Share links: list, delete | yes | yes | yes (J) | `cubby share`; `/admin/shares`; `Share/set` as a member |
@@ -323,8 +323,9 @@ the sending Account's Inbox (`smtp` R1).
 CalDAV and CardDAV serve only the caller's own Personal Account. Shared Calendars and Address books, and every Account
 reached by a Grant, are left out (`caldav` D3, `carddav` D5).
 
-Making one. The Operator creates the Shared Account (`cubby account create`) and its Address (`cubby address create`),
-and gives Grants (`cubby grant create`). Its first Address becomes its first Identity, named with the Account's display
+Making one. The Operator creates the Shared Account (`cubby account create`) and gives its first admin a Grant
+(`cubby grant create`); the Operator or that admin then adds its Addresses (`cubby address create`, [ADR
+0070](adr/0070-an-accounts-admins-manage-its-addresses.md)). Its first Address becomes its first Identity, named with the Account's display
 name ([ADR 0067](adr/0067-a-shared-accounts-first-address-makes-its-first-identity.md)), so its members can send at
 once. An admin of it renames that Identity or adds others (`Identity/set`, or `cubby identity create --account-id`) and
 gives further Grants through JMAP's `Grant/set`, MCP's `set_grant` or the CLI; every member lists them with
@@ -332,9 +333,9 @@ gives further Grants through JMAP's `Grant/set`, MCP's `set_grant` or the CLI; e
 
 ## What stops them being first class
 
-1. **Only the Operator can create one, and only from the CLI or the admin API.** Account and Address creation need the
-   Operator (`authorize`): an Account admin may list Addresses but not add one, though CONTEXT.md's Role and ADR 0001
-   say admins manage Addresses. No JMAP, IMAP or MCP route creates an Account.
+1. **Only the Operator can create one, and only from the CLI or the admin API.** Account creation needs the Operator
+   (`authorize`); once it exists, its admins add, move and remove its Addresses, but only through the CLI or the admin
+   API. No JMAP, IMAP or MCP route creates an Account or adds an Address.
 2. **Grants are Cubby's own JMAP type.** Every member lists a Shared Account's Grants with `Grant/get` and its admin
    changes them with `Grant/set` (`jmap` GR1 to GR3; MCP `list_grants`, `set_grant`), but only a client that speaks
    `urn:cubby:ext:grants` shows them: Bulwark's sharing dialog reads `shareWith`, which lists no Grants (`jmap` SH9).
@@ -369,8 +370,8 @@ ADR first).
 
 1. The CLI performs no single mail operation: no list, search, read, flag, move, delete, Mailbox change, draft or send
    (CLI; L, though MCP's typed tools in `packages/cli/src/mcp.ts` show the shape).
-2. Shared Account creation and its Addresses, and so its first Identity, are the Operator's alone, from the CLI or
-   admin API; Account admins cannot add Addresses, against CONTEXT.md (CLI, admin API, JMAP, MCP; M).
+2. Shared Account creation is the Operator's alone, from the CLI or admin API; its admins manage its Addresses, and
+   so its first Identity, only there too (CLI, admin API, JMAP, MCP; M).
 3. CalDAV and CardDAV serve no shared Calendar or Address book and no Grant Account (DAV; L, ADR 0061 asks for its own
    ADR).
 4. IMAP shows no special use outside the Personal namespace, so a client keeps its drafts, its own Sent copy and its

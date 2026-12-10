@@ -1511,6 +1511,172 @@ describe("admin authorization and writes", () => {
     );
   });
 
+  test("an Account's admins add, move and delete its Addresses, on Domains already set up", async () => {
+    const { ctx, db, result, store } = await bootstrap();
+    makeDomainReady(store, result.domain.id);
+    const as = (userId: string, request: AdminRequest) =>
+      handleAdmin(store, env, { ...ctx, userId }, request, db);
+    const operator = (request: AdminRequest) => as(result.user.id, request);
+    const user = async (address: string) =>
+      (
+        (
+          await operator({
+            body: { address },
+            method: "POST",
+            resource: "users",
+          })
+        ).body as { user: { id: string } }
+      ).user.id;
+    const shared = async (name: string) =>
+      (
+        (
+          await operator({
+            body: { name },
+            method: "POST",
+            resource: "accounts",
+          })
+        ).body as { id: string }
+      ).id;
+    const grant = (accountId: string, userId: string, role: string) =>
+      operator({
+        body: { accountId, role, userId },
+        method: "POST",
+        resource: "grants",
+      });
+    const create = (userId: string, accountId: string, address: string) =>
+      as(userId, {
+        body: { accountId, address },
+        method: "POST",
+        resource: "addresses",
+      });
+    const move = (userId: string, address: string, accountId: string) =>
+      as(userId, {
+        action: "move",
+        body: { accountId },
+        id: address,
+        method: "POST",
+        resource: "addresses",
+      });
+    const remove = (userId: string, address: string) =>
+      as(userId, { id: address, method: "DELETE", resource: "addresses" });
+    const forbidden = { body: { code: "forbidden" }, status: 403 };
+
+    const alice = await user("alice@example.com");
+    const bob = await user("bob@example.com");
+    const team = await shared("team");
+    const sales = await shared("sales");
+    const other = await shared("other");
+    await grant(team, alice, "admin");
+    await grant(sales, alice, "admin");
+    await grant(team, bob, "member");
+    db.run("DELETE FROM do_outbox");
+
+    // A Shared Account's first Address, added by its admin, still makes its first Identity (ADR 0067).
+    expect(await create(alice, team, "team@example.com")).toMatchObject({
+      status: 201,
+    });
+    expect(pendingEffects(db)).toContainEqual(
+      expect.objectContaining({
+        accountId: team,
+        address: "team@example.com",
+        kind: "startIdentity",
+      })
+    );
+    expect(store.listAudit({ resourceId: "team@example.com" })).toMatchObject([
+      { action: "post", actorUserId: alice, resourceType: "addresses" },
+    ]);
+    // A member, or an admin of another Account, is refused.
+    expect(await create(bob, team, "bob-team@example.com")).toMatchObject(
+      forbidden
+    );
+    expect(await create(alice, other, "x@example.com")).toMatchObject(
+      forbidden
+    );
+    // Only on a Domain the Operator set up, refused as the Operator is refused.
+    const unknownDomain = await create(alice, team, "team@elsewhere.test");
+    expect(unknownDomain).toEqual(
+      await create(result.user.id, team, "team@elsewhere.test")
+    );
+    expect(unknownDomain).toMatchObject({
+      body: { code: "notFound" },
+      status: 404,
+    });
+
+    // A move needs the admin of both Accounts.
+    expect(await move(alice, "team@example.com", sales)).toMatchObject({
+      body: { fromAccountId: team },
+      status: 200,
+    });
+    expect(await move(alice, "team@example.com", other)).toMatchObject(
+      forbidden
+    );
+    expect(await create(result.user.id, other, "o@example.com")).toMatchObject({
+      status: 201,
+    });
+    expect(await move(alice, "o@example.com", team)).toMatchObject(forbidden);
+    expect(await move(bob, "team@example.com", team)).toMatchObject(forbidden);
+    expect(
+      store.listAudit({ action: "move", resourceId: "team@example.com" })
+    ).toMatchObject([{ actorUserId: alice }]);
+
+    // Delete, on their own Account only.
+    expect(await remove(bob, "team@example.com")).toMatchObject(forbidden);
+    expect(await remove(alice, "o@example.com")).toMatchObject(forbidden);
+    expect(await remove(alice, "team@example.com")).toMatchObject({
+      status: 200,
+    });
+    expect(
+      store.listAudit({ action: "delete", resourceId: "team@example.com" })
+    ).toMatchObject([{ actorUserId: alice }]);
+    expect(store.getAddress("o@example.com").isOk()).toBe(true);
+    // A Personal Account keeps its last Address, for its owner as for the Operator.
+    expect(await remove(alice, "alice@example.com")).toMatchObject({
+      body: { code: "lastAddress" },
+      status: 409,
+    });
+
+    // Its Primary Address is the owner's sign-in name: another admin of it may not move or
+    // remove it, though they may an alias; the owner and the Operator may.
+    const alicePersonal = store.getUser(alice).unwrap().personalAccountId;
+    await grant(alicePersonal, bob, "admin");
+    await grant(team, bob, "admin");
+    expect(
+      await create(alice, alicePersonal, "alias@example.com")
+    ).toMatchObject({ status: 201 });
+    const primaryRefused = {
+      body: {
+        code: "forbidden",
+        message:
+          "Only the owner or an Operator may move or remove a Primary Address",
+      },
+      status: 403,
+    };
+    expect(await remove(bob, "alice@example.com")).toMatchObject(
+      primaryRefused
+    );
+    expect(await move(bob, "alice@example.com", team)).toMatchObject(
+      primaryRefused
+    );
+    expect(await move(bob, "alias@example.com", team)).toMatchObject({
+      status: 200,
+    });
+    expect(
+      await create(alice, alicePersonal, "alias2@example.com")
+    ).toMatchObject({ status: 201 });
+    expect(await move(alice, "alice@example.com", team)).toMatchObject({
+      status: 200,
+    });
+    expect(store.getUser(alice).unwrap().primaryAddress).toBe(
+      "alias2@example.com"
+    );
+    expect(await remove(bob, "alias2@example.com")).toMatchObject(
+      primaryRefused
+    );
+    expect(await remove(result.user.id, "alice@example.com")).toMatchObject({
+      status: 200,
+    });
+  });
+
   test("coalesces concurrent idempotent actions", async () => {
     const { promise: gate, release } = deferred<null>();
     const { db, ctx, store } = await bootstrap();
