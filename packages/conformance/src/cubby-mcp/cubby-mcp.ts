@@ -31,11 +31,13 @@ const CLI_BUILT = path.join(REPO_ROOT, "packages/cli/dist/cubby");
 const TOOLS = [
   "download_blob",
   "jmap_request",
+  "list_grants",
   "list_mailboxes",
   "read_email",
   "search_emails",
   "send_email",
   "session",
+  "set_grant",
   "update_emails",
   "upload_blob",
 ];
