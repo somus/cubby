@@ -1,6 +1,6 @@
 # Objects are shared per collection on top of Account Grants
 
-Status: Accepted (decided 2026-10-23)
+Status: Accepted (decided 2026-10-23), amended by ADR 0069
 
 JMAP Sharing (RFC 9670) lets a User give other Principals rights on one Mailbox, Calendar or Address book of their
 Account (`shareWith`), and names Users as Principals. ADR 0001 gave access only by Grants, a Role over a whole Account,
@@ -16,7 +16,9 @@ slice 3, Address book shares, and slice 4, Calendar shares, are in the code; sli
 - **Grants stay, Object shares are added.** A Grant is still the whole-Account mechanism and the only route to
   Account-level powers (Identities, Sieve, Addresses, vacation, submission, settings). An Object share gives one
   Principal one collection's rights, set through JMAP `shareWith` by anyone holding `mayShare` there. A User's rights on
-  a collection are the union of their Role's and their Object share's. Grants are not listed in `shareWith`.
+  a collection are the union of their Role's and their Object share's. Grants are not listed in `shareWith`; since
+  [ADR 0069](0069-grants-are-a-jmap-type-of-their-own.md) they are a JMAP type of their own, and IMAP GETACL lists
+  their holders.
 - **The Account store is the source of Object shares**, keyed by Principal id; the Directory keeps a derived index of
   who reaches which Account, for routing, the Session and push. The Account DO still never reads the Directory for
   authorization: it reads its own table, so a revocation takes effect at once.

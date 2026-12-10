@@ -35,6 +35,7 @@ import type {
   StoreFlag,
 } from "@cubby/imap";
 import { SEND_ONLY, sendOnly } from "@cubby/model";
+import type { Role } from "@cubby/model";
 import { FETCH_META_PAGE, objectId, roleLetters } from "@cubby/store";
 import type {
   Expunged,
@@ -59,6 +60,7 @@ import { errorStatus } from "../status-error";
 import {
   aclChange,
   aclRights,
+  grantRights,
   listRights,
   ownerRights,
   shareless,
@@ -138,6 +140,12 @@ export interface SessionDeps extends SharedDeps {
     caller: VerifiedCaller,
     identifier: string
   ) => Promise<{ principalId: string; userId: string } | null>;
+  /** Who holds a Grant on an Account, whom GETACL lists with their Role's rights (`grantHolders`). */
+  grantHolders: (
+    accountId: string
+  ) => Promise<
+    { id: string | null; principalId: string; email: string; role: Role }[]
+  >;
   /** The bytes of MSN maps every session of the isolate may hold (`ISOLATE_MAP_BYTES`). */
   mapBudget: number;
   /**
@@ -3554,8 +3562,8 @@ export class ImapSession implements FetchHost {
 
   /**
    * GETACL (RFC 4314 §3.3), for a caller holding `a`: a Personal Account's owner with every right,
-   * then each Object share of the Mailbox (ADR 0038). A Grant shows in no Mailbox's ACL, as in
-   * JMAP's `shareWith` (ADR 0031).
+   * then each Grant holder with their Role's rights there (ADR 0069), then each other Object share
+   * of the Mailbox (ADR 0038). SETACL still writes only shares: a Grant is changed by Grant/set.
    */
   async #getAcl(command: Of<"GETACL">): Promise<boolean> {
     const m = await this.#resolve(command.mailbox);
@@ -3577,24 +3585,50 @@ export class ImapSession implements FetchHost {
   }
 
   /**
-   * GETACL's identifiers and letters: the owner's, then each share's by its sharee's identifier,
-   * leaving out a Principal the caller may not see, as unknown (ADR 0031).
+   * GETACL's identifiers and letters: the owner's; each Grant holder's, their Role's letters with
+   * any share's of theirs, as their MYRIGHTS shows them (`grantRights`); then each other share's by
+   * its sharee's identifier, leaving out a Principal the caller may not see, as unknown (ADR 0031).
    */
   async #aclEntries(
     m: Listed,
     shares: readonly [string, string][]
   ): Promise<[string, string][]> {
-    const principals = shares.length === 0 ? [] : await this.#principals();
+    const listed = await this.#grantHolders(m.accountId);
+    const holders = listed.filter((holder) => holder.id !== null);
+    const shared = new Map(shares);
+    const others = shares.filter(
+      ([id]) => !holders.some((holder) => holder.principalId === id)
+    );
+    const principals = others.length === 0 ? [] : await this.#principals();
     const owner = this.#ownerOf(m.accountId);
     return [
       ...(owner === null
         ? []
         : [[owner, ownerRights(m.hasRole)] as [string, string]]),
-      ...shares.flatMap(([id, letters]): [string, string][] => {
+      ...holders.map((holder): [string, string] => [
+        holder.email,
+        grantRights(
+          holder.role,
+          shared.get(holder.principalId) ?? "",
+          m.hasRole
+        ),
+      ]),
+      ...others.flatMap(([id, letters]): [string, string][] => {
         const email = principals.find((p) => p.id === id)?.email;
         return email === undefined ? [] : [[email, letters]];
       }),
     ];
+  }
+
+  async #grantHolders(
+    accountId: string
+  ): Promise<Awaited<ReturnType<SessionDeps["grantHolders"]>>> {
+    this.#spend(1);
+    try {
+      return await this.#deps.grantHolders(accountId);
+    } catch (error) {
+      throw this.#failed("grantHolders", error);
+    }
   }
 
   async #principals(): Promise<{ id: string; email: string }[]> {

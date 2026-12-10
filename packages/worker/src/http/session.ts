@@ -11,6 +11,7 @@ import {
   CUBBY_EXT,
   DEFAULT_LIMITS,
   EMAIL_PUSH,
+  GRANTS,
   MAIL,
   MAIL_SHARE,
   MAX_DATA_SOURCES,
@@ -187,6 +188,9 @@ export const advertisedCapabilities = (
       maxSizeAttachmentsPerDraft: buffered.maxSizeAttachmentsPerDraft,
       maxSizeImport: buffered.maxSizeImport,
     },
+    // An empty object, on every Account the caller holds a Role on; a sharee's shows no Grants
+    // (ADR 0069). Whether they may change them is their Role's (`admin`).
+    [GRANTS]: {},
   };
   const capabilities: Record<string, unknown> = Object.fromEntries(
     [...capabilityNames]

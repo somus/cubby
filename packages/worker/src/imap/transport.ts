@@ -73,6 +73,7 @@ export const imapConnect = async (
       directory(env).imapAccountNames(ctx, caller.userId),
     aclTarget: (caller, identifier) =>
       directory(env).aclTarget(ctx, caller.userId, identifier),
+    grantHolders: (accountId) => directory(env).grantHolders(ctx, accountId),
     // The Account parses an APPEND alone: past MAX_STREAMED it would parse past one request's
     // allowance (ADR 0047).
     appendLimit: Math.min(maxSizeUpload(settings), MAX_STREAMED),

@@ -12,6 +12,14 @@ Before 1.0, a minor version may break compatibility.
   beside its DSN. The client still keeps its own copy wherever it is set up; keep it in your own Sent, not the shared
   one, or the shared Sent holds it twice. Personal Accounts, and another User's reached by a Grant, are unchanged:
   the server files no copy there.
+- Grants are a JMAP type of their own (ADR 0069): with the capability `urn:cubby:ext:grants`, Grant/get and
+  Grant/changes list who holds a Role in an Account, for every member, and Grant/set lets an admin of the Account (or
+  the Operator) give, change and take away Roles with the same rules, audit and push as `/admin/grants`. A restricted
+  app password needs `manage` to write. A sharee sees no Grants.
+- MCP offers `list_grants` and `set_grant`, which list and set an Account's Grants; `set_grant` is offered only to a
+  password that may `manage`.
+- IMAP GETACL lists Grant holders too, with the letters MYRIGHTS would show each, after the owner and before other
+  sharees. SETACL on a Grant holder still writes their Mailbox share, never the Grant.
 
 ## [0.4.1] - 2026-12-10
 

@@ -66,6 +66,7 @@ const session = async (
         }))
       ),
     aclTarget: () => Promise.resolve(null),
+    grantHolders: () => Promise.resolve([]),
     appendLimit: 1000,
     bucket: bindings.MAIL,
     enabled: () => Promise.resolve(true),

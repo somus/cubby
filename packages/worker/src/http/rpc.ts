@@ -95,6 +95,7 @@ const DIRECTORY_POLICY = {
   consumeWsTicket: "once",
   createWsTicket: "once",
   deleteShareToken: "once",
+  grantHolders: "bounded",
   imapAccountNames: "bounded",
   keepShareEdges: "once",
   listPrincipals: "bounded",

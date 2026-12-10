@@ -1,6 +1,6 @@
 # IMAP names: namespaces, labels, flattened shares and `/` in names
 
-Status: Accepted (decided 2026-10-25)
+Status: Accepted (decided 2026-10-25), amended by ADR 0069
 
 Decided 2026-10-25, the owner taking each recommendation. RFC text from rfc-editor.org (RFC 2342, RFC 4314, RFC 9208,
 RFC 8621 §9.5), read 2026-10-25. Builds the layout [ADR 0031](0031-objects-are-shared-per-collection-on-top-of-account-grants.md)
@@ -42,7 +42,9 @@ hierarchy delimiter.
   checks read them; the store still has the last word on every write.
 - **Views of the same letters** (ADR 0031): MYRIGHTS prints them with RFC 4314's virtual `c` and `d`; GETACL, for a
   holder of `a`, a Personal Account's owner with their rights there and each Object share of the Mailbox, never a Grant, as
-  `shareWith` leaves Grants out; LISTRIGHTS what a Mailbox share may give. QUOTA has one root per Account with STORAGE
+  `shareWith` leaves Grants out; LISTRIGHTS what a Mailbox share may give. Amended 2026-12-10 by [ADR
+  0069](0069-grants-are-a-jmap-type-of-their-own.md): GETACL also lists each Grant holder, read only, with the letters
+  their MYRIGHTS shows. QUOTA has one root per Account with STORAGE
   at the soft limit, and none for a sharee, beside STATUS DELETED-STORAGE. Special use is shown in the Personal
   namespace only.
 

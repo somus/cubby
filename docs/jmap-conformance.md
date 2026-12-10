@@ -132,13 +132,16 @@ Kinds used below:
 | SH12 | A sharee makes no Upload or blob of their own in the Account and copies nothing into it; an IMAP APPEND's literal passes through an Upload its commit ends | RFC 8620 §6.1; RFC 9404 | Narrowing |
 | SH13 | A new or widened share puts a notice into the owner's Inbox that cannot be destroyed or moved for 7 days | RFC 9670 §6.2 | Extension |
 | SH14 | A sharee sends no scheduling messages: `sendSchedulingMessages` is `forbidden` for them | JMAP Calendars §5.9.2; RFC 9670 §6 | Narrowing |
+| GR1 | Grant/get lists an Account's Grants, the owner's implicit one included, to every Grant holder; a sharee sees none | none | Extension |
+| GR2 | Grant/changes is known only from the current state | RFC 8620 §5.2 | Extension |
+| GR3 | Grant/set is an admin's, or the Operator's, and runs each change as the admin API's Grant routes do | RFC 8620 §5.3 | Extension |
 | FB1 | Principal/getAvailability never returns event details: `event` and `accountId` are always null | JMAP Calendars §2.2 | Narrowing |
 | FB2 | A User's free/busy is read by their Grant holders, their `mayReadFreeBusy` sharees and, by the Operator's `availability.default`, the Users of the caller's Domains; anyone else gets `forbidden`, never an empty list | JMAP Calendars §2.1, §2.2 | Interpretation |
 | FB3 | Busy periods: the owner's reply is their participant by Identity address, periods are cut to the window, and an Account never used is free | JMAP Calendars §2.2 | Interpretation |
 | FB4 | Free/busy limits: the owner's own Calendars only, P62D, a too dense event busy over its span, `tooLarge` past the call's meter, 600 calls a User an hour per isolate and 120 a minute per Account (`rateLimit`) | JMAP Calendars §1.5.2, §2.2 | Narrowing |
 | FB5 | Principal/getAvailability is admitted under `principals` with either `principals:availability` or `calendars` | JMAP Calendars §1.5.2; RFC 8620 §3.6.2 | Deviation |
 | N | Not implemented: server alerts, and others | various | Narrowing |
-| X | Extensions: `urn:cubby:ext`, Share, `linkLargeAttachments`, the WebSocket ticket | none | Extension |
+| X | Extensions: `urn:cubby:ext`, Share, `linkLargeAttachments`, `urn:cubby:ext:grants`, the WebSocket ticket | none | Extension |
 
 ## Mailboxes
 
@@ -1320,7 +1323,7 @@ Operator lets Users share.
 ### SH9. `shareWith` holds Object shares only
 
 - RFC 9670 §4 and RFC 9610 §2: `shareWith` maps the Principals a record is shared with to their rights.
-- Cubby: a Grant holder is not in `shareWith`; the admin API lists Grants. Everyone who reads the book or Calendar
+- Cubby: a Grant holder is not in `shareWith`; Grant/get lists Grants (GR1). Everyone who reads the book or Calendar
   reads its whole `shareWith`, a read-only sharee too: who else it is shared with, and with what rights. A share always
   carries `mayRead` (a book) or `mayReadFreeBusy` (a Calendar, which may be shared for free/busy alone): a right given
   alone brings it, and the stored value is reported in `updated` (RFC 8620 §5.3). A share never gives submission
@@ -1406,6 +1409,55 @@ Operator lets Users share.
 - Effect on clients: Bulwark 1.17.1 sends `sendSchedulingMessages: true` on every RSVP and on changes to events with
   participants, so those of a sharee in a shared Calendar fail with its error toast; the change itself is not made.
 - Code: `packages/jmap/src/calendars/calendar-event.ts` (`calendarEventSet`).
+
+## Grants (`urn:cubby:ext:grants`)
+
+`urn:cubby:ext:grants` is in the Session, and an empty account capability on every Account the caller holds a Role
+on: their Personal Account, and each Account a Grant reaches. The edge answers Grant/get, /changes and /set from the
+Directory, as it answers Principal's; the Account takes no part
+([ADR 0069](adr/0069-grants-are-a-jmap-type-of-their-own.md)). No StateChange carries the type.
+
+### GR1. Grant/get lists an Account's Grants to every Grant holder
+
+- Spec: none; a Cubby type.
+- Cubby: a Grant has `id`, `principalId` (the holder's Principal id, their Personal Account id, SH2), `role`
+  (`reader`, `member` or `admin`), and server-set `email` (their Primary Address, lowercased, as `Principal.email`),
+  `name` (their display name, else their Primary Address) and `isOwner`. A Personal Account lists its owner's implicit
+  admin Grant first, with the id `owner` and `isOwner` true; the others follow in Primary Address order. Every Grant
+  holder on the Account reads the list, a reader too, under any `principals.visibility`: a holder's Principal may be one
+  Principal/get does not show them (SH3). A sharee with Object shares alone has no capability there and gets
+  `accountNotSupportedByMethod`; an Account the caller does not reach is `accountNotFound`. A restricted app password
+  needs `read`.
+- Why: a Shared Account's members are what a client shows for it; `shareWith` is per collection and keeps to Object
+  shares (SH9), and a Principal has no member list (ADR 0069).
+- Code: `packages/worker/src/http/grants.ts`, `packages/jmap/src/principals/grant.ts`,
+  `packages/directory/src/directory.ts` (`grantHolders`).
+
+### GR2. Grant/changes is known only from the current state
+
+- RFC 8620 §5.2: /changes reports what changed since a state, or `cannotCalculateChanges`.
+- Cubby: the state is a hash of the Account's Grant list, and no history is kept: from the current state Grant/changes
+  answers nothing changed, and from any other `cannotCalculateChanges`, after which a client reads Grant/get again.
+- Why: Grants live in the Directory, which keeps no change log of them; the list is short (the Operator's Grant cap,
+  200 by default), as for Principals (SH2).
+- Code: `packages/jmap/src/principals/principal.ts` (`changes`).
+
+### GR3. Grant/set is an admin's and runs as the admin API's Grant routes
+
+- RFC 8620 §5.3: /set creates, updates and destroys, with a SetError for each object it refuses.
+- Cubby: only an admin of the Account by Role (a Personal Account's owner included), or the Operator with an
+  unrestricted credential, changes Grants; anyone else's create, update and destroy are each `forbidden`. A create
+  takes `principalId` and `role` and nothing else (`invalidProperties`), naming a Principal the caller may see
+  (`principals.visibility`, as `shareWith`; otherwise `invalidProperties` on `principalId`); a Principal already
+  holding a Grant is `alreadyExists` with its `existingId`. An update changes `role` alone. The owner's implicit Grant
+  is neither updated nor destroyed (`forbidden`). Each change then runs as the caller through the admin API's
+  `POST`, `PATCH` or `DELETE /admin/grants`, with their checks (a deleted User or Account is `forbidden`, the
+  Operator's per-Account and per-User Grant caps `overQuota`), audit row and pushes; `created` returns `id`, `email`,
+  `name` and `isOwner`. The changes run in order, each on its own: a change whose request got no answer is `serverFail`
+  and the next still runs. `ifInState` is checked against GR2's state. A read-only app password is `accountReadOnly`; a
+  restricted one needs `manage` (C7).
+- Why: one write path for Grants keeps the admin API's rules, audit and effects (ADR 0069).
+- Code: `packages/worker/src/http/grants.ts` (`setGrants`), `packages/worker/src/admin/service.ts` (`createGrant`).
 
 ## Free/busy (JMAP Calendars §2.2)
 
@@ -1502,6 +1554,7 @@ through the same gate and caps (`caldav-conformance.md` S7). Code: `packages/wor
 | `urn:cubby:ext` capability | Session; account capability `maxSizeAttachmentsPerDraft` (12,212,379, or `maxSizeUpload` if lower) and `maxSizeImport` (26,214,400, or `maxSizeUpload` if lower, E12) | Names Cubby's own types and properties. |
 | Share type | `Share/get`, `/set`, `/changes`, `/query` (sort by `createdAt`), `/uploadUrl`; properties `id`, `blobId`, `name`, `type`, `size`, `url`, `expiresAt`, `maxDownloads`, `downloadCount`, `createdAt` | An unauthenticated, expiring download link at `/s/<token>/<name>`, for files too large to send. Needs `member` or `admin`. |
 | `urn:cubby:ext:linkLargeAttachments` | EmailSubmission/set create property | When true and the message is over the send limit, attachments become Share links, largest first, and the Sent copy is the rewritten message. Without it, such a send fails `tooLarge`. |
+| `urn:cubby:ext:grants` capability and Grant type | Session; empty account capability where the caller holds a Role; `Grant/get`, `/changes`, `/set`; properties `id`, `principalId`, `role`, `email`, `name`, `isOwner` | Who reaches an Account by a Grant, read by every member and changed by an admin (GR1 to GR3). |
 | Share and Import push types | StateChange | Pushed only to clients that name them (P2). |
 | `POST /jmap/ws-ticket` and `/jmap/ws?ticket=` | HTTP | WebSocket login for browsers (P7). |
 

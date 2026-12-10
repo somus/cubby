@@ -663,10 +663,18 @@ describe("access", () => {
   test("an admin of a Shared Account reads its ACL and quota", async () => {
     const client = await login(olive);
     const name = '"Shared Folders/team@example.com/INBOX"';
+    // Each Grant holder with their Role's rights, as their MYRIGHTS shows them: no `x` on INBOX.
     expect(await client.run("a", `GETACL ${name}`)).toEqual([
-      `* ACL ${name}`,
+      `* ACL ${name} "${ann.address}" lrs "${bob.address}" lrswipktecd "kit@example.com" lrswipktecd "${olive.address}" lrswipkteacd`,
       "a OK GETACL completed",
     ]);
+    // A Grant is not a share: the holder's identifier still lists what a share may give.
+    expect(await client.run("a2", `LISTRIGHTS ${name} ${bob.address}`)).toEqual(
+      [
+        `* LISTRIGHTS ${name} "${bob.address}" "" lr s w i k x te`,
+        "a2 OK LISTRIGHTS completed",
+      ]
+    );
     expect(await client.run("b", `LISTRIGHTS ${name} ${ann.address}`)).toEqual([
       `* LISTRIGHTS ${name} "${ann.address}" "" lr s w i k x te`,
       "b OK LISTRIGHTS completed",
@@ -739,7 +747,8 @@ describe("access", () => {
   test("the owner's GETACL names each sharee", async () => {
     const client = await login(olive);
     expect(await client.run("a", "GETACL Family")).toEqual([
-      `* ACL "Family" "${olive.address}" lrswipkxteacd "${bob.address}" lrs`,
+      // The owner, each Grant holder on her Account (readers, from the tests above), each sharee.
+      `* ACL "Family" "${olive.address}" lrswipkxteacd "cara@example.com" lrs "erin@example.com" lrs "gina@example.com" lrs "${bob.address}" lrs`,
       "a OK GETACL completed",
     ]);
     expect(await client.run("b", `LISTRIGHTS Family ${bob.address}`)).toEqual([
@@ -1605,6 +1614,12 @@ describe("a reader by Grant holding a Mailbox share with maySetKeywords (ADR 003
       noPerm("e")
     );
     await client.close();
+    // The admin's GETACL shows her once, with what her MYRIGHTS shows: the Role's and the share's.
+    const admin = await login(olive);
+    const [acl] = await admin.run("f", `GETACL ${name}`);
+    expect(acl?.endsWith(` "${rae.address}" lrsw`)).toBe(true);
+    expect(acl?.split(`"${rae.address}"`)).toHaveLength(2);
+    await admin.close();
     const [rights, set] = await jmap(rae, [
       [
         "Mailbox/get",
@@ -2275,7 +2290,7 @@ describe("SETACL and DELETEACL (ADR 0057 slice 8)", () => {
     expect(viaImap).toContain("share notice");
     expect(viaImap).toEqual(await shareJobsSince(olive.accountId, between));
     expect(await client.run("b", "GETACL Desk")).toEqual([
-      `* ACL "Desk" "${olive.address}" lrswipkxteacd "${sam.address}" lrsw`,
+      `* ACL "Desk" "${olive.address}" lrswipkxteacd "cara@example.com" lrs "erin@example.com" lrs "gina@example.com" lrs "${sam.address}" lrsw`,
       "b OK GETACL completed",
     ]);
     const [[, got]] = (await jmap(
@@ -2307,14 +2322,14 @@ describe("SETACL and DELETEACL (ADR 0057 slice 8)", () => {
       )
     ).toBe("d OK SETACL completed");
     expect(await client.run("e", "GETACL Desk")).toEqual([
-      `* ACL "Desk" "${olive.address}" lrswipkxteacd "${sam.address}" lrswkc`,
+      `* ACL "Desk" "${olive.address}" lrswipkxteacd "cara@example.com" lrs "erin@example.com" lrs "gina@example.com" lrs "${sam.address}" lrswkc`,
       "e OK GETACL completed",
     ]);
     expect(tagged(await client.run("f", `DELETEACL Desk ${sam.address}`))).toBe(
       "f OK DELETEACL completed"
     );
     expect(await client.run("g", "GETACL Desk")).toEqual([
-      `* ACL "Desk" "${olive.address}" lrswipkxteacd`,
+      `* ACL "Desk" "${olive.address}" lrswipkxteacd "cara@example.com" lrs "erin@example.com" lrs "gina@example.com" lrs`,
       "g OK GETACL completed",
     ]);
     // Removing a share that is not there changes nothing.
@@ -2385,7 +2400,8 @@ describe("SETACL and DELETEACL (ADR 0057 slice 8)", () => {
       tagged(await admin.run("a", `SETACL ${inbox} ${quin.address} lrs`))
     ).toBe("a OK SETACL completed");
     expect(await admin.run("b", `GETACL ${inbox}`)).toEqual([
-      `* ACL ${inbox} "${quin.address}" lrs`,
+      // The Grant holders first, then the share.
+      `* ACL ${inbox} "${ann.address}" lrs "${bob.address}" lrswipktecd "kit@example.com" lrswipktecd "ola@example.com" lrs "${olive.address}" lrswipkteacd "rae@example.com" lrs "val@example.com" lrs "${quin.address}" lrs`,
       "b OK GETACL completed",
     ]);
     expect(

@@ -15,6 +15,7 @@ export {
   type AppPasswordScope,
   DirectoryStore,
   type DomainView,
+  type GrantHolder,
   type ImapAccountName,
   type Json,
   type AccountRoute,

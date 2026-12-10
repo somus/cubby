@@ -198,11 +198,13 @@ describe("mcp server", () => {
     expect(tools.map((tool) => tool.name).toSorted()).toEqual([
       "download_blob",
       "jmap_request",
+      "list_grants",
       "list_mailboxes",
       "read_email",
       "search_emails",
       "send_email",
       "session",
+      "set_grant",
       "update_emails",
       "upload_blob",
     ]);
@@ -230,10 +232,11 @@ describe("mcp server", () => {
         },
       }).fetcher;
     const every = await offered(fakeServer(() => ["x", {}]).fetcher);
-    expect(every).toHaveLength(9);
+    expect(every).toHaveLength(11);
     expect(await offered(restricted(["read"]))).toEqual([
       "download_blob",
       "jmap_request",
+      "list_grants",
       "list_mailboxes",
       "read_email",
       "search_emails",
@@ -242,6 +245,7 @@ describe("mcp server", () => {
     expect(await offered(restricted(["read", "mail:organise"]))).toEqual([
       "download_blob",
       "jmap_request",
+      "list_grants",
       "list_mailboxes",
       "read_email",
       "search_emails",
@@ -252,7 +256,11 @@ describe("mcp server", () => {
       await offered(
         restricted(["read", "mail:compose", "mail:send", "mail:organise"])
       )
-    ).toEqual(every);
+    ).toEqual(every.filter((tool) => tool !== "set_grant"));
+    // Changing a Grant needs manage.
+    expect(await offered(restricted(["read", "manage"]))).toContain(
+      "set_grant"
+    );
     // Without mail:organise a send could not be filed in Sent, so it is not offered.
     expect(
       await offered(restricted(["read", "mail:compose", "mail:send"]))
@@ -1149,6 +1157,104 @@ describe("mcp server", () => {
       "Mailbox mb-x is in both addToMailboxIds and removeFromMailboxIds"
     );
     expect(fake.requests).toHaveLength(1);
+  });
+
+  test("list_grants reads the Grants of an Account with the Grants capability", async () => {
+    const grant = {
+      email: "ada@example.com",
+      id: "g1",
+      isOwner: false,
+      name: "Ada",
+      principalId: "P1",
+      role: "member",
+    };
+    const fake = fakeServer((name) => [name, { list: [grant] }]);
+    const client = await connect(fake.fetcher);
+    const result = await call(client, "list_grants", { accountId: "S1" });
+    expect(json(result)).toEqual({ accountId: "S1", grants: [grant] });
+    expect(fake.requests[0]).toEqual({
+      methodCalls: [["Grant/get", { accountId: "S1" }, "g"]],
+      using: [CORE, "urn:cubby:ext:grants"],
+    });
+  });
+
+  test("set_grant creates, changes the Role of, or destroys the Principal's Grant, and reports a refusal", async () => {
+    const held = {
+      email: "ada@example.com",
+      id: "g1",
+      isOwner: false,
+      name: "Ada",
+      principalId: "P1",
+      role: "member",
+    };
+    const sets: Record<string, unknown>[] = [];
+    let answer: Record<string, unknown> = {};
+    const fake = fakeServer((name, args) => {
+      if (name === "Grant/get") {
+        return [name, { list: [held] }];
+      }
+      sets.push(args);
+      return [name, answer];
+    });
+    const client = await connect(fake.fetcher);
+
+    answer = { created: { grant: { id: "g2" } } };
+    expect(
+      json(
+        await call(client, "set_grant", { principalId: "P2", role: "reader" })
+      )
+    ).toEqual({
+      accountId: "A1",
+      change: "created",
+      grantId: "g2",
+      principalId: "P2",
+      role: "reader",
+    });
+    answer = { updated: { g1: null } };
+    expect(
+      json(
+        await call(client, "set_grant", { principalId: "P1", role: "admin" })
+      )
+    ).toMatchObject({ change: "updated", grantId: "g1", role: "admin" });
+    answer = { destroyed: ["g1"] };
+    expect(
+      json(await call(client, "set_grant", { principalId: "P1", role: "none" }))
+    ).toMatchObject({ change: "destroyed", grantId: null, role: null });
+    expect(sets).toEqual([
+      {
+        accountId: "A1",
+        create: { grant: { principalId: "P2", role: "reader" } },
+      },
+      { accountId: "A1", update: { g1: { role: "admin" } } },
+      { accountId: "A1", destroy: ["g1"] },
+    ]);
+
+    // Revoking a Grant the Principal does not hold writes nothing.
+    const missing = await call(client, "set_grant", {
+      principalId: "P9",
+      role: "none",
+    });
+    expect(missing.isError).toBe(true);
+    expect(text(missing)).toMatch(/^notFound: Principal P9 holds no Grant/u);
+    expect(sets).toHaveLength(3);
+
+    answer = {
+      notUpdated: {
+        g1: {
+          description:
+            "only an admin of the Account, or the Operator, changes its Grants",
+          type: "forbidden",
+        },
+      },
+    };
+    const refused = await call(client, "set_grant", {
+      principalId: "P1",
+      role: "reader",
+    });
+    expect(refused.isError).toBe(true);
+    expect(text(refused)).toBe(
+      "forbidden: only an admin of the Account, or the Operator, changes its Grants"
+    );
   });
 });
 

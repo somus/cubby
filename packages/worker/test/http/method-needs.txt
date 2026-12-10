@@ -40,6 +40,9 @@ EmailSubmission/get {"all":["read"]}
 EmailSubmission/query {"all":["read"]}
 EmailSubmission/queryChanges {"all":["read"]}
 EmailSubmission/set {"all":[],"create":["mail:send"],"destroy":["mail:destroy"],"update":["mail:send"],"when":{"onSuccessDestroyEmail":["mail:destroy"],"onSuccessUpdateEmail":["mail:organise"]}}
+Grant/changes {"all":["read"]}
+Grant/get {"all":["read"]}
+Grant/set {"all":["manage"]}
 Identity/changes {"all":["read"]}
 Identity/get {"all":["read"]}
 Identity/set {"all":["manage"]}
