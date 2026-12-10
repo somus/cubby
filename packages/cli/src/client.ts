@@ -374,6 +374,20 @@ export const readJson = async (
   }
 };
 
+/** The request's URL on the profile's origin, which a path may never leave. */
+const adminUrl = (profile: Profile, input: ApiRequest): URL => {
+  const url = new URL(input.path, profile.url);
+  if (url.origin !== new URL(profile.url).origin) {
+    throw new Error("Admin request escaped configured origin");
+  }
+  for (const [key, value] of Object.entries(input.query ?? {})) {
+    if (value !== undefined) {
+      url.searchParams.set(key, value);
+    }
+  }
+  return url;
+};
+
 export const createClient = (profile: Profile, options: ClientOptions = {}) => {
   const fetcher = options.fetch ?? fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -382,15 +396,7 @@ export const createClient = (profile: Profile, options: ClientOptions = {}) => {
     request: async <T = unknown>(
       input: ApiRequest
     ): Promise<Result<T, CliProblem>> => {
-      const url = new URL(input.path, profile.url);
-      if (url.origin !== new URL(profile.url).origin) {
-        throw new Error("Admin request escaped configured origin");
-      }
-      for (const [key, value] of Object.entries(input.query ?? {})) {
-        if (value !== undefined) {
-          url.searchParams.set(key, value);
-        }
-      }
+      const url = adminUrl(profile, input);
       const headers = new Headers({
         Accept: input.accept ?? "application/json",
         Authorization: `Bearer ${profile.token}`,

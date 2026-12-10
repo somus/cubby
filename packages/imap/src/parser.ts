@@ -1597,22 +1597,13 @@ export class CommandParser {
   private *fetch(tag: string, uid: boolean): P<Command> {
     const set = yield* this.sequenceSet();
     yield* this.sp();
-    let items: FetchItem[];
+    const listed = yield* this.isNext(OPEN);
+    const items = listed
+      ? yield* this.fetchItems()
+      : yield* this.fetchAttribute();
     // A lone PREVIEW's own modifiers look like the FETCH's: LAZY tells them apart (RFC 8970 §6).
-    let preview: (FetchItem & { kind: "PREVIEW" }) | null = null;
-    if (yield* this.isNext(OPEN)) {
-      items = yield* this.fetchItems();
-    } else {
-      const name = yield* this.nonEmpty(isNameChar, "fetch attribute");
-      const macro = FETCH_MACROS[name.toUpperCase()];
-      if (macro) {
-        items = macro.map((kind) => ({ kind }) as FetchItem);
-      } else {
-        const item = yield* this.fetchItem(name);
-        preview = item.kind === "PREVIEW" ? item : null;
-        items = [item];
-      }
-    }
+    const [first] = items;
+    const preview = !listed && first?.kind === "PREVIEW" ? first : null;
     const modifiers = { changedSince: null as number | null, vanished: false };
     if (yield* this.skip(SP)) {
       yield* this.list(() => this.fetchModifier(modifiers, preview));
@@ -1625,6 +1616,15 @@ export class CommandParser {
       }
     }
     return { ...modifiers, items, name: "FETCH", set, tag, uid };
+  }
+
+  /** One fetch attribute or macro, not in parentheses. */
+  private *fetchAttribute(): P<FetchItem[]> {
+    const name = yield* this.nonEmpty(isNameChar, "fetch attribute");
+    const macro = FETCH_MACROS[name.toUpperCase()];
+    return macro
+      ? macro.map((kind) => ({ kind }) as FetchItem)
+      : [yield* this.fetchItem(name)];
   }
 
   private *fetchModifier(

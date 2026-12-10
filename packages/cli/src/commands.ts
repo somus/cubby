@@ -234,6 +234,25 @@ const commandHelp = async (
  */
 const IMPORT_PASSWORD_ENV = "CUBBY_IMPORT_PASSWORD";
 
+/**
+ * Writes a file only the owner can read (0600), never replacing one (`wx`); answers why it could
+ * not, or null.
+ */
+const writeNewFile = async (
+  out: string,
+  data: string
+): Promise<string | null> => {
+  try {
+    await writeFile(out, data, { flag: "wx", mode: 0o600 });
+    return null;
+  } catch (error) {
+    const { code, message } = error as NodeJS.ErrnoException;
+    return code === "EEXIST"
+      ? `${out} already exists; it is never replaced`
+      : `Cannot create ${out}: ${code ?? message}`;
+  }
+};
+
 // oxlint-disable-next-line complexity -- argument dispatch and command registration share one invocation scope
 export const runCli = async (
   rawArgs: string[],
@@ -1194,18 +1213,11 @@ export const runCli = async (
       return Result.err(invalid("--password-stdin read an empty password"));
     }
     const out = s(values, "out");
-    // `wx`: never replace a file, which may be another profile holding a password.
-    const failure = await writeFile(
+    // A profile embeds a password, and the file it would replace may be another profile.
+    const failure = await writeNewFile(
       out,
-      mobileconfig({ address, hosts, password }),
-      { flag: "wx", mode: 0o600 }
-    )
-      .then(() => null)
-      .catch((error: NodeJS.ErrnoException) =>
-        error.code === "EEXIST"
-          ? `${out} already exists; it is never replaced`
-          : `Cannot create ${out}: ${error.code ?? error.message}`
-      );
+      mobileconfig({ address, hosts, password })
+    );
     if (failure !== null) {
       return Result.err(invalid(failure));
     }
@@ -1453,17 +1465,8 @@ export const runCli = async (
                 return Result.ok(PRINTED);
               }
               const out = s(values, "out");
-              // 0600, as a trace records an Account's activity; `wx` never replaces a file.
-              const failure = await writeFile(out, body, {
-                flag: "wx",
-                mode: 0o600,
-              })
-                .then(() => null)
-                .catch((error: NodeJS.ErrnoException) =>
-                  error.code === "EEXIST"
-                    ? `${out} already exists; it is never replaced`
-                    : `Cannot create ${out}: ${error.code ?? error.message}`
-                );
+              // A trace records an Account's activity.
+              const failure = await writeNewFile(out, body);
               return failure === null
                 ? Result.ok({ bytes: Buffer.byteLength(body), out })
                 : Result.err(invalid(failure));
