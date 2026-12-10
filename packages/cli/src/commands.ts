@@ -1790,6 +1790,31 @@ export const runCli = async (
           ),
         },
       },
+      "object-share": group({
+        delete: http(
+          "Revoke an Object share (a Mailbox, Calendar or Address book shared with another User) and tell the sharee; --principal-id is the sharee's Personal Account id",
+          {
+            ...account,
+            kind: field(z.enum(["AddressBook", "Calendar", "Mailbox"])),
+            "object-id": { ...field(), target: "objectId" },
+            "principal-id": { ...field(), target: "principalId" },
+          },
+          (values) => ({
+            method: "DELETE",
+            path: `/admin/object-shares/${encoded(values, "account-id")}`,
+            query: {
+              kind: s(values, "kind"),
+              objectId: s(values, "object-id"),
+              principalId: s(values, "principal-id"),
+            },
+          })
+        ),
+        list: http("List an Account's Object shares", account, (values) => ({
+          method: "GET",
+          path: "/admin/object-shares",
+          query: { accountId: s(values, "account-id") },
+        })),
+      }),
       share: group({
         delete: http("Delete Share", { ...id, ...account }, (values) => ({
           method: "DELETE",

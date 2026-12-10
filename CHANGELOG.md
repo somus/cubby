@@ -8,6 +8,9 @@ Before 1.0, a minor version may break compatibility.
 
 - MCP's `send_email` tells the agent a send can be cancelled while its `undoStatus` is `pending`, when the Account
   has an undo window, where it said every send was final.
+- `cubby object-share list --account-id <id>` lists an Account's Object shares, and `cubby object-share delete
+  --account-id <id> --kind <Mailbox|Calendar|AddressBook> --object-id <id> --principal-id <id>` revokes one and tells
+  the sharee, through `/admin/object-shares`, for the Operator.
 
 ## [0.4.0] - 2026-12-10
 

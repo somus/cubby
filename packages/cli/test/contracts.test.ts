@@ -97,6 +97,8 @@ const commands = [
   "app-password list --user-id u1",
   "app-password create laptop --user-id u1",
   "app-password delete p1",
+  "object-share list --account-id a1",
+  "object-share delete --account-id a1 --kind Mailbox --object-id m1 --principal-id p1",
   "share list --account-id a1",
   "share delete s1 --account-id a1",
   "settings get",

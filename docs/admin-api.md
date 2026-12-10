@@ -208,8 +208,8 @@ session token; **Boot** is the bootstrap token. The CLI column names the `cubby`
 | `GET` | `/admin/shares` | Admin | `share list` | 200, a JMAP `Share/get` response |
 | `GET` | `/admin/shares/:id` | Admin | none | 200, a JMAP `Share/get` response |
 | `DELETE` | `/admin/shares/:id` | Admin | `share delete` | 200, a JMAP `Share/set` response |
-| `GET` | `/admin/object-shares` | Op | none | 200, `{shares}` |
-| `DELETE` | `/admin/object-shares/:accountId` | Op | none | 200, `{revoked: true}` |
+| `GET` | `/admin/object-shares` | Op | `object-share list` | 200, `{shares}` |
+| `DELETE` | `/admin/object-shares/:accountId` | Op | `object-share delete` | 200, `{revoked: true}` |
 | `GET` | `/admin/settings` | Op | `settings get` | 200, the settings |
 | `PATCH` | `/admin/settings` | Op | `settings patch` | 200, the settings |
 | `GET` | `/admin/audit` | Op | `audit list` | 200, AuditRow[] |
@@ -686,8 +686,8 @@ delete of an unknown id is 404 `notFound` and writes no audit row. **run**
 **Object shares** (`/admin/object-shares`, [ADR 0031](adr/0031-objects-are-shared-per-collection-on-top-of-account-grants.md))
 are a Mailbox, Calendar or Address book shared with another User. `GET /admin/object-shares?accountId=` answers
 `{shares: [...]}` (an Account never used has none). `DELETE /admin/object-shares/:accountId` with `kind`, `objectId`
-and `principalId` in the query revokes one and tells the sharee, `{revoked: true}`; an unknown one is 404. No CLI
-command calls them. **run** (the list, and the 404)
+and `principalId` in the query revokes one and tells the sharee, `{revoked: true}`; an unknown one is 404. `cubby
+object-share list` and `delete` call them. **run** (the list, and the 404)
 
 #### `DELETE /admin/object-shares/:accountId` query
 

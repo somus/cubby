@@ -35,6 +35,8 @@
   "PATCH,DELETE /admin/grants/:id",
   "GET,POST /admin/app-passwords",
   "DELETE /admin/app-passwords/:id",
+  "GET /admin/object-shares",
+  "DELETE /admin/object-shares/:accountId",
   "GET /admin/shares",
   "DELETE /admin/shares/:id",
   "GET,PATCH /admin/settings",

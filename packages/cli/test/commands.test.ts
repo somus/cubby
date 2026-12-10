@@ -213,6 +213,9 @@ test.each([
   "user list --typo",
   "user list extra",
   "account trace maybe a",
+  "object-share delete --account-id a1 --kind Folder --object-id m1 --principal-id p1",
+  "object-share delete --account-id a1 --kind Mailbox --object-id m1",
+  "object-share list",
   "directory switch",
   "directory switch --into weur-b --activate --rollback",
 ])("invalid %s never sends a request", async (command) => {
@@ -248,6 +251,31 @@ test("filters are encoded in the query", async () => {
     "http://localhost:8787/admin/audit?actor=u+1&resourceType=accounts&since=100"
   );
 });
+
+test.each([
+  [
+    ["object-share", "list", "--account-id", "a 1"],
+    "GET",
+    "http://localhost:8787/admin/object-shares?accountId=a+1",
+  ],
+  [
+    "object-share delete --account-id a/1 --kind Calendar --object-id c1 --principal-id p1".split(
+      " "
+    ),
+    "DELETE",
+    "http://localhost:8787/admin/object-shares/a%2F1?kind=Calendar&objectId=c1&principalId=p1",
+  ],
+])(
+  "%j names the Account and the share in its URL",
+  async (args, method, url) => {
+    const result = await execute(args);
+    expect(result.code).toBe(0);
+    const [sent, init] = result.fetcher.mock.calls[0]!;
+    expect(String(sent)).toBe(url);
+    expect(init?.method).toBe(method);
+    expect(init?.body).toBeUndefined();
+  }
+);
 
 test("an unconfigured metrics view (501) has a nonzero exit code", async () => {
   const result = await execute(
