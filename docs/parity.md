@@ -248,7 +248,7 @@ Protocols do not carry these; the admin HTTP API ([admin-api.md](admin-api.md)) 
 | Restores: from a backup, to a point in time, undo | yes | yes | no | `cubby account restore`; [docs/ops/](ops/) |
 | Moves | yes | yes | no | `cubby account move`; `placementRoute` |
 | Legal hold, unsuspend | yes | yes | no | `cubby account hold`, `unhold`, `unsuspend` |
-| Suspend an Account's sending by hand | no | no | no | `RESERVED_ACCOUNT_SETTINGS` in `packages/worker/src/directory/settings-schema.ts`; only `unsuspend` is an action |
+| Suspend an Account's sending by hand | yes | yes | no | `cubby account suspend`; `unsuspend` lifts it |
 | Server-side IMAP pull import | yes | yes | yes (J) | `cubby account import`; `Import/set` as a member |
 | Directory status, restore, switch | yes | yes | no | `cubby directory`; [docs/ops/](ops/) |
 | Server settings | yes | yes | no | `cubby settings`; `/admin/settings` |
@@ -275,8 +275,8 @@ Protocols do not carry these; the admin HTTP API ([admin-api.md](admin-api.md)) 
 | CalDAV and CardDAV | 10 | 2 | 10 | 9 | 0 |
 
 The user-facing tables only, 61 rows; `yes (J)` counts as yes. Of MCP's 48, 14 are typed tools and 34 are
-`jmap_request`. In the Operator table the CLI has 24 yes, 1 partial and 1 no; the admin API 21 yes, 1 partial, 1 no
-and 3 n/a; MCP 2 yes (J), both through methods any Account member has.
+`jmap_request`. In the Operator table the CLI has 25 yes and 1 partial; the admin API 22 yes, 1 partial and 3
+n/a; MCP 2 yes (J), both through methods any Account member has.
 
 # Part 2. Shared mailboxes today
 
@@ -387,4 +387,3 @@ ADR first).
 16. No send on behalf with a Sender field (JMAP, SMTP; M, needs a decision on DKIM and DMARC alignment).
 17. IMAP spam labels train nothing (IMAP; S, a decision more than code).
 18. No IMAP preview (RFC 8970) for snippets (IMAP; S).
-19. The Operator cannot suspend an Account's sending by hand; only `unsuspend` exists (admin API, CLI; S).

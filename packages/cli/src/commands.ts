@@ -1423,6 +1423,7 @@ export const runCli = async (
           },
           (values) => restoreCommand(values)
         ),
+        suspend: accountAction("suspend"),
         trace: group({
           ...Object.fromEntries(
             ["on", "off"].map((mode) => [

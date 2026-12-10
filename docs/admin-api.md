@@ -164,6 +164,7 @@ session token; **Boot** is the bootstrap token. The CLI column names the `cubby`
 | `POST` | `/admin/accounts/:id/unhold` | Op | `account unhold` | 200, Account |
 | `POST` | `/admin/accounts/:id/trace` | Op | `account trace on`, `off` | 200, Account |
 | `GET` | `/admin/accounts/:id/trace` | Op | `account trace get` | 200, a day's trace as `application/x-ndjson` |
+| `POST` | `/admin/accounts/:id/suspend` | Op | `account suspend` | 200, Account |
 | `POST` | `/admin/accounts/:id/unsuspend` | Op | `account unsuspend` | 200, Account |
 | `POST` | `/admin/accounts/:id/import/start` | Op | `account import start` | 201, the Import |
 | `POST` | `/admin/accounts/:id/import/status` | Op | `account import status` | 200, `{imports}` |
@@ -417,6 +418,11 @@ by default) as `application/x-ndjson` with `Content-Disposition: attachment`; an
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `date` | string | no | `YYYY-MM-DD`, UTC; today by default |
+
+`POST /admin/accounts/:id/suspend` suspends the Account's sending by hand, as a send budget trigger does: it sets
+`sendingSuspended`, `suspendedAt` and `suspensionReason: "operator"`, and the settings push makes the Account refuse new
+sends and cancel the queued ones. An Account already suspended is answered unchanged, keeping its time and reason. It
+takes no body; only `unsuspend` lifts it.
 
 `POST /admin/accounts/:id/unsuspend` lifts a sending suspension (the send budgets' latch): it clears
 `sendingSuspended`, `suspendedAt` and `suspensionReason` and raises `unsuspendSeq`. With `revokeAppPasswords: true` it

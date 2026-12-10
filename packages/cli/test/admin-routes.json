@@ -9,6 +9,7 @@
   "POST /admin/accounts/:id/hold",
   "POST /admin/accounts/:id/unhold",
   "GET,POST /admin/accounts/:id/trace",
+  "POST /admin/accounts/:id/suspend",
   "POST /admin/accounts/:id/unsuspend",
   "POST /admin/accounts/:id/import/start",
   "POST /admin/accounts/:id/import/status",

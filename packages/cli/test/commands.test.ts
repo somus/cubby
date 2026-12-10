@@ -63,6 +63,7 @@ test.each([
     "/admin/accounts/a1/trace",
     { enabled: false },
   ],
+  ["account suspend a1", "POST", "/admin/accounts/a1/suspend", {}],
   [
     "account unsuspend a1 --revoke-app-passwords",
     "POST",

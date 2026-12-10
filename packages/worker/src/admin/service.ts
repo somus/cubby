@@ -2211,6 +2211,33 @@ const action = async (
         );
         break;
       }
+      case "suspend": {
+        result = accountWrite(() => {
+          const before = store.getAccount(id);
+          if (before.isErr()) {
+            return Result.err(before.error);
+          }
+          // An Account already suspended keeps its own time and reason. The Account refuses sends
+          // while its settings say so; only an unsuspend, raising unsuspendSeq, lifts it.
+          if (before.value.settings.sendingSuspended !== true) {
+            const settings = store.setAccountSettings(id, {
+              sendingSuspended: true,
+              suspendedAt: Date.now(),
+              suspensionReason: "operator",
+            });
+            if (settings.isErr()) {
+              return Result.err(settings.error);
+            }
+          }
+          const after = unwrap(store.getAccount(id));
+          return Result.ok({
+            after: json(after),
+            before: json(before.value),
+            value: after,
+          });
+        });
+        break;
+      }
       case "unsuspend": {
         result = accountWrite(() => {
           const before = store.getAccount(id);

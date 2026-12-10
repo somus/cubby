@@ -13,6 +13,10 @@ Before 1.0, a minor version may break compatibility.
   the sharee, through `/admin/object-shares`, for the Operator.
 - `cubby account trace get <id> [--date YYYY-MM-DD] [--out <file>]` downloads a UTC day's message trace (today by
   default) as NDJSON, to stdout or into a new file it never replaces.
+- The Operator can suspend an Account's sending by hand: `cubby account suspend <id>` (`POST
+  /admin/accounts/:id/suspend`) sets `sendingSuspended` with the reason `operator`, audited as `suspend`, and the
+  Account refuses new sends and cancels its queued ones as it does after a bounce or complaint trigger. `cubby account
+  unsuspend` lifts it.
 
 ## [0.4.0] - 2026-12-10
 
