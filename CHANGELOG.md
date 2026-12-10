@@ -6,6 +6,8 @@ Before 1.0, a minor version may break compatibility.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-10
+
 - MCP's `send_email` tells the agent a send can be cancelled while its `undoStatus` is `pending`, when the Account
   has an undo window, where it said every send was final.
 - `cubby object-share list --account-id <id>` lists an Account's Object shares, and `cubby object-share delete
@@ -151,6 +153,7 @@ messages live in R2; mail arrives through Email Routing and leaves through Email
 - Release artifacts: `cubby` binaries for macOS and Linux (arm64 and x64), the relay as `relay.js` with its
   `compose.yaml`, and `SHA256SUMS`.
 
+[0.4.1]: https://github.com/somus/cubby/releases/tag/v0.4.1
 [0.4.0]: https://github.com/somus/cubby/releases/tag/v0.4.0
 [0.3.0]: https://github.com/somus/cubby/releases/tag/v0.3.0
 [0.2.0]: https://github.com/somus/cubby/releases/tag/v0.2.0
