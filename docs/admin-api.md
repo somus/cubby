@@ -48,9 +48,10 @@ What a credential may do then depends on its User:
 - **An Operator** (`isOperator: true`) may call every `/admin/*` route.
 - **An admin of an Account** (a Grant with the `admin` Role, or the owner of a Personal Account) may call a few routes
   on that Account only: `GET /admin/accounts/:id`, `PATCH /admin/accounts/:id` with the keys listed under
-  [Accounts](#accounts), the Grant routes, `GET /admin/addresses`, and the Share link routes. The Account is the one
-  the path names, or the record the path names (a Grant, an Address), or else the `accountId` of the body or the
-  query; a list route without `accountId` is refused. Everything else is 403 `forbidden` ("This operation requires
+  [Accounts](#accounts), the Grant routes, the Address routes, and the Share link routes. The Account is the one the
+  path names, or the record the path names (a Grant, an Address), or else the `accountId` of the body or the query; a
+  list route without `accountId` is refused. An Address move needs an admin of both Accounts, the one that holds it
+  and the body's ([ADR 0070](adr/0070-an-accounts-admins-manage-its-addresses.md)). Everything else is 403 `forbidden` ("This operation requires
   an Operator", or "Operator or Account admin permission is required").
 - **Any User** with a session token may manage their own app passwords under `/account/app-passwords` and read
   their own external identity.
@@ -186,10 +187,10 @@ session token; **Boot** is the bootstrap token. The CLI column names the `cubby`
 | `POST` | `/admin/directory/switch` | Op | `directory switch` | 202 per step, then 200 |
 | `POST` | `/admin/directory/activate` | Op | `directory switch --activate` | 200 |
 | `GET` | `/admin/addresses` | Admin | `address list` | 200, Address[] |
-| `POST` | `/admin/addresses` | Op | `address create` | 201, Address |
+| `POST` | `/admin/addresses` | Admin | `address create` | 201, Address |
 | `GET` | `/admin/addresses/:address` | Admin | `address mobileconfig` | 200, Address |
-| `DELETE` | `/admin/addresses/:address` | Op | `address delete` | 200, Address, as it was |
-| `POST` | `/admin/addresses/:address/move` | Op | `address move` | 200, `{address, fromAccountId}` |
+| `DELETE` | `/admin/addresses/:address` | Admin | `address delete` | 200, Address, as it was |
+| `POST` | `/admin/addresses/:address/move` | Admin | `address move` | 200, `{address, fromAccountId}` |
 | `GET` | `/admin/domains` | Op | `domain list` | 200, Domain[] |
 | `POST` | `/admin/domains` | Op | `domain add` | 201 or 200, `{domain, plan}`; with `apply`, the apply's answer |
 | `GET` | `/admin/domains/:id` | Op | none | 200, Domain |
@@ -543,6 +544,10 @@ and `POST /admin/directory/activate` take `into` alone; `POST /admin/directory/f
 |---|---|---|---|
 | `accountId` | string | no | |
 | `domainId` | string | no | |
+
+An admin of an Account may add, move and delete its Addresses as the Operator does, on the Domains the Operator set
+up; a move needs an admin of both Accounts ([ADR 0070](adr/0070-an-accounts-admins-manage-its-addresses.md)). Every
+write is audited with the caller as actor.
 
 `POST /admin/addresses` adds an Address to an Account, 201. The same refusals as a User's address apply
 (`duplicateAddress`, `routingAddressTooLong`, `routingRuleLimit`, an unknown Domain). On a Shared Account that has no

@@ -11,7 +11,7 @@ each title names both.
 
 | ADR | Decision | Status |
 | --- | --- | --- |
-| [0001](0001-account-access-model.md) | Access is a per-Account Role, and keywords are shared | Partly superseded by ADR 0024 and ADR 0031 |
+| [0001](0001-account-access-model.md) | Access is a per-Account Role, and keywords are shared | Partly superseded by ADR 0024 and ADR 0031, amended by ADR 0070 |
 | [0002](0002-single-directory-durable-object.md) | The Directory is one Durable Object, read through a short isolate cache | Accepted |
 | [0006](0006-human-login-through-cloudflare-access.md) | Humans log in only through Cloudflare Access; machines use app passwords | Accepted |
 | [0007](0007-state-strings-carry-an-epoch.md) | State strings carry a restore epoch in front of the change id | Accepted |
@@ -22,6 +22,7 @@ each title names both.
 | [0066](0066-a-send-only-password-may-submit-a-raw-message-over-http.md) | A send-only app password may submit a raw message over HTTP, through SMTP submission's path | Accepted, amended by ADR 0068 |
 | [0059](0059-a-personal-account-starts-with-its-owners-identity.md) | A Personal Account starts with its owner's Identity, made at its first use | Accepted, amended by ADR 0067 |
 | [0067](0067-a-shared-accounts-first-address-makes-its-first-identity.md) | A Shared Account's first Address makes its first Identity, decided in the Account | Accepted |
+| [0070](0070-an-accounts-admins-manage-its-addresses.md) | An Account's admins add, move and remove its Addresses, on the Operator's Domains | Accepted |
 
 ## Storage and blobs
 

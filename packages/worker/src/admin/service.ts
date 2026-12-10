@@ -430,10 +430,21 @@ const authorize = (
       }
     }
   }
+  if (request.resource === "addresses" && request.action === "move") {
+    // A move takes the Address from the Account checked above and gives it to the body's: its
+    // admin must be one of both (ADR 0070). A missing target is the handler's 400.
+    const target = object(request.body)?.accountId;
+    return typeof target !== "string" ||
+      accountRole(store, ctx.userId, target) === "admin"
+      ? null
+      : problem(
+          403,
+          "forbidden",
+          "Operator or Account admin permission is required"
+        );
+  }
   if (["grants", "addresses", "shares"].includes(request.resource)) {
-    if (request.resource !== "addresses" || request.method === "GET") {
-      return null;
-    }
+    return null;
   }
   return problem(403, "forbidden", "This operation requires an Operator");
 };
