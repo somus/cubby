@@ -51,7 +51,8 @@ What a credential may do then depends on its User:
   [Accounts](#accounts), the Grant routes, the Address routes, and the Share link routes. The Account is the one the
   path names, or the record the path names (a Grant, an Address), or else the `accountId` of the body or the query; a
   list route without `accountId` is refused. An Address move needs an admin of both Accounts, the one that holds it
-  and the body's ([ADR 0070](adr/0070-an-accounts-admins-manage-its-addresses.md)). Everything else is 403 `forbidden` ("This operation requires
+  and the body's, and only the owner moves or deletes a Personal Account's Primary Address
+  ([ADR 0070](adr/0070-an-accounts-admins-manage-its-addresses.md)). Everything else is 403 `forbidden` ("This operation requires
   an Operator", or "Operator or Account admin permission is required").
 - **Any User** with a session token may manage their own app passwords under `/account/app-passwords` and read
   their own external identity.
@@ -546,8 +547,9 @@ and `POST /admin/directory/activate` take `into` alone; `POST /admin/directory/f
 | `domainId` | string | no | |
 
 An admin of an Account may add, move and delete its Addresses as the Operator does, on the Domains the Operator set
-up; a move needs an admin of both Accounts ([ADR 0070](adr/0070-an-accounts-admins-manage-its-addresses.md)). Every
-write is audited with the caller as actor.
+up; a move needs an admin of both Accounts, and a Personal Account's Primary Address, its owner's sign-in name, is
+moved or deleted only by its owner or the Operator (403 `forbidden` for another admin;
+[ADR 0070](adr/0070-an-accounts-admins-manage-its-addresses.md)). Every write is audited with the caller as actor.
 
 `POST /admin/addresses` adds an Address to an Account, 201. The same refusals as a User's address apply
 (`duplicateAddress`, `routingAddressTooLong`, `routingRuleLimit`, an unknown Domain). On a Shared Account that has no

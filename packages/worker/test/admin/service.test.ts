@@ -1634,6 +1634,47 @@ describe("admin authorization and writes", () => {
       body: { code: "lastAddress" },
       status: 409,
     });
+
+    // Its Primary Address is the owner's sign-in name: another admin of it may not move or
+    // remove it, though they may an alias; the owner and the Operator may.
+    const alicePersonal = store.getUser(alice).unwrap().personalAccountId;
+    await grant(alicePersonal, bob, "admin");
+    await grant(team, bob, "admin");
+    expect(
+      await create(alice, alicePersonal, "alias@example.com")
+    ).toMatchObject({ status: 201 });
+    const primaryRefused = {
+      body: {
+        code: "forbidden",
+        message:
+          "Only the owner or an Operator may move or remove a Primary Address",
+      },
+      status: 403,
+    };
+    expect(await remove(bob, "alice@example.com")).toMatchObject(
+      primaryRefused
+    );
+    expect(await move(bob, "alice@example.com", team)).toMatchObject(
+      primaryRefused
+    );
+    expect(await move(bob, "alias@example.com", team)).toMatchObject({
+      status: 200,
+    });
+    expect(
+      await create(alice, alicePersonal, "alias2@example.com")
+    ).toMatchObject({ status: 201 });
+    expect(await move(alice, "alice@example.com", team)).toMatchObject({
+      status: 200,
+    });
+    expect(store.getUser(alice).unwrap().primaryAddress).toBe(
+      "alias2@example.com"
+    );
+    expect(await remove(bob, "alias2@example.com")).toMatchObject(
+      primaryRefused
+    );
+    expect(await remove(result.user.id, "alice@example.com")).toMatchObject({
+      status: 200,
+    });
   });
 
   test("coalesces concurrent idempotent actions", async () => {

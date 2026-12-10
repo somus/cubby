@@ -371,6 +371,32 @@ const validateAccountAdminPatch = (
   return null;
 };
 
+/**
+ * A Personal Account's Primary Address is its owner's sign-in name: of its admins, only the owner
+ * moves or removes it (ADR 0070). The Operator is let through before this is asked.
+ */
+const primaryAddressRefusal = (
+  store: DirectoryStore,
+  userId: string,
+  id: string
+): AdminResponse | null => {
+  const address = store.getAddress(id).unwrapOr(null);
+  const ownerUserId = address
+    ? store.getAccount(address.accountId).unwrapOr(null)?.ownerUserId
+    : null;
+  if (!address || !ownerUserId || ownerUserId === userId) {
+    return null;
+  }
+  const owner = store.getUser(ownerUserId).unwrapOr(null);
+  return owner?.primaryAddress.toLowerCase() === address.address.toLowerCase()
+    ? problem(
+        403,
+        "forbidden",
+        "Only the owner or an Operator may move or remove a Primary Address"
+      )
+    : null;
+};
+
 const authorize = (
   store: DirectoryStore,
   ctx: InternalContext,
@@ -428,6 +454,16 @@ const authorize = (
         }
         return validateAccountAdminPatch(store, account.value, body);
       }
+    }
+  }
+  if (
+    request.resource === "addresses" &&
+    request.id !== undefined &&
+    request.method !== "GET"
+  ) {
+    const refusal = primaryAddressRefusal(store, ctx.userId, request.id);
+    if (refusal) {
+      return refusal;
     }
   }
   if (request.resource === "addresses" && request.action === "move") {

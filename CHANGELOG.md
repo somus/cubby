@@ -22,7 +22,8 @@ Before 1.0, a minor version may break compatibility.
   sharees. SETACL on a Grant holder still writes their Mailbox share, never the Grant.
 - An Account's admins add, move and delete its Addresses, as the Operator does (`cubby address create`, `move`,
   `delete`; `POST /admin/addresses`, `POST /admin/addresses/:address/move`, `DELETE /admin/addresses/:address`), on
-  the Domains the Operator set up. A move needs an admin of both Accounts. The audit log names the admin; a Shared
+  the Domains the Operator set up. A move needs an admin of both Accounts, and a Personal Account's Primary Address
+  is moved or deleted only by its owner or the Operator. The audit log names the admin; a Shared
   Account's first Address still makes its first Identity. Creating a Shared Account, Domains and Catch-alls stay the
   Operator's (ADR 0070).
 

@@ -26,7 +26,10 @@ routing (ADR 0017).
   Catch-all; an Address on an unknown or not yet routed Domain gets the refusal the Operator gets.
 - **The Operator's rules hold unchanged for an admin**: an Address is unique on the server, a Personal Account keeps
   its last Address, and a Primary Address that is not the last one may be removed or moved away, when the User's
-  Primary Address becomes the Account's earliest remaining one. An admin may do what the Operator may, no more.
+  Primary Address becomes the Account's earliest remaining one.
+- **A Personal Account's Primary Address is moved or removed only by its owner or the Operator.** It is the owner's
+  sign-in name (CONTEXT.md), so another User holding an admin Grant on that Account is refused (403 `forbidden`),
+  though they may move or remove its other Addresses.
 - Creating and deleting a Shared Account stays the Operator's.
 
 ## Why not the alternatives
@@ -35,9 +38,9 @@ routing (ADR 0017).
   defines it.
 - **Letting an admin of the target alone move an Address in**: it would take an Address from an Account whose admins
   never agreed.
-- **Forbidding admins to move or remove a Primary Address**: the owner of a Personal Account is its admin and may
-  already rename their Identities; a rule stricter than the Operator's would be one more case to explain for no
-  protection the last-Address rule does not give.
+- **Letting any admin move or remove a Primary Address, as the Operator may**: an admin by Grant of another User's
+  Personal Account, admin of a second Account too, could take the owner's sign-in name away and change how they
+  sign in. The last-Address rule does not stop that once the Account has an alias.
 
 ## Consequences
 
