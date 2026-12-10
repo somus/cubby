@@ -308,6 +308,23 @@ const answer = (
     case "EmailSubmission/set": {
       return { created: { send: { id: "s1", undoStatus: "final" } } };
     }
+    case "Grant/get": {
+      return {
+        list: [
+          {
+            email: "ada@example.net",
+            id: "g1",
+            isOwner: false,
+            name: "Ada",
+            principalId: "P1",
+            role: "member",
+          },
+        ],
+      };
+    }
+    case "Grant/set": {
+      return { updated: { g1: null } };
+    }
     default: {
       return { list: [] };
     }
@@ -439,6 +456,7 @@ const CALLS: Record<string, Record<string, unknown>> = {
     methodCalls: [["Identity/get", { accountId: "A1" }, "0"]],
     using: [MAIL],
   },
+  list_grants: {},
   list_mailboxes: {},
   read_email: { id: "e1" },
   search_emails: { limit: 100 },
@@ -449,6 +467,7 @@ const CALLS: Record<string, Record<string, unknown>> = {
     to: [{ email: "grace@example.net" }],
   },
   session: {},
+  set_grant: { principalId: "P1", role: "admin" },
   update_emails: { ids: ["e1", "e2"], keywords: { $seen: true } },
   upload_blob: { content: "SGVsbG8=", type: "text/plain" },
 };

@@ -80,7 +80,7 @@ Every error is a tool result with `isError: true`, never a protocol error or a c
    | Code | When |
    |---|---|
    | `invalidArguments` | The tool's own checks: an `update_emails` patch that contradicts itself or is empty, a sender that names no Identity, content that is not base64, a blob path step of `.` or `..`, no primary mail Account in the Session, an Account with neither Drafts nor Sent |
-   | `notFound` | The Email, blob or `replyToEmailId` does not exist in the Account, or has no Message-ID to reply to |
+   | `notFound` | The Email, blob or `replyToEmailId` does not exist in the Account, or has no Message-ID to reply to; `set_grant` with role `none` names a Principal holding no Grant |
    | `accountNotFound` | `download_blob` or `upload_blob` named an Account outside the Session; from the server, any tool's Account is outside the credential's reach |
    | `tooLarge` | A binary blob over 144,000 bytes, or a typed result that would not fit even with no entries |
    | `timeout`, `networkError` | No answer within the timeout, or the deployment could not be reached |
@@ -111,6 +111,8 @@ The MCP tool annotations each tool declares. A client that asks before a destruc
 | `upload_blob` | false | false | - | false |
 | `send_email` | - | true | false | true |
 | `update_emails` | - | false | true | false |
+| `list_grants` | true | - | - | false |
+| `set_grant` | - | true | true | false |
 
 ## What each tool needs
 
@@ -126,6 +128,8 @@ other is `accountNotFound`.
 | `update_emails` | `read`, `mail:organise` | refused, `accountReadOnly` | member or admin; a reader may set only its own `$seen` |
 | `upload_blob` | one of `mail:compose`, `contacts:write`, `calendars:write` | refused, `forbidden` (HTTP 403) | member or admin |
 | `send_email` | `read`, `mail:compose`, `mail:send`, `mail:organise` | refused, `accountReadOnly` | member or admin, and the Account has an Identity to send as |
+| `list_grants` | `read` | works | any; a sharee with Object shares alone is refused, `accountNotSupportedByMethod` |
+| `set_grant` | `read`, `manage` | refused, `accountReadOnly` | admin, or the Operator with an unrestricted password; anyone else's change is `forbidden` |
 | `jmap_request` | none | reads work; every other method is `accountReadOnly` | what each method needs |
 
 Permissions is what a password created with `--allow` needs for the tool to work. `send_email` needs four, since it
@@ -139,7 +143,7 @@ the password holds, read from `appPassword.allow` in `urn:cubby:ext` of the prim
 Account the password reaches). An unrestricted password, a read-only one, or a start where the Session could not be
 read gets every tool; a Session the server refuses (403) ends the server with that refusal instead. A tool's name never
 changes, but whether it is offered depends on the credential, and that is part of the contract: a host or agent should
-read the tool list rather than expect all nine. Filtering only keeps a model from being offered a tool that can only
+read the tool list rather than expect all eleven. Filtering only keeps a model from being offered a tool that can only
 fail; the server's refusal is what enforces the Permissions. The list is fixed for the life of the process, as the
 password's Permissions are.
 
@@ -158,9 +162,12 @@ so `cubby mcp` exits at start with `httpError: This app password may only send m
   empties after the retention period (30 days by default).
 - Send: `--allow read,mail:compose,mail:send,mail:organise` adds `upload_blob` and `send_email`, and nothing that
   destroys mail.
+- Manage who reaches an Account: `--allow read,manage` adds `set_grant`; `list_grants` needs `read` alone.
 
 No tool reaches the admin API, and a restricted password is refused it in any case, so whether the password is scoped
-makes no difference to what the tools can reach beyond the scope itself.
+makes no difference to what the tools can reach beyond the scope itself. `set_grant` changes Grants through JMAP's
+Grant/set, which the server runs as the admin API's Grant routes would, with the same checks and audit
+([ADR 0069](adr/0069-grants-are-a-jmap-type-of-their-own.md)).
 
 ## Tools
 
@@ -452,15 +459,66 @@ Moves and keywords for up to 100 Emails in one Email/set; every id gets the same
 request. Any id not updated marks the result `isError`, though the others were changed. An Email keeps at least one
 Mailbox; the server refuses a patch that would leave it none.
 
+### `list_grants`
+
+Who reaches an Account by a Grant, and with which Role, in one Grant/get (`urn:cubby:ext:grants`,
+[jmap-conformance.md](jmap-conformance.md) GR1). Any member of the Account may list them, a reader included; a User
+the Account is only shared with (Object shares) is refused, `accountNotSupportedByMethod`.
+
+| Field | Type | Required | Limits | Meaning |
+|---|---|---|---|---|
+| `accountId` | string | no | 1 to 256 characters | The Account; default the primary mail Account |
+
+| Returns | Type | Meaning |
+|---|---|---|
+| `accountId` | string | |
+| `grants` | array of object | Every Grant on the Account, a Personal Account owner's first |
+| `grants[].id` | string | The Grant; `owner` for a Personal Account owner's own |
+| `grants[].principalId` | string | The holder, by Principal id (their Personal Account id) |
+| `grants[].email` | string | The holder's Primary Address |
+| `grants[].name` | string | The holder's display name, else their Primary Address |
+| `grants[].role` | string | `reader`, `member` or `admin` |
+| `grants[].isOwner` | boolean | Whether it is a Personal Account owner's own Grant, which never changes |
+
+The text is cut at 40,000 bytes, some 250 Grants with addresses and names of ordinary length; an Account holds at
+most 200 by default.
+
+### `set_grant`
+
+Gives one User a Grant on an Account, changes its Role, or revokes it, in two JMAP requests: Grant/get finds the
+User's Grant, then Grant/set creates, updates or destroys it ([jmap-conformance.md](jmap-conformance.md) GR3). The
+server checks, audits and pushes the change as it does the admin API's `/admin/grants` writes.
+
+| Field | Type | Required | Limits | Meaning |
+|---|---|---|---|---|
+| `principalId` | string | yes | 1 to 256 characters | The User, by Principal id: from `list_grants`, or `Principal/query` through `jmap_request` |
+| `role` | string | yes | | `reader`, `member` or `admin`; `none` revokes the Grant |
+| `accountId` | string | no | 1 to 256 characters | The Account; default the primary mail Account |
+
+| Returns | Type | Meaning |
+|---|---|---|
+| `accountId` | string | |
+| `principalId` | string | |
+| `change` | string | `created`, `updated` or `destroyed` |
+| `grantId` | string or null | The Grant; null once destroyed |
+| `role` | string or null | The Role now held; null once destroyed |
+
+A refused change is its SetError's type: `forbidden` for anyone but an admin of the Account or the Operator, and for
+the owner's own Grant; `invalidProperties` for a Principal the caller may not see; `overQuota` past the Operator's
+Grant caps. Revoking a Grant the User does not hold is `notFound` before any write. Setting the Role a User already
+holds writes it again, so the tool is idempotent; revoking is destructive, and the tool's description asks the agent to
+confirm with the user first.
+
 ## What the tools cannot do
 
 - Read or write a local file. Blobs cross as tool content only, up to 144,000 bytes of binary each way.
-- Reach the admin API: no Users, Accounts, Grants, app passwords, Domains or settings.
+- Reach the admin API: no Users, Accounts, app passwords, Domains or settings. Grants are read and changed through
+  JMAP's Grant type (`list_grants`, `set_grant`), never the admin API.
 - Push. The server offers no resources or notifications; an agent that waits for mail polls `search_emails`, or
   `Email/changes` through `jmap_request`.
 - Send HTML, save a draft without sending, or cancel a send, except through `jmap_request`.
 - Create, rename or destroy a Mailbox, or destroy an Email, except through `jmap_request`.
-- Contacts, calendars, Sieve, vacation and sharing, except through `jmap_request`.
+- Contacts, calendars, Sieve, vacation and Object shares, except through `jmap_request`.
 
 Source: `packages/cli/src/mcp.ts` (the tools), `packages/cli/src/jmap-client.ts` (retries, problems),
 `packages/cli/src/client.ts` (timeout, `CUBBY_URL` check); [ADR 0055](adr/0055-agents-reach-cubby-through-a-local-mcp-server-over-jmap.md),

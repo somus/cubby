@@ -931,6 +931,113 @@ const emailPatch = (args: UpdateArgs): Record<string, unknown> => ({
   ),
 });
 
+/** Cubby's Grant type (ADR 0069): who reaches an Account, and with what Role. */
+const GRANTS = "urn:cubby:ext:grants";
+const GRANTS_USING = [CORE, GRANTS];
+
+const grantSchema = z.object({
+  email: z.string(),
+  id: z.string(),
+  isOwner: z.boolean(),
+  name: z.string(),
+  principalId: z.string(),
+  role: z.string(),
+});
+
+const ROLE_CHOICES = ["reader", "member", "admin", "none"] as const;
+
+const setGrantShape = {
+  accountId: accountIdField,
+  principalId: z
+    .string()
+    .min(1)
+    .max(MAX_FIELD_LENGTH)
+    .describe(
+      "The User, by Principal id: from list_grants, or Principal/query through jmap_request"
+    ),
+  role: z
+    .enum(ROLE_CHOICES)
+    .describe("The Role to give; none revokes the User's Grant"),
+};
+
+type GrantChange = "created" | "updated" | "destroyed";
+
+/** The Grant/set call `set_grant` makes for a Principal holding `held`, and what it does. */
+const grantSet = (
+  accountId: string,
+  principalId: string,
+  role: (typeof ROLE_CHOICES)[number],
+  held: z.infer<typeof grantSchema> | undefined
+): Result<
+  { args: Record<string, unknown>; change: GrantChange },
+  CliProblem
+> => {
+  if (role === "none") {
+    return held
+      ? Result.ok({
+          args: { accountId, destroy: [held.id] },
+          change: "destroyed",
+        })
+      : Result.err({
+          code: "notFound",
+          message: `Principal ${principalId} holds no Grant on Account ${accountId}`,
+          status: 404,
+        });
+  }
+  return Result.ok(
+    held
+      ? {
+          args: { accountId, update: { [held.id]: { role } } },
+          change: "updated",
+        }
+      : {
+          args: { accountId, create: { grant: { principalId, role } } },
+          change: "created",
+        }
+  );
+};
+
+const grantSetSchema = z.object({
+  created: z.record(z.string(), z.object({ id: z.string() })).nullish(),
+  notCreated: notUpdatedSchema.nullish(),
+  notDestroyed: notUpdatedSchema.nullish(),
+  notUpdated: notUpdatedSchema.nullish(),
+});
+
+/** The Grant id a Grant/set's answer gives, or its SetError as a problem. */
+const grantOutcome = (
+  value: Record<string, unknown>,
+  change: GrantChange,
+  held: z.infer<typeof grantSchema> | undefined
+): Result<string | null, CliProblem> => {
+  const parsed = grantSetSchema.safeParse(value).data ?? {};
+  const [refusal] = Object.values({
+    ...parsed.notCreated,
+    ...parsed.notUpdated,
+    ...parsed.notDestroyed,
+  });
+  if (refusal) {
+    return Result.err({
+      code: refusal.type,
+      message:
+        refusal.description ??
+        "Grant/set refused the change, and the server gave no description",
+      status: 400,
+    });
+  }
+  if (change === "destroyed") {
+    return Result.ok(null);
+  }
+  const id = change === "created" ? parsed.created?.grant?.id : held?.id;
+  return id === undefined
+    ? Result.err({
+        code: "invalidResponse",
+        message: "Grant/set changed nothing",
+        status: 502,
+      })
+    : Result.ok(id);
+};
+
 interface ToolNeeds {
   all: readonly Permission[];
   any?: readonly Permission[];
@@ -946,6 +1053,7 @@ interface ToolNeeds {
 export const TOOL_NEEDS = {
   download_blob: { all: ["read"] },
   jmap_request: { all: [] },
+  list_grants: { all: ["read"] },
   list_mailboxes: { all: ["read"] },
   read_email: { all: ["read"] },
   search_emails: { all: ["read"] },
@@ -953,6 +1061,7 @@ export const TOOL_NEEDS = {
     all: ["read", "mail:compose", "mail:send", "mail:organise"],
   },
   session: { all: [] },
+  set_grant: { all: ["read", "manage"] },
   update_emails: { all: ["read", "mail:organise"] },
   upload_blob: {
     all: [],
@@ -1548,6 +1657,78 @@ export const mcpServer = async (
           ),
         },
         refused !== null && Object.keys(refused).length > 0
+      );
+    }
+  );
+
+  /** The Account's Grants (Grant/get), on the Account `given` or the primary mail one. */
+  const grants = async (given: string | undefined) => {
+    const id = await account(given);
+    if (id.isErr()) {
+      return id;
+    }
+    const sent = await client.api(
+      [["Grant/get", { accountId: id.value }, "g"]],
+      client.timeoutMs,
+      GRANTS_USING
+    );
+    return sent
+      .andThen((responses) => listOf(responses, "g", "Grant/get", grantSchema))
+      .map((list) => ({ accountId: id.value, grants: list }));
+  };
+
+  tools.list_grants = server.registerTool(
+    "list_grants",
+    {
+      annotations: { openWorldHint: false, readOnlyHint: true },
+      description:
+        "Who reaches an Account by a Grant, and with which Role (Grant/get): each Grant's id, the holder's principalId, email and name, their role (reader, member or admin) and whether it is the Personal Account owner's own Grant (isOwner). Any member of the Account may list them; someone the Account is only shared with (Object shares) cannot. Change one with set_grant.",
+      inputSchema: { accountId: accountIdField },
+    },
+    async (args) => toolResult(await grants(args.accountId))
+  );
+
+  tools.set_grant = server.registerTool(
+    "set_grant",
+    {
+      annotations: {
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      description:
+        "Give a User a Grant on an Account, change its Role, or revoke it (role none), by their principalId (Grant/get, then Grant/set). Only an admin of the Account, or the Operator, may; the owner's own Grant on a Personal Account never changes. A Grant gives the whole Account: reader reads, member also changes and sends, admin also manages Grants, Identities and Sieve. Confirm with the user before giving or revoking access.",
+      inputSchema: setGrantShape,
+    },
+    async (args) => {
+      const listed = await grants(args.accountId);
+      if (listed.isErr()) {
+        return failed(listed.error);
+      }
+      const { accountId } = listed.value;
+      const held = listed.value.grants.find(
+        (grant) => grant.principalId === args.principalId
+      );
+      const plan = grantSet(accountId, args.principalId, args.role, held);
+      if (plan.isErr()) {
+        return failed(plan.error);
+      }
+      const sent = await client.api(
+        [["Grant/set", plan.value.args, "s"]],
+        client.timeoutMs,
+        GRANTS_USING
+      );
+      return toolResult(
+        sent
+          .andThen((responses) => responseTo(responses, "s", "Grant/set"))
+          .andThen((value) => grantOutcome(value, plan.value.change, held))
+          .map((grantId) => ({
+            accountId,
+            change: plan.value.change,
+            grantId,
+            principalId: args.principalId,
+            role: args.role === "none" ? null : args.role,
+          }))
       );
     }
   );
