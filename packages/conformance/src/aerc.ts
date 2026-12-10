@@ -9,12 +9,14 @@ import { existsSync } from "node:fs";
 import {
   chmod,
   mkdir,
+  mkdtemp,
   readdir,
   readFile,
   rm,
   writeFile,
 } from "node:fs/promises";
 import { createConnection } from "node:net";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 import {
@@ -281,8 +283,10 @@ const run: Suite["run"] = async (context) => {
   const stage = await setStage(context, "aerc");
   const { attachment, home, html, inbound, live, nonAscii, notes, plain } =
     stage;
-  const runtimeDir = path.join(home, "runtime");
-  await mkdir(runtimeDir, { mode: 0o700, recursive: true });
+  // aerc's IPC socket lives outside the run directory: a fresh Boat sandbox replaces every socket
+  // file under $HOME with a dead one about 18 s into its first `boat exec`, so a socket in the
+  // repository stops answering mid-run (measured 2026-12-10; /tmp is left alone).
+  const runtimeDir = await mkdtemp(path.join(tmpdir(), "cubby-aerc-"));
   const logPath = path.join(home, "aerc.log");
   const socketPath = path.join(runtimeDir, "aerc.sock");
   const env = await clientEnv(home, {
@@ -635,7 +639,11 @@ const run: Suite["run"] = async (context) => {
     },
   ];
 
-  return runClientChecks(context, stage, { checks, client, logPath });
+  try {
+    return await runClientChecks(context, stage, { checks, client, logPath });
+  } finally {
+    await rm(runtimeDir, { force: true, recursive: true });
+  }
 };
 
 export const aerc: Suite = {
