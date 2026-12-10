@@ -6,6 +6,9 @@ Before 1.0, a minor version may break compatibility.
 
 ## [Unreleased]
 
+- MCP's `send_email` tells the agent a send can be cancelled while its `undoStatus` is `pending`, when the Account
+  has an undo window, where it said every send was final.
+
 ## [0.4.0] - 2026-12-10
 
 - A send-only app password can send over HTTP: `POST /submit` takes one raw message (`Content-Type:

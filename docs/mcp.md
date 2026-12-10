@@ -425,9 +425,9 @@ behind (`...; the message stays a draft, Email <id>`). The server's sending rule
 Submission's `deliveryStatus`, read through `jmap_request` (EmailSubmission/get).
 
 A send is not idempotent: after a timeout or a lost answer, look in Sent or at EmailSubmission/query before sending
-again. The tool's description tells the agent that sends cannot be undone. That holds unless the Operator gave the
-Account an undo window: then `undoStatus` is `pending` and `jmap_request` can cancel it with EmailSubmission/set
-(`"undoStatus": "canceled"`) until the window ends ([docs/parity.md](parity.md) gap 11).
+again. A send is final unless the Account has an undo window (`undoWindowSeconds`, 0 by default): then `undoStatus`
+is `pending` and `jmap_request` can cancel it with EmailSubmission/set (`"undoStatus": "canceled"`) until the window
+ends. The tool's description tells the agent both.
 
 ### `update_emails`
 

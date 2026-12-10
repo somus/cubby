@@ -378,18 +378,16 @@ ADR first).
 9. Held send and undo absent over SMTP: no FUTURERELEASE, no undo window (SMTP; M).
 10. MCP has typed tools for mail only: calendars, contacts, Sieve, vacation, sharing, drafts and deletes go through raw
     `jmap_request`, and blobs stop at 144,000 bytes (MCP; M).
-11. MCP's `send_email` description says a send cannot be undone, though a JMAP Submission keeps the Account's undo
-    window (MCP; S).
-12. Calendars cannot be exported as iCalendar over JMAP or handled by the CLI at all (JMAP, CLI; M).
-13. No CLI command for Object shares, though `/admin/object-shares` exists (CLI; S).
-14. Calendars and Address books cannot be created over DAV: MKCALENDAR stops at Cloudflare's edge, MKCOL is 403
+11. Calendars cannot be exported as iCalendar over JMAP or handled by the CLI at all (JMAP, CLI; M).
+12. No CLI command for Object shares, though `/admin/object-shares` exists (CLI; S).
+13. Calendars and Address books cannot be created over DAV: MKCALENDAR stops at Cloudflare's edge, MKCOL is 403
     (DAV; M).
-15. Push: IMAP has no NOTIFY, MCP has no notifications, the CLI none (IMAP, MCP, CLI; M).
-16. Shared Accounts are not Principals: no team free/busy, no sharing with a team (JMAP, DAV; L).
-17. Sharee limits beyond the design: no Email Delivery Push, no Email/copy or import into a shared Mailbox, no IMAP COPY
+14. Push: IMAP has no NOTIFY, MCP has no notifications, the CLI none (IMAP, MCP, CLI; M).
+15. Shared Accounts are not Principals: no team free/busy, no sharing with a team (JMAP, DAV; L).
+16. Sharee limits beyond the design: no Email Delivery Push, no Email/copy or import into a shared Mailbox, no IMAP COPY
     into one across Accounts (JMAP, IMAP; M).
-18. No send on behalf with a Sender field (JMAP, SMTP; M, needs a decision on DKIM and DMARC alignment).
-19. IMAP spam labels train nothing (IMAP; S, a decision more than code).
-20. No IMAP preview (RFC 8970) for snippets (IMAP; S).
-21. The Operator cannot suspend an Account's sending by hand; only `unsuspend` exists (admin API, CLI; S).
-22. No CLI command downloads a message trace capture (CLI; S).
+17. No send on behalf with a Sender field (JMAP, SMTP; M, needs a decision on DKIM and DMARC alignment).
+18. IMAP spam labels train nothing (IMAP; S, a decision more than code).
+19. No IMAP preview (RFC 8970) for snippets (IMAP; S).
+20. The Operator cannot suspend an Account's sending by hand; only `unsuspend` exists (admin API, CLI; S).
+21. No CLI command downloads a message trace capture (CLI; S).
