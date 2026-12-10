@@ -58,6 +58,7 @@ const commands = [
   "account unhold a1",
   "account trace on a1",
   "account trace off a1",
+  "account trace get a1 --date 2026-12-09",
   "account unsuspend a1",
   "account import start a1 --host imap.example.net --username ada",
   "account import status a1",

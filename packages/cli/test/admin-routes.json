@@ -8,7 +8,7 @@
   "POST /admin/accounts/:id/undelete",
   "POST /admin/accounts/:id/hold",
   "POST /admin/accounts/:id/unhold",
-  "POST /admin/accounts/:id/trace",
+  "GET,POST /admin/accounts/:id/trace",
   "POST /admin/accounts/:id/unsuspend",
   "POST /admin/accounts/:id/import/start",
   "POST /admin/accounts/:id/import/status",

@@ -169,6 +169,8 @@ interface Session {
   profile: ResolvedProfile;
 }
 type Operation = (values: Values) => Promise<Result<unknown, CliProblem>>;
+/** What a command answers when it wrote its own output to stdout, which `report` then leaves alone. */
+const PRINTED = Symbol("printed");
 /** A line for stderr after a command succeeded, or null for none. */
 type Notice = (values: Values, value: unknown) => string | null;
 
@@ -320,7 +322,7 @@ export const runCli = async (
           ? JSON.stringify(result.error)
           : `${result.error.code}: ${result.error.message}${result.error.details === undefined ? "" : `\n${formatOutput(result.error.details)}`}`
       );
-    } else {
+    } else if (result.value !== PRINTED) {
       stdout(formatOutput(result.value, json));
     }
   };
@@ -1421,14 +1423,52 @@ export const runCli = async (
           },
           (values) => restoreCommand(values)
         ),
-        trace: group(
-          Object.fromEntries(
+        trace: group({
+          ...Object.fromEntries(
             ["on", "off"].map((mode) => [
               mode,
               accountAction("trace", {}, () => ({ enabled: mode === "on" })),
             ])
-          )
-        ),
+          ),
+          get: command(
+            "Download a UTC day's message trace (--date YYYY-MM-DD, today by default) as NDJSON, to stdout or into --out, a new file",
+            { ...id, date: optional(date), out: optional() },
+            async (values) => {
+              const trace = await request({
+                accept: "application/x-ndjson",
+                method: "GET",
+                path: `/admin/accounts/${encoded(values)}/trace`,
+                query: { date: values.date as string | undefined },
+              });
+              if (trace.isErr()) {
+                return trace;
+              }
+              const body = trace.value as string;
+              if (values.out === undefined) {
+                // stdout ends each write with a newline, as every line of the trace ends.
+                if (body) {
+                  stdout(body.replace(/\n$/u, ""));
+                }
+                return Result.ok(PRINTED);
+              }
+              const out = s(values, "out");
+              // 0600, as a trace records an Account's activity; `wx` never replaces a file.
+              const failure = await writeFile(out, body, {
+                flag: "wx",
+                mode: 0o600,
+              })
+                .then(() => null)
+                .catch((error: NodeJS.ErrnoException) =>
+                  error.code === "EEXIST"
+                    ? `${out} already exists; it is never replaced`
+                    : `Cannot create ${out}: ${error.code ?? error.message}`
+                );
+              return failure === null
+                ? Result.ok({ bytes: Buffer.byteLength(body), out })
+                : Result.err(invalid(failure));
+            }
+          ),
+        }),
         undelete: accountAction("undelete"),
         unhold: accountAction("unhold"),
         unsuspend: accountAction(

@@ -11,6 +11,8 @@ Before 1.0, a minor version may break compatibility.
 - `cubby object-share list --account-id <id>` lists an Account's Object shares, and `cubby object-share delete
   --account-id <id> --kind <Mailbox|Calendar|AddressBook> --object-id <id> --principal-id <id>` revokes one and tells
   the sharee, through `/admin/object-shares`, for the Operator.
+- `cubby account trace get <id> [--date YYYY-MM-DD] [--out <file>]` downloads a UTC day's message trace (today by
+  default) as NDJSON, to stdout or into a new file it never replaces.
 
 ## [0.4.0] - 2026-12-10
 

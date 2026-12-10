@@ -163,7 +163,7 @@ session token; **Boot** is the bootstrap token. The CLI column names the `cubby`
 | `POST` | `/admin/accounts/:id/hold` | Op | `account hold` | 200, Account |
 | `POST` | `/admin/accounts/:id/unhold` | Op | `account unhold` | 200, Account |
 | `POST` | `/admin/accounts/:id/trace` | Op | `account trace on`, `off` | 200, Account |
-| `GET` | `/admin/accounts/:id/trace` | Op | none | 200, a day's trace as `application/x-ndjson` |
+| `GET` | `/admin/accounts/:id/trace` | Op | `account trace get` | 200, a day's trace as `application/x-ndjson` |
 | `POST` | `/admin/accounts/:id/unsuspend` | Op | `account unsuspend` | 200, Account |
 | `POST` | `/admin/accounts/:id/import/start` | Op | `account import start` | 201, the Import |
 | `POST` | `/admin/accounts/:id/import/status` | Op | `account import status` | 200, `{imports}` |

@@ -323,6 +323,8 @@ export interface ApiRequest {
   path: string;
   body?: unknown;
   query?: Record<string, string | undefined>;
+  /** A non-JSON body to ask for: a success answers it as text, a failure stays a JSON problem. */
+  accept?: string;
 }
 
 export interface ClientOptions {
@@ -390,7 +392,7 @@ export const createClient = (profile: Profile, options: ClientOptions = {}) => {
         }
       }
       const headers = new Headers({
-        Accept: "application/json",
+        Accept: input.accept ?? "application/json",
         Authorization: `Bearer ${profile.token}`,
       });
       if (
@@ -413,6 +415,9 @@ export const createClient = (profile: Profile, options: ClientOptions = {}) => {
       let parsed: Result<unknown, CliProblem>;
       try {
         response = await fetcher(url, init);
+        if (input.accept !== undefined && response.ok) {
+          return Result.ok((await response.text()) as T);
+        }
         parsed = await readJson(response);
       } catch (error) {
         return Result.err(transportProblem(error, timeoutMs));

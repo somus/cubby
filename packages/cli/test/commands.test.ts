@@ -213,6 +213,7 @@ test.each([
   "user list --typo",
   "user list extra",
   "account trace maybe a",
+  "account trace get a1 --date yesterday",
   "object-share delete --account-id a1 --kind Folder --object-id m1 --principal-id p1",
   "object-share delete --account-id a1 --kind Mailbox --object-id m1",
   "object-share list",
@@ -306,6 +307,68 @@ afterEach(async () => {
     directories.splice(0).map((directory) => rm(directory, { recursive: true }))
   );
 });
+const TRACE = '{"method":"Email/get"}\n{"method":"Email/set"}\n';
+const traceFetcher = () =>
+  vi.fn<typeof fetch>().mockResolvedValue(
+    new Response(TRACE, {
+      headers: { "content-type": "application/x-ndjson" },
+    })
+  );
+
+test("account trace get writes the day's NDJSON to stdout as it came", async () => {
+  const stdout = vi.fn();
+  const fetcher = traceFetcher();
+  const code = await runCli(
+    ["account", "trace", "get", "a1", "--date", "2026-12-09"],
+    { env, fetch: fetcher, stdout }
+  );
+  expect(code).toBe(0);
+  const [url, init] = fetcher.mock.calls[0]!;
+  expect(String(url)).toBe(
+    "http://localhost:8787/admin/accounts/a1/trace?date=2026-12-09"
+  );
+  expect(init?.method).toBe("GET");
+  expect(new Headers(init?.headers).get("Accept")).toBe("application/x-ndjson");
+  // The runtime's stdout adds the newline the trace's last line ends with.
+  expect(stdout.mock.calls).toEqual([[TRACE.slice(0, -1)]]);
+});
+
+test("account trace get --out writes a new file and never replaces one", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "cubby-command-"));
+  directories.push(directory);
+  const out = path.join(directory, "trace.jsonl");
+  const run = async () => {
+    const stdout = vi.fn();
+    const stderr = vi.fn();
+    const code = await runCli(
+      ["account", "trace", "get", "a1", "--out", out, "--json"],
+      { env, fetch: traceFetcher(), stderr, stdout }
+    );
+    return { code, stderr, stdout };
+  };
+  const first = await run();
+  expect(first.code).toBe(0);
+  expect(JSON.parse(first.stdout.mock.calls[0]![0])).toEqual({
+    bytes: TRACE.length,
+    out,
+  });
+  expect(await readFile(out, "utf-8")).toBe(TRACE);
+  const second = await run();
+  expect(second.code).toBe(2);
+  expect(second.stderr.mock.calls[0]![0]).toContain("already exists");
+});
+
+test("account trace get reports the server's problem", async () => {
+  const result = await execute(
+    ["account", "trace", "get", "a1"],
+    { code: "notFound", message: "Unknown Account a1" },
+    404
+  );
+  expect(result.code).toBe(5);
+  expect(result.stdout).not.toHaveBeenCalled();
+  expect(result.stderr.mock.calls[0]![0]).toBe("notFound: Unknown Account a1");
+});
+
 test("save-profile prints the secret once and persists only when requested", async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "cubby-command-"));
   directories.push(directory);

@@ -254,16 +254,15 @@ Protocols do not carry these; the admin HTTP API ([admin-api.md](admin-api.md)) 
 | Server settings | yes | yes | no | `cubby settings`; `/admin/settings` |
 | Metrics | yes | yes | no | `cubby metrics`; `metricsView` |
 | Audit log | yes | yes | no | `cubby audit list`; `/admin/audit` |
-| Message trace: switch on and off, download | partial (39) | yes | no | `cubby account trace on`, `off`; `GET /admin/accounts/:id/trace` in `packages/worker/src/http/app.ts` |
-| Placement report | partial (40) | yes | no | `GET /admin/placement` |
+| Message trace: switch on and off, download | yes | yes | no | `cubby account trace on`, `off`, `get`; `GET /admin/accounts/:id/trace` in `packages/worker/src/http/app.ts` |
+| Placement report | partial (39) | yes | no | `GET /admin/placement` |
 | Record the deployed Worker version, roll back | yes | yes | no | `bun run deploy`; `/admin/worker-versions` |
 | Deploy the TLS relay | yes | n/a | no | `cubby relay deploy` |
 | Apple configuration profile | yes | n/a | no | `cubby address mobileconfig` |
 
 37. It calls Cloudflare's API, not Cubby's.
 38. The API answers the parts (`/admin/domains`, `/admin/placement`, `/admin/settings`); the checks are the CLI's.
-39. No command downloads a trace capture.
-40. Only inside `cubby doctor`.
+39. Only inside `cubby doctor`.
 
 ## Totals
 
@@ -276,7 +275,7 @@ Protocols do not carry these; the admin HTTP API ([admin-api.md](admin-api.md)) 
 | CalDAV and CardDAV | 10 | 2 | 10 | 9 | 0 |
 
 The user-facing tables only, 61 rows; `yes (J)` counts as yes. Of MCP's 48, 14 are typed tools and 34 are
-`jmap_request`. In the Operator table the CLI has 23 yes, 2 partial and 1 no; the admin API 21 yes, 1 partial, 1 no
+`jmap_request`. In the Operator table the CLI has 24 yes, 1 partial and 1 no; the admin API 21 yes, 1 partial, 1 no
 and 3 n/a; MCP 2 yes (J), both through methods any Account member has.
 
 # Part 2. Shared mailboxes today
@@ -389,4 +388,3 @@ ADR first).
 17. IMAP spam labels train nothing (IMAP; S, a decision more than code).
 18. No IMAP preview (RFC 8970) for snippets (IMAP; S).
 19. The Operator cannot suspend an Account's sending by hand; only `unsuspend` exists (admin API, CLI; S).
-20. No CLI command downloads a message trace capture (CLI; S).
