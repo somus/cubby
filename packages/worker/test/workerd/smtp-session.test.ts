@@ -42,6 +42,7 @@ const fetchWorker = async (
 
 let password = "";
 let accountId = "";
+let userId = "";
 
 const authorized = (body: unknown, method = "POST") => ({
   body: JSON.stringify(body),
@@ -64,6 +65,22 @@ const accountDb = <T>(sql: string, ...params: unknown[]) =>
   runInDurableObject(
     bindings.ACCOUNT.get(bindings.ACCOUNT.idFromName(accountId)),
     (_object, state) => state.storage.sql.exec(sql, ...params).toArray() as T[]
+  );
+
+/** An Account's Sent Mailbox: each Email's subject and Keywords. */
+const sentCopies = (id: string) =>
+  runInDurableObject(
+    bindings.ACCOUNT.get(bindings.ACCOUNT.idFromName(id)),
+    (_object, state) =>
+      state.storage.sql
+        .exec(
+          `SELECT e.subject, group_concat(k.keyword) AS keywords
+             FROM emails e JOIN memberships m ON m.emailId = e.id
+             JOIN mailboxes b ON b.id = m.mailboxId AND b.role = 'sent'
+             LEFT JOIN keywords k ON k.emailId = e.id
+             GROUP BY e.id ORDER BY e.id`
+        )
+        .toArray()
   );
 
 /** A connection through `connect()` on the submission address, after its preamble. */
@@ -129,10 +146,11 @@ beforeAll(async () => {
   expect(seeded.status).toBe(200);
   const body = (await seeded.json()) as {
     appPassword: string;
-    operator: { account: { id: string } };
+    operator: { account: { id: string }; user: { id: string } };
   };
   password = body.appPassword;
   accountId = body.operator.account.id;
+  userId = body.operator.user.id;
   // No Identity is made here: the Operator's Personal Account starts with its owner's at its first
   // use, so the first message below is sent with the Identity setup gave.
 });
@@ -540,5 +558,46 @@ describe("a message", () => {
     } finally {
       delete bindings.OUTBOUND_RECIPIENT_SCOPE;
     }
+  });
+});
+
+describe("a Shared Account's Sent copy (ADR 0068)", () => {
+  test("a send as a Shared Account's Identity files one read copy in its Sent, and a Personal send none", async () => {
+    await settings({ "smtp.enabled": true });
+    const made = await fetchWorker(
+      "/admin/accounts",
+      authorized({ name: "team" })
+    );
+    expect(made.status).toBe(201);
+    const team = ((await made.json()) as { id: string }).id;
+    for (const [path, body] of [
+      ["/admin/addresses", { accountId: team, address: "team@example.test" }],
+      ["/admin/grants", { accountId: team, role: "member", userId }],
+    ] as const) {
+      const response = await fetchWorker(path, authorized(body));
+      expect(response.status).toBe(201);
+    }
+    const client = await login();
+    for (const from of ["team", "operator"]) {
+      expect(await client.send(`MAIL FROM:<${from}@example.test>`)).toBe(
+        "250 2.1.0 Sender OK"
+      );
+      expect(await client.send("RCPT TO:<a@example.net>")).toBe(
+        "250 2.1.5 Recipient OK"
+      );
+      expect(
+        await data(
+          client,
+          message(
+            `From: ${from}@example.test\nTo: a@example.net\nSubject: from ${from}\nMessage-ID: <copy-${from}@example.test>`
+          )
+        )
+      ).toMatch(/^250 2\.0\.0 Ok: queued as \d+$/u);
+    }
+    await client.close();
+    expect(await sentCopies(team)).toEqual([
+      { keywords: "$seen", subject: "from team" },
+    ]);
+    expect(await sentCopies(accountId)).toEqual([]);
   });
 });

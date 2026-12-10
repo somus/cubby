@@ -3,6 +3,9 @@
 // MIME: the Identity and its Domain, suspension, the budgets and the Directory reservation, the
 // hard quota and the submitKey. The session's bytes are trusted as the JMAP edge's Role headers are
 // (ADR 0001); the contract version catches a session of another deploy.
+import type { BlobAccess } from "@cubby/jmap";
+import { parseDelivery } from "@cubby/mime";
+import type { DeliveryRecord } from "@cubby/model";
 import {
   checkIdentitySendable,
   checkSmtpMailFrom,
@@ -220,6 +223,8 @@ export interface SmtpSubmitDeps {
   createdBy: string | null;
   /** The key the log's address HMAC is keyed with (`INTERNAL_MARKER`), as delivery logs do. */
   marker: string;
+  /** A Shared Account's Sent copy (`sentCopyOf`), filed with the Submission; else null. */
+  sentCopy?: DeliveryRecord | null;
 }
 
 /** What a submit checks before it reserves: its recipients and sending Domain, or the answer. */
@@ -281,6 +286,7 @@ const createSmtpSubmission = (
     origin: "smtp",
     recipients: rcptTo.map((rcpt) => rcpt.email),
     reservationDay,
+    sentCopy: deps.sentCopy ?? null,
     submitKey: op.submitKey,
     threadId: null,
     undoWindowSeconds: 0,
@@ -343,6 +349,37 @@ const commitSubmit = async (
       await directory.releaseSends(ctx, domain, rcptTo.length, reservation.day);
     }
   }
+};
+
+/**
+ * A Shared Account's Sent copy of a submit (ADR 0068): the MIME the session put under this
+ * Account's prefix, read and parsed before the queue, so `createSubmission` files it in the
+ * Submission's transaction. Null for any other Account, for a submit refused on its face, and for
+ * bytes not found, which leave the send without a copy.
+ */
+export const sentCopyOf = async (
+  blobs: Pick<BlobAccess, "read">,
+  ctx: InternalContext,
+  op: SubmitOp,
+  now: number
+): Promise<DeliveryRecord | null> => {
+  if (
+    ctx.sharedAccount !== true ||
+    sendRefusal(ctx) !== null ||
+    !wellFormed(op)
+  ) {
+    return null;
+  }
+  const raw = await blobs.read(`b${op.mimeHash}`);
+  return raw?.byteLength === op.size
+    ? parseDelivery(
+        raw,
+        { from: null, to: null },
+        op.mimeHash,
+        new Date(now).toISOString(),
+        { trustAuth: false }
+      )
+    : null;
 };
 
 /** Holds MIME no Submission took as an unreferenced blob for an hour, so the blob job deletes it. */

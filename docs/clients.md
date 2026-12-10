@@ -44,7 +44,9 @@ There is no STARTTLS and no port 587 or 143: a client set to 587 with STARTTLS f
 only use STARTTLS on 587 needs a relay of its own in front ([ops/imap.md](ops/imap.md), "Port 587"). CRAM-MD5 and
 SCRAM are not offered.
 
-SMTP submission files no Sent copy: the client saves its own over IMAP, and one set not to has no Sent copy.
+SMTP submission files no Sent copy in your own Account: the client saves its own over IMAP, and one set not to has no
+Sent copy. A message sent as a Shared Account's address is also filed in that Account's Sent, read, for the whole
+team; keep the client's own copy in your Sent, not the shared one, or it is there twice.
 
 CalDAV and CardDAV serve only your Personal Account's own Calendars and Address books. Shared Calendars and books,
 tasks (VTODO) and making a new Calendar or Address book from a DAV client are not available: use a JMAP client such

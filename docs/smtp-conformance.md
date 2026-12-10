@@ -63,7 +63,7 @@ The 220 greeting and EHLO's first line name `mail.host`, the host clients dial, 
 | E2 | No Received trace header is added | RFC 5321 §4.4 | Deviation |
 | E3 | Recipients see the provider's Message-ID | RFC 6409 §8.3 | Deviation |
 | E4 | A retried message inside 15 minutes is answered with the first Submission | RFC 5321 §6.1 | Extension |
-| E5 | The server files no Sent copy | RFC 6409 | Interpretation |
+| E5 | The server files a Sent copy only for a Shared Account | RFC 6409 | Interpretation |
 | E6 | SMTP-sent MDNs count against the hourly MDN cap | RFC 8098 §3 | Narrowing |
 | R1 | DSNs are filed in the sending Account's Inbox, not mailed | RFC 3461 §6; RFC 3464 | Interpretation |
 | R2 | NOTIFY absent means FAILURE only | RFC 3461 §4.1 | Interpretation |
@@ -230,11 +230,20 @@ The 220 greeting and EHLO's first line name `mail.host`, the host clients dial, 
   only deduplicated inside its session, so a script sending the same body twice still sends twice.
 - Conformance: `flow/duplicate-retry`.
 
-### E5. No Sent copy
+### E5. A Sent copy only for a Shared Account
 
-- Cubby files no Sent copy of a message submitted over SMTP: the client APPENDs its own over IMAP
+- Cubby files no Sent copy of a message submitted over SMTP as a Personal Account's Identity, the User's own or another
+  User's reached by a Grant: the client APPENDs its own over IMAP
   ([ADR 0022](adr/0022-held-submissions-reserve-at-release.md)). A client or device that never APPENDs keeps no Sent copy;
   the checklists record which do.
+- A message submitted as a Shared Account's Identity is also filed in that Account's Sent Mailbox when the end of DATA
+  is answered 250, in the transaction that commits the Submission
+  ([ADR 0068](adr/0068-a-send-as-a-shared-accounts-identity-files-a-sent-copy-there.md)): the bytes sent (Bcc
+  stripped, with the Message-ID and Date Cubby added), `$seen` for every member, threaded, with no Sieve or spam
+  scoring. A refused message files none, a retry answered as E4 says no second one, and a send that fails afterwards
+  keeps its copy beside its DSN. The client still APPENDs its own wherever it was set up (IMAP shows a Shared Account's
+  Sent no special use, `docs/imap-conformance.md` N8); one set to APPEND into the Shared Account's Sent stores a second
+  copy there.
 
 ### E6. SMTP-sent MDNs count against the hourly cap
 
@@ -307,7 +316,8 @@ The 220 greeting and EHLO's first line name `mail.host`, the host clients dial, 
   outside the sandbox), `5.3.4` 413 (over `SIZE`), any other `5.x.x` 400 (no recipients, more than 50, a bad path, a
   header too large to check); `4.7.0` 429 (a budget), any other `4.x.x` 503 with `Retry-After` (an Account that did
   not answer, a sending Domain not ready, the storage limit, no buffer free).
-- Success is `202 {"id": "<id>"}`, the id `250 2.0.0 Ok: queued as <id>` reports. A retry is answered as E4 says;
+- Success is `202 {"id": "<id>"}`, the id `250 2.0.0 Ok: queued as <id>` reports. A message sent as a Shared
+  Account's Identity is filed in its Sent as E5 says. A retry is answered as E4 says;
   each request is its own transaction, so a message without its own Message-ID is never answered as a retry.
 - A send-only password reaches this route and SMTP, and no other HTTP route (A3). The route answers whatever
   `smtp.enabled` says: the switch turns off the listener, not sending.

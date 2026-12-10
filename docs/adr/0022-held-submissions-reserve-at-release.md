@@ -1,6 +1,6 @@
 # Held Submissions reserve at release, and hold, cap and release live in the store
 
-Status: Accepted, amended by ADR 0037 (decided 2026-10-21)
+Status: Accepted, amended by ADR 0037 and ADR 0068 (decided 2026-10-21)
 
 JMAP send later (RFC 8621 delayed send, FUTURERELEASE of RFC 4865) holds a Submission until a time the client chose, up
 to a month by default. Bulwark offers it whenever the Account advertises FUTURERELEASE. Decided 2026-10-21, with the
@@ -76,7 +76,8 @@ SMTP submission, planned beside IMAP, will take FUTURERELEASE too, so none of it
 ## SMTP Submissions
 
 Migration v14 makes `submissions.emailId` and `threadId` nullable, as an SMTP client stores its own Sent copy and its
-Submission has no Email, and adds `origin` ('jmap' or 'smtp') and `createdAt`, the Arrival-Date an SMTP DSN for a held
+Submission has no Email (amended 2026-12-10 by [ADR 0068](0068-a-send-as-a-shared-accounts-identity-files-a-sent-copy-there.md): a send as a Shared Account's Identity also files a
+copy in that Account's Sent, and the Submission still has no Email), and adds `origin` ('jmap' or 'smtp') and `createdAt`, the Arrival-Date an SMTP DSN for a held
 message must carry (RFC 4865 §5.1.2). JMAP never shows an SMTP Submission and records no Change for one. Ending a
 Submission no recipient took returns failure effects per origin: JMAP takes back the create's onSuccess effects and
 stores a destroyed draft again; SMTP files a DSN honouring the NOTIFY, ORCPT, ENVID and RET parameters kept verbatim

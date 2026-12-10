@@ -86,6 +86,20 @@ const recordSends = async (accountId: string) => {
   return sent;
 };
 
+/** An Account's Sent Mailbox: each Email's subject, blob and Keywords. */
+const sentCopies = (id: string) =>
+  runInDurableObject(accountStub(id), (_object, state) =>
+    state.storage.sql
+      .exec(
+        `SELECT e.subject, e.blobHash, group_concat(k.keyword) AS keywords
+           FROM emails e JOIN memberships m ON m.emailId = e.id
+           JOIN mailboxes b ON b.id = m.mailboxId AND b.role = 'sent'
+           LEFT JOIN keywords k ON k.emailId = e.id
+           GROUP BY e.id ORDER BY e.id`
+      )
+      .toArray()
+  );
+
 const fetchWorker = async (path: string, init: RequestInit = {}) => {
   forgetCredentials(bindings);
   const execution = createExecutionContext();
@@ -279,6 +293,48 @@ describe("POST /submit", () => {
     expect(await runDurableObjectAlarm(accountStub(desk))).toBe(true);
     expect(sent.map(({ from, to }) => ({ from, to }))).toEqual([
       { from: DESK, to: BOB },
+    ]);
+  });
+
+  test("a send as the Shared Account's Identity files one read copy of the sent bytes in its Sent; its retry and a Personal send file none", async () => {
+    const before = await sentCopies(desk);
+    const text = message(
+      `From: ${DESK}\nTo: ${BOB}\nSubject: team reply\nMessage-ID: <h-team@x>`
+    );
+    const first = await submit(deskOnly, text);
+    expect(first).toEqual(queued);
+    expect(await submit(deskOnly, text)).toEqual(first);
+    const [submission] = await runInDurableObject(
+      accountStub(desk),
+      (_object, state) =>
+        state.storage.sql
+          .exec("SELECT mimeHash FROM submissions ORDER BY id DESC LIMIT 1")
+          .toArray()
+    );
+    const after = await sentCopies(desk);
+    expect(after.slice(before.length)).toEqual([
+      {
+        blobHash: submission?.mimeHash,
+        keywords: "$seen",
+        subject: "team reply",
+      },
+    ]);
+    expect(
+      await submit(
+        full,
+        message(
+          `From: ${ADDRESS}\nTo: ${BOB}\nSubject: personal\nMessage-ID: <h-personal@x>`
+        )
+      )
+    ).toEqual(queued);
+    expect(await sentCopies(accountId)).toEqual([]);
+    const team = await recordSends(desk);
+    const personal = await recordSends(accountId);
+    expect(await runDurableObjectAlarm(accountStub(desk))).toBe(true);
+    expect(await runDurableObjectAlarm(accountStub(accountId))).toBe(true);
+    expect([...team, ...personal].map(({ from }) => from)).toEqual([
+      DESK,
+      ADDRESS,
     ]);
   });
 

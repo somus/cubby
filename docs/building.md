@@ -395,7 +395,8 @@ Source: `packages/cli/src/mcp.ts` (`registerTool` calls and their input shapes, 
 | SMTP submission | `mail.host` | 465, implicit TLS | AUTH PLAIN or LOGIN, the same pair | autoconfig, `_submissions._tcp` SRV, the Apple profile |
 | CardDAV, CalDAV | the canonical host, `https://mail.example.com/dav/` | 443 | Basic (a Personal Address and an app password) or Bearer | `/.well-known/carddav`, `/.well-known/caldav`: a 301 to `https://<canonicalHost>/dav/`; no SRV |
 
-No STARTTLS, no SMTPUTF8, no CRAM-MD5 or SCRAM. SMTP files no Sent copy; the client APPENDs its own over IMAP (E5).
+No STARTTLS, no SMTPUTF8, no CRAM-MD5 or SCRAM. SMTP files a Sent copy only for a send as a Shared Account's
+Identity; otherwise the client APPENDs its own over IMAP (E5).
 DAV serves only the User's Personal Account: `/dav/principals/<accountId>/`, `/dav/<accountId>/addressbooks/`,
 `/dav/<accountId>/calendars/`, where the Account id is the one in the JMAP Session. Shared books and Calendars stay
 on JMAP.

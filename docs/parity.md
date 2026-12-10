@@ -107,8 +107,10 @@ commands (`account export`, the imports, `identity`) get what JMAP gives it.
 5. `cubby account canary-headers` sends one fixed test message between the deployment's own Domains; there is no send
    command.
 6. `send_email` sends plain text with attachments by blobId; HTML or a hand-built MIME message needs `jmap_request`.
-7. The server files no Sent copy for SMTP; the client APPENDs one over IMAP, into whichever Sent it was set up with.
-   For a Shared Account that is usually the User's own (see Part 2, N8).
+7. For a Shared Account the server files the copy in its Sent at acceptance (`smtp` E5,
+   [ADR 0068](adr/0068-a-send-as-a-shared-accounts-identity-files-a-sent-copy-there.md)). For a Personal Account it
+   files none: the client APPENDs one over IMAP into whichever Sent it was set up with, which for another User's
+   Personal Account reached by a Grant is usually the sender's own.
 8. FUTURERELEASE (RFC 4865) is not offered; its parameters on MAIL are refused.
 9. An SMTP Submission is created with no undo window, so nothing can cancel it once DATA ends.
 10. `cubby share list` and `share delete` (Share links, `/admin/shares`); there is no create.
@@ -333,9 +335,9 @@ gives further Grants through the CLI.
    `/admin/grants`. A JMAP client such as Bulwark cannot show or change its members, `shareWith` lists no Grants
    (`jmap` SH9), GETACL lists none (`imap` A1), and an MCP agent cannot see them.
 3. **IMAP clients cannot find a Shared Account's Sent, Drafts, Trash or Junk.** Special use is shown in the Personal
-   namespace only (`imap` N8), and SMTP files no Sent copy (`smtp` E5), so a reply sent from the shared address over
-   SMTP lands in the User's own Sent, where the rest of the team does not see it. JMAP and MCP file it in the shared
-   Sent.
+   namespace only (`imap` N8), so a client keeps its drafts, its own Sent copy and its deletions in the User's own
+   Account. A reply sent from the shared address is in the shared Sent all the same: SMTP files a copy there (`smtp`
+   E5), as JMAP and MCP do.
 4. **Apple Calendar and Contacts see nothing shared.** A team's Calendar and Address book, and anything shared with a
    User, are reachable over JMAP only (`caldav` D3, `carddav` D5).
 5. **A Shared Account is no Principal.** It cannot be offered free/busy (`jmap` FB2), and nothing can be shared with a
@@ -351,8 +353,9 @@ gives further Grants through the CLI.
    Object shares for the Operator only (Part 1, note 29).
 9. **Manual checks lag the routes.** The IMAP checklists cover reading and marking read in shared folders
    (`docs/checklists/imap-thunderbird.md`, `imap-apple-mail.md`), Thunderbird covers a Grant holder's first
-   subscription state, and Bulwark covers per-User `$seen` (`docs/checklists/bulwark.md`), but none covers sending
-   from a Shared Account over SMTP or a shared Sent folder.
+   subscription state, and Bulwark covers per-User `$seen` (`docs/checklists/bulwark.md`). The Thunderbird SMTP
+   checklist has a step for sending from a Shared Account into its Sent (`docs/checklists/smtp-thunderbird.md`), not
+   yet run.
 
 # Part 3. Gaps
 
@@ -367,8 +370,8 @@ ADR first).
    admin API; Account admins cannot add Addresses, against CONTEXT.md (CLI, admin API, JMAP, MCP; M).
 4. CalDAV and CardDAV serve no shared Calendar or Address book and no Grant Account (DAV; L, ADR 0061 asks for its own
    ADR).
-5. IMAP shows no special use outside the Personal namespace, and SMTP files no Sent copy, so team replies are not in
-   the shared Sent (IMAP/SMTP; M).
+5. IMAP shows no special use outside the Personal namespace, so a client keeps its drafts, its own Sent copy and its
+   deletions for a Shared Account in the User's own Account (IMAP; M).
 6. App passwords: non-Operators manage their own only with an Access session token; not through the CLI, JMAP or MCP
    (CLI, JMAP, MCP; M, since ADR 0001 deliberately keeps app passwords from minting others).
 7. Sieve and vacation unreachable from IMAP clients (no ManageSieve) and from the CLI (IMAP, CLI; L for ManageSieve

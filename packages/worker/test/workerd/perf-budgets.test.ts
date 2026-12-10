@@ -38,6 +38,7 @@ import {
 import pinned from "../../perf-budgets.json";
 import type { Account } from "../../src/account/account-do";
 import { retainUnheld } from "../../src/account/blob-holds";
+import { blobAccess } from "../../src/account/blobs";
 import {
   accountImportHooks,
   directImportAccount,
@@ -3190,6 +3191,33 @@ const smtpFlows = async () => {
     await smtp.inDb((db) =>
       db.exec("SELECT count(*) AS n FROM jobs WHERE kind = 'smtp dsn'")
     )
+  ).toEqual([{ n: 1 }]);
+  // A Shared Account's send (ADR 0068): its MIME read back and parsed, and filed in Sent.
+  const team = await blobAccess(bindings.MAIL, name).storeMessage(
+    message(
+      "From: Me <me@example.org>\nTo: a@example.net\nSubject: team\nDate: Mon, 26 Oct 2026 09:00:00 +0000\nMessage-ID: <perf-team@example.org>",
+      "hello\r\n"
+    )
+  );
+  table["smtp submit: a Shared Account's, its Sent copy filed"] = await measure(
+    smtp.probe,
+    async () => {
+      expect(
+        await smtp.rpc.smtp(
+          { ...ctx, sharedAccount: true },
+          {
+            ...submit,
+            messageId: "perf-team@example.org",
+            mimeHash: team.hash,
+            size: team.size,
+            submitKey: "perf-team-key",
+          }
+        )
+      ).toEqual({ duplicate: false, submissionId: "2" });
+    }
+  );
+  expect(
+    await smtp.inDb((db) => db.exec("SELECT count(*) AS n FROM emails"))
   ).toEqual([{ n: 1 }]);
   await smtpDsnFlow("perf-smtp-dsn-1", 1);
   await smtpDsnFlow("perf-smtp-dsn-50", 50);

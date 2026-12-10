@@ -6,6 +6,13 @@ Before 1.0, a minor version may break compatibility.
 
 ## [Unreleased]
 
+- A message sent over SMTP submission or `POST /submit` as a Shared Account's Identity is filed in that Account's
+  Sent Mailbox, read for every member, when the server answers 250, so a team's replies sent from IMAP clients are in
+  the shared Sent (ADR 0068). The copy is the message as sent, Bcc removed, and stays if delivery fails afterwards,
+  beside its DSN. The client still keeps its own copy wherever it is set up; keep it in your own Sent, not the shared
+  one, or the shared Sent holds it twice. Personal Accounts, and another User's reached by a Grant, are unchanged:
+  the server files no copy there.
+
 ## [0.4.1] - 2026-12-10
 
 - MCP's `send_email` tells the agent a send can be cancelled while its `undoStatus` is `pending`, when the Account

@@ -1474,6 +1474,17 @@
     "rowsWritten": 6,
     "statements": 4
   },
+  "smtp submit: a Shared Account's, its Sent copy filed": {
+    "headerBytesScanned": 479,
+    "largestRowSet": 1,
+    "r2Bytes": 146,
+    "r2Ops": 1,
+    "returnedBytes": 2633,
+    "returnedRows": 34,
+    "rowsRead": 83,
+    "rowsWritten": 64,
+    "statements": 70
+  },
   "smtp dsn job: 1 failed recipient": {
     "headerBytesScanned": 1861,
     "largestRowSet": 1,

@@ -34,6 +34,11 @@ commit and the date with the result, and any item that failed.
       outside recipient refused (`550 5.7.1 Recipient outside the outbound sandbox`) and does not send.
 - [ ] Attach a file of 6 MB: Thunderbird refuses before uploading or the server answers `552 5.3.4`; record which.
 - [ ] Add a second identity with another User's Address as From and send with it: refused with `550 5.7.1`.
+- [ ] Give the primary User a member Grant on a Shared Account with an Address (`cubby account create`, `cubby address
+      create`, `cubby grant create`), add an identity with that Address, its copies kept in the primary's own Sent, and
+      send with it. The Shared Account's Sent (`Shared Folders/<label>/Sent`) holds the message exactly once, read
+      (the server files it, ADR 0068), and the primary's own Sent holds Thunderbird's copy. A second member sees it
+      in the shared Sent, read, over IMAP or JMAP.
 
 ## Delivery status and receipts
 
@@ -54,7 +59,8 @@ commit and the date with the result, and any item that failed.
 
 ## Record
 
-- [ ] Thunderbird version, operating system, the AUTH mechanism, the over-size result and the reply-threading result.
+- [ ] Thunderbird version, operating system, the AUTH mechanism, the over-size result, the reply-threading result and
+      where the Shared Account send's copies landed.
 
 Run 2026-12-04 with Thunderbird 161.0 (Mozilla's Linux build) on Ubuntu 24.04.4 LTS, against local wrangler dev in a
 Boat sandbox at commit 8a042a46, driven by `.boat/checklists/smtp-thunderbird`: 8 pass, 0 fail, 3 not run.
