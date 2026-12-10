@@ -319,8 +319,10 @@ CalDAV and CardDAV serve only the caller's own Personal Account. Shared Calendar
 reached by a Grant, are left out (`caldav` D3, `carddav` D5).
 
 Making one. The Operator creates the Shared Account (`cubby account create`) and its Address (`cubby address create`),
-and gives Grants (`cubby grant create`). An admin of it then adds an Identity (`Identity/set`, or `cubby identity create
---account-id`) and gives further Grants through the CLI.
+and gives Grants (`cubby grant create`). Its first Address becomes its first Identity, named with the Account's display
+name ([ADR 0067](adr/0067-a-shared-accounts-first-address-makes-its-first-identity.md)), so its members can send at
+once. An admin of it renames that Identity or adds others (`Identity/set`, or `cubby identity create --account-id`) and
+gives further Grants through the CLI.
 
 ## What stops them being first class
 
@@ -330,29 +332,27 @@ and gives Grants (`cubby grant create`). An admin of it then adds an Identity (`
 2. **Grants live outside every mail protocol.** Who may use a Shared Account is set and listed only through
    `/admin/grants`. A JMAP client such as Bulwark cannot show or change its members, `shareWith` lists no Grants
    (`jmap` SH9), GETACL lists none (`imap` A1), and an MCP agent cannot see them.
-3. **A new Shared Account cannot send.** It starts with no Identity until an admin makes one (`jmap` S7); [ADR
-   0059](adr/0059-a-personal-account-starts-with-its-owners-identity.md) gives Personal Accounts theirs only.
-4. **IMAP clients cannot find a Shared Account's Sent, Drafts, Trash or Junk.** Special use is shown in the Personal
+3. **IMAP clients cannot find a Shared Account's Sent, Drafts, Trash or Junk.** Special use is shown in the Personal
    namespace only (`imap` N8), and SMTP files no Sent copy (`smtp` E5), so a reply sent from the shared address over
    SMTP lands in the User's own Sent, where the rest of the team does not see it. JMAP and MCP file it in the shared
    Sent.
-5. **Apple Calendar and Contacts see nothing shared.** A team's Calendar and Address book, and anything shared with a
+4. **Apple Calendar and Contacts see nothing shared.** A team's Calendar and Address book, and anything shared with a
    User, are reachable over JMAP only (`caldav` D3, `carddav` D5).
-6. **A Shared Account is no Principal.** It cannot be offered free/busy (`jmap` FB2), and nothing can be shared with a
+5. **A Shared Account is no Principal.** It cannot be offered free/busy (`jmap` FB2), and nothing can be shared with a
    team, only with single Users (`jmap` SH2).
-7. **No send on behalf.** A member cannot send From the shared address with themselves as Sender (`jmap` S6, `smtp`
+6. **No send on behalf.** A member cannot send From the shared address with themselves as Sender (`jmap` S6, `smtp`
    E1); the recipient cannot tell who on the team answered.
-8. **A sharee is a lesser member.** They get no Email Delivery Push, cannot Email/copy or Email/import into a shared
+7. **A sharee is a lesser member.** They get no Email Delivery Push, cannot Email/copy or Email/import into a shared
    Mailbox (`jmap` SH12), cannot IMAP COPY into one from another Account even holding `i` (`imap` W8), see no quota
    (`imap` Q1), and their states move with changes they cannot see (`jmap` SH7). Some of this is by design (no `p`);
    the copy refusals are not.
-9. **Uneven per protocol.** IMAP removes no share whose sharee the caller cannot see (`imap` A3) and has no
+8. **Uneven per protocol.** IMAP removes no share whose sharee the caller cannot see (`imap` A3) and has no
    ShareNotification; IMAP spam labels train nothing (Part 1, note 4); `cubby object-share` lists and revokes
    Object shares for the Operator only (Part 1, note 29).
-10. **Manual checks lag the routes.** The IMAP checklists cover reading and marking read in shared folders
-    (`docs/checklists/imap-thunderbird.md`, `imap-apple-mail.md`), Thunderbird covers a Grant holder's first
-    subscription state, and Bulwark covers per-User `$seen` (`docs/checklists/bulwark.md`), but none covers sending
-    from a Shared Account over SMTP or a shared Sent folder.
+9. **Manual checks lag the routes.** The IMAP checklists cover reading and marking read in shared folders
+   (`docs/checklists/imap-thunderbird.md`, `imap-apple-mail.md`), Thunderbird covers a Grant holder's first
+   subscription state, and Bulwark covers per-User `$seen` (`docs/checklists/bulwark.md`), but none covers sending
+   from a Shared Account over SMTP or a shared Sent folder.
 
 # Part 3. Gaps
 
@@ -363,26 +363,25 @@ ADR first).
    IMAP, MCP; M, needs an ADR for a JMAP type or a reading of `shareWith`).
 2. The CLI performs no single mail operation: no list, search, read, flag, move, delete, Mailbox change, draft or send
    (CLI; L, though MCP's typed tools in `packages/cli/src/mcp.ts` show the shape).
-3. Shared Account creation, its Addresses and its first Identity are the Operator's alone, from the CLI or admin API;
-   Account admins cannot add Addresses, against CONTEXT.md (CLI, admin API, JMAP, MCP; M).
+3. Shared Account creation and its Addresses, and so its first Identity, are the Operator's alone, from the CLI or
+   admin API; Account admins cannot add Addresses, against CONTEXT.md (CLI, admin API, JMAP, MCP; M).
 4. CalDAV and CardDAV serve no shared Calendar or Address book and no Grant Account (DAV; L, ADR 0061 asks for its own
    ADR).
 5. IMAP shows no special use outside the Personal namespace, and SMTP files no Sent copy, so team replies are not in
    the shared Sent (IMAP/SMTP; M).
-6. A new Shared Account has no Identity, so its members cannot send until an admin adds one (all routes; S).
-7. App passwords: non-Operators manage their own only with an Access session token; not through the CLI, JMAP or MCP
+6. App passwords: non-Operators manage their own only with an Access session token; not through the CLI, JMAP or MCP
    (CLI, JMAP, MCP; M, since ADR 0001 deliberately keeps app passwords from minting others).
-8. Sieve and vacation unreachable from IMAP clients (no ManageSieve) and from the CLI (IMAP, CLI; L for ManageSieve
+7. Sieve and vacation unreachable from IMAP clients (no ManageSieve) and from the CLI (IMAP, CLI; L for ManageSieve
    behind the relay, S for CLI commands over JMAP).
-9. Held send and undo absent over SMTP: no FUTURERELEASE, no undo window (SMTP; M).
-10. MCP has typed tools for mail only: calendars, contacts, Sieve, vacation, sharing, drafts and deletes go through raw
-    `jmap_request`, and blobs stop at 144,000 bytes (MCP; M).
-11. Calendars cannot be exported as iCalendar over JMAP or handled by the CLI at all (JMAP, CLI; M).
-12. Calendars and Address books cannot be created over DAV: MKCALENDAR stops at Cloudflare's edge, MKCOL is 403
+8. Held send and undo absent over SMTP: no FUTURERELEASE, no undo window (SMTP; M).
+9. MCP has typed tools for mail only: calendars, contacts, Sieve, vacation, sharing, drafts and deletes go through raw
+   `jmap_request`, and blobs stop at 144,000 bytes (MCP; M).
+10. Calendars cannot be exported as iCalendar over JMAP or handled by the CLI at all (JMAP, CLI; M).
+11. Calendars and Address books cannot be created over DAV: MKCALENDAR stops at Cloudflare's edge, MKCOL is 403
     (DAV; M).
-13. Push: IMAP has no NOTIFY, MCP has no notifications, the CLI none (IMAP, MCP, CLI; M).
-14. Shared Accounts are not Principals: no team free/busy, no sharing with a team (JMAP, DAV; L).
-15. Sharee limits beyond the design: no Email Delivery Push, no Email/copy or import into a shared Mailbox, no IMAP COPY
+12. Push: IMAP has no NOTIFY, MCP has no notifications, the CLI none (IMAP, MCP, CLI; M).
+13. Shared Accounts are not Principals: no team free/busy, no sharing with a team (JMAP, DAV; L).
+14. Sharee limits beyond the design: no Email Delivery Push, no Email/copy or import into a shared Mailbox, no IMAP COPY
     into one across Accounts (JMAP, IMAP; M).
-16. No send on behalf with a Sender field (JMAP, SMTP; M, needs a decision on DKIM and DMARC alignment).
-17. IMAP spam labels train nothing (IMAP; S, a decision more than code).
+15. No send on behalf with a Sender field (JMAP, SMTP; M, needs a decision on DKIM and DMARC alignment).
+16. IMAP spam labels train nothing (IMAP; S, a decision more than code).

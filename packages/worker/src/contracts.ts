@@ -647,6 +647,14 @@ export interface AccountRpc {
    * are not answered. Their subscriptions and `$seen` stay.
    */
   floorUser: (ctx: InternalContext, userId: string) => Promise<void>;
+  /**
+   * A Shared Account's first Identity, for an Address added to it (ADR 0067): made only while the
+   * Account has no Identity at all, so a retried call or a later Address adds none.
+   */
+  startIdentity: (
+    ctx: InternalContext,
+    identity: { email: string; name: string }
+  ) => Promise<void>;
   /** Every Object share of the Account, for the Operator's `object-shares` resource. Read-only. */
   listObjectShares: (ctx: InternalContext) => Promise<ObjectShareRow[]>;
   /** The Operator revokes one Object share (`object-shares`); false when there was none. */
@@ -951,8 +959,9 @@ export interface DirectoryRpc {
   sandboxDomains: (ctx: InternalContext) => Promise<string[]>;
   /**
    * An Account's first use: records where it came from, once, and returns
-   * the settings snapshot the Account starts with and, for a Personal Account, the Identity it
-   * starts with: the owner's display name and Primary Address. Null for an Account the Directory
+   * the settings snapshot the Account starts with and the Identity it starts with: for a Personal
+   * Account, the owner's display name and Primary Address; for a Shared Account with an Address,
+   * its first Address and its display name (ADR 0067). Null for an Account the Directory
    * does not know, or when `generation`, the calling object's, is not the one the Account is at.
    */
   accountPlaced: (

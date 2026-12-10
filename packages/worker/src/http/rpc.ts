@@ -174,6 +174,7 @@ const ACCOUNT_POLICY = {
   sendEvent: "once",
   shareeMayRead: "bounded",
   smtp: (args) => (smtpWrites(args[1]) ? "write" : "queued"),
+  startIdentity: "once",
   unregisterHub: "once",
 } as const satisfies Record<keyof AccountRpc, PolicyOf>;
 

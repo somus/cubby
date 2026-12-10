@@ -1473,9 +1473,10 @@ export class Account extends DurableObject<Env> implements AccountRpc {
         if (!pushed) {
           this.#applySettingsNow(this.#store.settings(), settings);
         }
-        // A Personal Account starts with its owner's Identity, so a mail client can send at once.
-        // The placement below commits with it, so a retried first use cannot add a second.
-        if (identity) {
+        // An Account starts with an Identity, so a mail client can send at once (ADRs 0059, 0067).
+        // The placement below commits with it, so a retried first use cannot add a second; a Shared
+        // Account's `startIdentity` that ran before this first use already made it.
+        if (identity && this.#store.listIdentities().length === 0) {
           this.#store.createIdentity(identity).unwrap();
         }
         putMeta(
@@ -2555,6 +2556,23 @@ export class Account extends DurableObject<Env> implements AccountRpc {
       ctx,
       () => {
         this.#store.floorUser(userId);
+      },
+      { control: true }
+    );
+  }
+
+  startIdentity(
+    ctx: InternalContext,
+    identity: Parameters<AccountRpc["startIdentity"]>[1]
+  ): Promise<void> {
+    return this.#run(
+      ctx,
+      () => {
+        // Checked in the Account, which alone knows its Identities: a retried row or a later
+        // Address finds this one, or one an admin made, and adds none (ADR 0067).
+        if (this.#store.listIdentities().length === 0) {
+          this.#store.createIdentity(identity).unwrap();
+        }
       },
       { control: true }
     );

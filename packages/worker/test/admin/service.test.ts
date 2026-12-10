@@ -452,6 +452,12 @@ describe("admin authorization and writes", () => {
         address: "moved@example.com",
         kind: "removeIdentities",
       }),
+      // The Shared Account it moved to may make it its first Identity (ADR 0067).
+      expect.objectContaining({
+        accountId: team.id,
+        address: "moved@example.com",
+        kind: "startIdentity",
+      }),
     ]);
     // A write that fails rolls its effects back with it.
     const refused = await handleAdmin(
@@ -466,7 +472,7 @@ describe("admin authorization and writes", () => {
       db
     );
     expect(refused.status).toBeGreaterThanOrEqual(400);
-    expect(pendingEffects(db)).toHaveLength(3);
+    expect(pendingEffects(db)).toHaveLength(4);
   });
 
   test("a role change queues no newGrant, and an undelete queues one per restored Grant", async () => {

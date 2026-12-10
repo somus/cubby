@@ -46,6 +46,7 @@ describe("Directory outbox", () => {
         createdGrants: [{ accountId: "b", userId: "v" }],
         removedAddresses: [{ accountId: "b", address: "x@example.com" }],
         revokedGrants: [{ accountId: "a", userId: "u" }],
+        sharedAddresses: [{ accountId: "a", address: "team@example.com" }],
       },
       7
     );
@@ -55,6 +56,7 @@ describe("Directory outbox", () => {
       "revokeGrant",
       "newGrant",
       "removeIdentities",
+      "startIdentity",
     ]);
     // Grant rows carry the time of the Grant change, so a retry forgets only older subscriptions.
     expect(pendingEffects(db)).toContainEqual(
@@ -83,6 +85,7 @@ describe("Directory outbox", () => {
       leftShares: vi.fn(() => Promise.resolve()),
       newGrant: vi.fn(() => Promise.resolve()),
       removeIdentities: vi.fn(() => Promise.resolve()),
+      startIdentity: vi.fn(() => Promise.resolve()),
       revokeGrant: vi.fn(() => Promise.resolve()),
       routingRules: vi.fn(() => Promise.resolve()),
       settings,
@@ -120,6 +123,7 @@ describe("Directory outbox", () => {
       removeIdentities: () => Promise.resolve(),
       revokeGrant: () => Promise.resolve(),
       routingRules: () => Promise.resolve(),
+      startIdentity: () => Promise.resolve(),
       settings: async () => {
         delivered.push(state);
         if (delivered.length === 1) {
@@ -158,6 +162,7 @@ describe("Directory outbox", () => {
       removeIdentities: () => Promise.resolve(),
       revokeGrant: () => Promise.resolve(),
       routingRules: () => Promise.resolve(),
+      startIdentity: () => Promise.resolve(),
       settings,
     };
     expect(await drainOutbox(db, handlers, () => 0)).toBe(1);
@@ -188,6 +193,7 @@ describe("Directory outbox", () => {
         return Promise.resolve();
       },
       settings: () => Promise.resolve(),
+      startIdentity: () => Promise.resolve(),
     };
     expect(await drainOutbox(db, handlers, () => 1)).toBe(0);
     expect(synced).toEqual(["d1", "d2"]);

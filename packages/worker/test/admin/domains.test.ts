@@ -1695,6 +1695,7 @@ const drainRouting = (
     routingRules: (domainId) =>
       syncDomainRouting(store, cloudflareEnv, domainId),
     settings: () => Promise.resolve(),
+    startIdentity: () => Promise.resolve(),
   });
 
 /** A ready `mail.example.com`, provisioned through the admin API against the fake. */

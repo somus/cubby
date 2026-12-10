@@ -32,7 +32,7 @@ The credential our own client holds after an Access login; expires after 30 idle
 _Avoid_: cookie, JWT (reserve for the Access assertion)
 
 **Identity**:
-An address, with display name, that a User may send from within an Account. Belongs to the Account and is managed by its admins. A Personal Account starts with one, for its owner's Primary Address.
+An address, with display name, that a User may send from within an Account. Belongs to the Account and is managed by its admins. A Personal Account starts with one, for its owner's Primary Address; a Shared Account gets one for the first Address added while it has none.
 _Avoid_: alias (when meaning a sending address), sender
 
 **Personal Account**:

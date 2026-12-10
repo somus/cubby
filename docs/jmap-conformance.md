@@ -61,7 +61,7 @@ Kinds used below:
 | S4 | `maxSizeAttachmentsPerEmail` is the send cap, 3,771,468 octets | RFC 8621 §1.3.1 | Interpretation |
 | S5 | At most 50 recipients, lowercased and deduplicated | RFC 8621 §7 | Narrowing |
 | S6 | From must match the Identity exactly or by `+tag` | RFC 8621 §7.5 | Narrowing |
-| S7 | A Personal Account starts with its owner's Identity; only admins manage Identities | RFC 8621 §6 | Narrowing |
+| S7 | A Personal Account starts with its owner's Identity, a Shared Account with its first Address's; only admins manage Identities | RFC 8621 §6 | Narrowing |
 | S8 | onSuccess effects apply at create and are taken back on undo | RFC 8621 §7.5 | Interpretation |
 | S9 | `deliveryStatus.smtpReply` is a synthetic reply; a spam complaint leaves the status alone | RFC 8621 §7 | Interpretation |
 | C1 | Blob/copy names a missing source `notFound` | RFC 8620 §6.3 | Interpretation |
@@ -690,10 +690,10 @@ Kinds used below:
 ### S7. Identities
 
 - RFC 8621 §6 defines Identity/set and the `forbiddenFrom` SetError for an address the user may not send from.
-- Cubby: a Personal Account starts with one Identity, made at its first use: the owner's Primary Address, named with their display name (empty when they have none) ([ADR 0059](adr/0059-a-personal-account-starts-with-its-owners-identity.md)). No other Identity is created with an Account or Address; an admin creates them with Identity/set. Identity/set needs the admin Role (`forbidden` otherwise). `email` must be one of the Account's Addresses (`forbiddenFrom`) and cannot change. Removing an Address destroys its Identities.
+- Cubby: a Personal Account starts with one Identity, made at its first use: the owner's Primary Address, named with their display name (empty when they have none) ([ADR 0059](adr/0059-a-personal-account-starts-with-its-owners-identity.md)). An Address added to a Shared Account that has no Identity becomes one, named with the Account's display name; a Shared Account first used with Addresses starts with its earliest ([ADR 0067](adr/0067-a-shared-accounts-first-address-makes-its-first-identity.md)). No other Identity is created with an Account or Address; an admin creates them with Identity/set. Identity/set needs the admin Role (`forbidden` otherwise). `email` must be one of the Account's Addresses (`forbiddenFrom`) and cannot change. Removing an Address destroys its Identities.
 - Why: Identities belong to the Account and only its admins manage them ([ADR 0001](adr/0001-account-access-model.md)).
-- Effect on clients: a User's own Account can send from its Primary Address at once; a new Shared Account, or a new Address, has no Identity until an admin adds one. Members of a Shared Account can send as its Identities but not edit them.
-- Code: `packages/jmap/src/mail/identity.ts`, `packages/worker/src/directory/identities.ts`, the first use in `packages/worker/src/account/account-do.ts` (`#settle`).
+- Effect on clients: a User's own Account can send from its Primary Address at once, and a Shared Account from its first Address once it has one; any other new Address has no Identity until an admin adds one. Members of a Shared Account can send as its Identities but not edit them.
+- Code: `packages/jmap/src/mail/identity.ts`, `packages/worker/src/directory/identities.ts`, the first use in `packages/worker/src/account/account-do.ts` (`#settle`) and its `startIdentity`.
 
 ### S8. onSuccess effects apply at create
 

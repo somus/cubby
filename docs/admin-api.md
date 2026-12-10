@@ -359,8 +359,8 @@ delays the erasure. The User record stays readable with `disabled: true`.
 refusals of import start, move (an Account never used), restore and backup (an Account never used, 409), backups,
 and the trace download.
 
-`POST /admin/accounts` creates a Shared Account and answers it, 201. It gets no Address and no Grants: add them with
-`POST /admin/addresses` and `POST /admin/grants`.
+`POST /admin/accounts` creates a Shared Account and answers it, 201. It gets no Address, no Identity and no Grants:
+add them with `POST /admin/addresses` (whose first Address becomes its Identity) and `POST /admin/grants`.
 
 #### `POST /admin/accounts` body
 
@@ -545,7 +545,10 @@ and `POST /admin/directory/activate` take `into` alone; `POST /admin/directory/f
 | `domainId` | string | no | |
 
 `POST /admin/addresses` adds an Address to an Account, 201. The same refusals as a User's address apply
-(`duplicateAddress`, `routingAddressTooLong`, `routingRuleLimit`, an unknown Domain).
+(`duplicateAddress`, `routingAddressTooLong`, `routingRuleLimit`, an unknown Domain). On a Shared Account that has no
+Identity, the Address also becomes one, named with the Account's `displayName`, when the Account next applies the
+change, or at its first use if it was never used ([ADR 0067](adr/0067-a-shared-accounts-first-address-makes-its-first-identity.md)).
+An Address moved into such an Account does the same.
 
 #### `POST /admin/addresses` body
 

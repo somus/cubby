@@ -20,6 +20,12 @@ Before 1.0, a minor version may break compatibility.
 - IMAP offers PREVIEW (RFC 8970): FETCH PREVIEW, with `(LAZY)` or without, answers the same preview as JMAP's Email
   `preview`, up to 256 characters of the body text, `""` for a message with none, so a client lists messages with
   their first lines without fetching bodies. It reads no body and sets no `\Seen`.
+- A Shared Account can send as soon as it has an Address: adding an Address to a Shared Account that has no Identity
+  (`cubby address create`, `POST /admin/addresses`, or moving one in) also makes one, that Address named with the
+  Account's display name (ADR 0067). A Shared Account first used after its Addresses were added starts with its earliest.
+  An admin may rename or delete it; a Shared Account that has any Identity gets none. Personal Accounts are unchanged.
+  A Shared Account already used with Addresses and no Identity still needs one made with Identity/set or `cubby identity
+  create`.
 
 ## [0.4.0] - 2026-12-10
 

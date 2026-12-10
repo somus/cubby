@@ -61,6 +61,7 @@ const setup = (overrides: Partial<AccountRpc> = {}) => {
     sendEvent: vi.fn(),
     shareeMayRead: vi.fn(),
     smtp: vi.fn(),
+    startIdentity: vi.fn(),
     unregisterHub: vi.fn(),
     ...overrides,
   };
