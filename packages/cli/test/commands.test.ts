@@ -63,6 +63,7 @@ test.each([
     "/admin/accounts/a1/trace",
     { enabled: false },
   ],
+  ["account suspend a1", "POST", "/admin/accounts/a1/suspend", {}],
   [
     "account unsuspend a1 --revoke-app-passwords",
     "POST",
@@ -213,6 +214,10 @@ test.each([
   "user list --typo",
   "user list extra",
   "account trace maybe a",
+  "account trace get a1 --date yesterday",
+  "object-share delete --account-id a1 --kind Folder --object-id m1 --principal-id p1",
+  "object-share delete --account-id a1 --kind Mailbox --object-id m1",
+  "object-share list",
   "directory switch",
   "directory switch --into weur-b --activate --rollback",
 ])("invalid %s never sends a request", async (command) => {
@@ -249,6 +254,31 @@ test("filters are encoded in the query", async () => {
   );
 });
 
+test.each([
+  [
+    ["object-share", "list", "--account-id", "a 1"],
+    "GET",
+    "http://localhost:8787/admin/object-shares?accountId=a+1",
+  ],
+  [
+    "object-share delete --account-id a/1 --kind Calendar --object-id c1 --principal-id p1".split(
+      " "
+    ),
+    "DELETE",
+    "http://localhost:8787/admin/object-shares/a%2F1?kind=Calendar&objectId=c1&principalId=p1",
+  ],
+])(
+  "%j names the Account and the share in its URL",
+  async (args, method, url) => {
+    const result = await execute(args);
+    expect(result.code).toBe(0);
+    const [sent, init] = result.fetcher.mock.calls[0]!;
+    expect(String(sent)).toBe(url);
+    expect(init?.method).toBe(method);
+    expect(init?.body).toBeUndefined();
+  }
+);
+
 test("an unconfigured metrics view (501) has a nonzero exit code", async () => {
   const result = await execute(
     ["metrics", "--json"],
@@ -278,6 +308,68 @@ afterEach(async () => {
     directories.splice(0).map((directory) => rm(directory, { recursive: true }))
   );
 });
+const TRACE = '{"method":"Email/get"}\n{"method":"Email/set"}\n';
+const traceFetcher = () =>
+  vi.fn<typeof fetch>().mockResolvedValue(
+    new Response(TRACE, {
+      headers: { "content-type": "application/x-ndjson" },
+    })
+  );
+
+test("account trace get writes the day's NDJSON to stdout as it came", async () => {
+  const stdout = vi.fn();
+  const fetcher = traceFetcher();
+  const code = await runCli(
+    ["account", "trace", "get", "a1", "--date", "2026-12-09"],
+    { env, fetch: fetcher, stdout }
+  );
+  expect(code).toBe(0);
+  const [url, init] = fetcher.mock.calls[0]!;
+  expect(String(url)).toBe(
+    "http://localhost:8787/admin/accounts/a1/trace?date=2026-12-09"
+  );
+  expect(init?.method).toBe("GET");
+  expect(new Headers(init?.headers).get("Accept")).toBe("application/x-ndjson");
+  // The runtime's stdout adds the newline the trace's last line ends with.
+  expect(stdout.mock.calls).toEqual([[TRACE.slice(0, -1)]]);
+});
+
+test("account trace get --out writes a new file and never replaces one", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "cubby-command-"));
+  directories.push(directory);
+  const out = path.join(directory, "trace.jsonl");
+  const run = async () => {
+    const stdout = vi.fn();
+    const stderr = vi.fn();
+    const code = await runCli(
+      ["account", "trace", "get", "a1", "--out", out, "--json"],
+      { env, fetch: traceFetcher(), stderr, stdout }
+    );
+    return { code, stderr, stdout };
+  };
+  const first = await run();
+  expect(first.code).toBe(0);
+  expect(JSON.parse(first.stdout.mock.calls[0]![0])).toEqual({
+    bytes: TRACE.length,
+    out,
+  });
+  expect(await readFile(out, "utf-8")).toBe(TRACE);
+  const second = await run();
+  expect(second.code).toBe(2);
+  expect(second.stderr.mock.calls[0]![0]).toContain("already exists");
+});
+
+test("account trace get reports the server's problem", async () => {
+  const result = await execute(
+    ["account", "trace", "get", "a1"],
+    { code: "notFound", message: "Unknown Account a1" },
+    404
+  );
+  expect(result.code).toBe(5);
+  expect(result.stdout).not.toHaveBeenCalled();
+  expect(result.stderr.mock.calls[0]![0]).toBe("notFound: Unknown Account a1");
+});
+
 test("save-profile prints the secret once and persists only when requested", async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "cubby-command-"));
   directories.push(directory);

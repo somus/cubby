@@ -12,6 +12,8 @@ import {
 } from "cloudflare:test";
 import { describe, expect, test } from "vitest";
 
+import { internalContext } from "../../src/contracts";
+import type { AccountRpc } from "../../src/contracts";
 import type { Env } from "../../src/env";
 import worker from "../../src/index";
 import { runDirectoryAlarm } from "./alarms";
@@ -129,6 +131,45 @@ const createAda = () =>
     },
     method: "POST",
   });
+
+/** The Identities of an Account as a User with a Grant there sees them, a JMAP use of it. */
+const identitiesOf = async (auth: string, accountId: string) => {
+  const response = await fetchWorker("/jmap/api", {
+    body: JSON.stringify({
+      methodCalls: [["Identity/get", { accountId }, "i"]],
+      using: [...USING, "urn:ietf:params:jmap:submission"],
+    }),
+    cf: { colo: "CDG", continent: "EU" },
+    headers: { authorization: auth, "content-type": "application/json" },
+    method: "POST",
+  });
+  const { methodResponses } = (await response.json()) as {
+    methodResponses: [string, { list: { email: string; name: string }[] }][];
+  };
+  return methodResponses[0]?.[1].list.map(({ email, name }) => ({
+    email,
+    name,
+  }));
+};
+
+/** A Shared Account and a new User with a member Grant on it. */
+const sharedWithMember = async (name: string, local: string) => {
+  const shared = await admin("POST", "/admin/accounts", { name });
+  expect(shared.status).toBe(201);
+  const accountId = (shared.body as { id: string }).id;
+  const member = await newUser(local);
+  const users = (await admin("GET", "/admin/users")).body as unknown as {
+    id: string;
+    personalAccountId: string;
+  }[];
+  const grant = await admin("POST", "/admin/grants", {
+    accountId,
+    role: "member",
+    userId: users.find((row) => row.personalAccountId === member.accountId)?.id,
+  });
+  expect(grant.status).toBe(201);
+  return { accountId, member };
+};
 
 describe("Account placement", () => {
   test("setup, admin creation and Directory jobs create no Account object", async () => {
@@ -505,5 +546,79 @@ describe("Account placement", () => {
       continent: null,
       via: "admin",
     });
+  });
+
+  test("a Shared Account first used after its Addresses were added starts with the first as its Identity", async () => {
+    const { accountId, member } = await sharedWithMember(
+      "Support Desk",
+      "desk-member"
+    );
+    for (const address of ["support@example.test", "help@example.test"]) {
+      expect(
+        (await admin("POST", "/admin/addresses", { accountId, address })).status
+      ).toBe(201);
+    }
+    // The outbox drains while the Account is unused: its rows reach no object.
+    await runDirectoryAlarm(directoryStub());
+    expect(await objectExists(accountId)).toBe(false);
+    const expected = [{ email: "support@example.test", name: "Support Desk" }];
+    expect(await identitiesOf(member.auth, accountId)).toEqual(expected);
+    await runDirectoryAlarm(directoryStub());
+    expect(await identitiesOf(member.auth, accountId)).toEqual(expected);
+  });
+
+  test("an Address added to a used Shared Account with no Identity makes one, once", async () => {
+    const { accountId, member } = await sharedWithMember(
+      "Sales",
+      "sales-member"
+    );
+    // Used before it has an Address: it starts with no Identity.
+    expect(await identitiesOf(member.auth, accountId)).toEqual([]);
+    expect(
+      (
+        await admin("POST", "/admin/addresses", {
+          accountId,
+          address: "sales@example.test",
+        })
+      ).status
+    ).toBe(201);
+    await runDirectoryAlarm(directoryStub());
+    const expected = [{ email: "sales@example.test", name: "Sales" }];
+    expect(await identitiesOf(member.auth, accountId)).toEqual(expected);
+    // An outbox row retried after the Account committed it adds none.
+    const account = bindings.ACCOUNT.get(
+      bindings.ACCOUNT.idFromName(accountId)
+    ) as unknown as AccountRpc;
+    await account.startIdentity(
+      internalContext(bindings.INTERNAL_MARKER, "retried-row", null),
+      { email: "sales@example.test", name: "Sales" }
+    );
+    // Nor does a second Address.
+    expect(
+      (
+        await admin("POST", "/admin/addresses", {
+          accountId,
+          address: "orders@example.test",
+        })
+      ).status
+    ).toBe(201);
+    await runDirectoryAlarm(directoryStub());
+    expect(await identitiesOf(member.auth, accountId)).toEqual(expected);
+  });
+
+  test("an Address added to a used Personal Account makes no Identity", async () => {
+    const user = await newUser("personal-alias");
+    const owner = [{ email: "personal-alias@example.test", name: "" }];
+    expect(await identitiesOf(user.auth, user.accountId)).toEqual(owner);
+    expect(
+      (
+        await admin("POST", "/admin/addresses", {
+          accountId: user.accountId,
+          address: "alias@example.test",
+        })
+      ).status
+    ).toBe(201);
+    await runDirectoryAlarm(directoryStub());
+    expect(await identitiesOf(user.auth, user.accountId)).toEqual(owner);
   });
 });

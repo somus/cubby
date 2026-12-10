@@ -39,6 +39,8 @@ export type FetchItem =
         | "EMAILID"
         | "THREADID";
     }
+  /** RFC 8970; `lazy` is the LAZY modifier. */
+  | { kind: "PREVIEW"; lazy: boolean }
   | { kind: "BODY[]"; section: Section; peek: boolean; partial: Partial | null }
   | { kind: "BINARY"; part: number[]; peek: boolean; partial: Partial | null }
   | { kind: "BINARY.SIZE"; part: number[] };

@@ -25,6 +25,11 @@ export interface AdminEffects {
   /** Delete Identities using the Address from its former Account. */
   removedAddresses?: { accountId: string; address: string }[];
   /**
+   * An Address added to a Shared Account: the Account makes it its first Identity if it has none
+   * (ADR 0067).
+   */
+  sharedAddresses?: { accountId: string; address: string }[];
+  /**
    * Sync the Address rules of these Domains routed by rules (ADR 0017,
    * docs/adr/0017-subdomain-domains-route-by-address-rules.md).
    */
@@ -60,6 +65,7 @@ type OutboxRow =
   | { kind: "revokeGrant"; accountId: string; userId: string; at: number }
   | { kind: "newGrant"; accountId: string; userId: string; at: number }
   | { kind: "removeIdentities"; accountId: string; address: string }
+  | { kind: "startIdentity"; accountId: string; address: string }
   | { kind: "routingRules"; domainId: string }
   | { kind: "forgetSharee"; accountId: string; principalId: string }
   | {
@@ -83,6 +89,8 @@ export interface OutboxHandlers {
   /** `at` is when the Grant was created, in epoch ms. */
   newGrant: (accountId: string, userId: string, at: number) => Promise<void>;
   removeIdentities: (accountId: string, address: string) => Promise<void>;
+  /** Makes the Address a Shared Account's first Identity, unless it has one (ADR 0067). */
+  startIdentity: (accountId: string, address: string) => Promise<void>;
   /** Syncs the Domain's Address rules with its Addresses as they are when the row drains. */
   routingRules: (domainId: string) => Promise<void>;
   forgetSharee: (accountId: string, principalId: string) => Promise<void>;
@@ -123,6 +131,13 @@ const rowsOf = (effects: AdminEffects, at: number): OutboxRow[] => {
         accountId,
         address,
         kind: "removeIdentities",
+      })
+    ),
+    ...(effects.sharedAddresses ?? []).map(
+      ({ accountId, address }): OutboxRow => ({
+        accountId,
+        address,
+        kind: "startIdentity",
       })
     ),
     ...[...new Set(effects.routingDomainIds)].map((domainId): OutboxRow => ({
@@ -236,6 +251,9 @@ const run = (handlers: OutboxHandlers, row: OutboxRow): Promise<void> => {
     }
     case "leftShares": {
       return handlers.leftShares(row.accountId, row.userId, row.gone, row.at);
+    }
+    case "startIdentity": {
+      return handlers.startIdentity(row.accountId, row.address);
     }
     default: {
       return handlers.removeIdentities(row.accountId, row.address);

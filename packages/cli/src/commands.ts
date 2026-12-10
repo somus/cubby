@@ -169,6 +169,8 @@ interface Session {
   profile: ResolvedProfile;
 }
 type Operation = (values: Values) => Promise<Result<unknown, CliProblem>>;
+/** What a command answers when it wrote its own output to stdout, which `report` then leaves alone. */
+const PRINTED = Symbol("printed");
 /** A line for stderr after a command succeeded, or null for none. */
 type Notice = (values: Values, value: unknown) => string | null;
 
@@ -231,6 +233,25 @@ const commandHelp = async (
  * `--password-stdin` is the better source; there is no password flag for the same reason.
  */
 const IMPORT_PASSWORD_ENV = "CUBBY_IMPORT_PASSWORD";
+
+/**
+ * Writes a file only the owner can read (0600), never replacing one (`wx`); answers why it could
+ * not, or null.
+ */
+const writeNewFile = async (
+  out: string,
+  data: string
+): Promise<string | null> => {
+  try {
+    await writeFile(out, data, { flag: "wx", mode: 0o600 });
+    return null;
+  } catch (error) {
+    const { code, message } = error as NodeJS.ErrnoException;
+    return code === "EEXIST"
+      ? `${out} already exists; it is never replaced`
+      : `Cannot create ${out}: ${code ?? message}`;
+  }
+};
 
 // oxlint-disable-next-line complexity -- argument dispatch and command registration share one invocation scope
 export const runCli = async (
@@ -320,7 +341,7 @@ export const runCli = async (
           ? JSON.stringify(result.error)
           : `${result.error.code}: ${result.error.message}${result.error.details === undefined ? "" : `\n${formatOutput(result.error.details)}`}`
       );
-    } else {
+    } else if (result.value !== PRINTED) {
       stdout(formatOutput(result.value, json));
     }
   };
@@ -1192,18 +1213,11 @@ export const runCli = async (
       return Result.err(invalid("--password-stdin read an empty password"));
     }
     const out = s(values, "out");
-    // `wx`: never replace a file, which may be another profile holding a password.
-    const failure = await writeFile(
+    // A profile embeds a password, and the file it would replace may be another profile.
+    const failure = await writeNewFile(
       out,
-      mobileconfig({ address, hosts, password }),
-      { flag: "wx", mode: 0o600 }
-    )
-      .then(() => null)
-      .catch((error: NodeJS.ErrnoException) =>
-        error.code === "EEXIST"
-          ? `${out} already exists; it is never replaced`
-          : `Cannot create ${out}: ${error.code ?? error.message}`
-      );
+      mobileconfig({ address, hosts, password })
+    );
     if (failure !== null) {
       return Result.err(invalid(failure));
     }
@@ -1421,14 +1435,44 @@ export const runCli = async (
           },
           (values) => restoreCommand(values)
         ),
-        trace: group(
-          Object.fromEntries(
+        suspend: accountAction("suspend"),
+        trace: group({
+          ...Object.fromEntries(
             ["on", "off"].map((mode) => [
               mode,
               accountAction("trace", {}, () => ({ enabled: mode === "on" })),
             ])
-          )
-        ),
+          ),
+          get: command(
+            "Download a UTC day's message trace (--date YYYY-MM-DD, today by default) as NDJSON, to stdout or into --out, a new file",
+            { ...id, date: optional(date), out: optional() },
+            async (values) => {
+              const trace = await request({
+                accept: "application/x-ndjson",
+                method: "GET",
+                path: `/admin/accounts/${encoded(values)}/trace`,
+                query: { date: values.date as string | undefined },
+              });
+              if (trace.isErr()) {
+                return trace;
+              }
+              const body = trace.value as string;
+              if (values.out === undefined) {
+                // stdout ends each write with a newline, as every line of the trace ends.
+                if (body) {
+                  stdout(body.replace(/\n$/u, ""));
+                }
+                return Result.ok(PRINTED);
+              }
+              const out = s(values, "out");
+              // A trace records an Account's activity.
+              const failure = await writeNewFile(out, body);
+              return failure === null
+                ? Result.ok({ bytes: Buffer.byteLength(body), out })
+                : Result.err(invalid(failure));
+            }
+          ),
+        }),
         undelete: accountAction("undelete"),
         unhold: accountAction("unhold"),
         unsuspend: accountAction(
@@ -1790,6 +1834,31 @@ export const runCli = async (
           ),
         },
       },
+      "object-share": group({
+        delete: http(
+          "Revoke an Object share (a Mailbox, Calendar or Address book shared with another User) and tell the sharee; --principal-id is the sharee's Personal Account id",
+          {
+            ...account,
+            kind: field(z.enum(["AddressBook", "Calendar", "Mailbox"])),
+            "object-id": { ...field(), target: "objectId" },
+            "principal-id": { ...field(), target: "principalId" },
+          },
+          (values) => ({
+            method: "DELETE",
+            path: `/admin/object-shares/${encoded(values, "account-id")}`,
+            query: {
+              kind: s(values, "kind"),
+              objectId: s(values, "object-id"),
+              principalId: s(values, "principal-id"),
+            },
+          })
+        ),
+        list: http("List an Account's Object shares", account, (values) => ({
+          method: "GET",
+          path: "/admin/object-shares",
+          query: { accountId: s(values, "account-id") },
+        })),
+      }),
       share: group({
         delete: http("Delete Share", { ...id, ...account }, (values) => ({
           method: "DELETE",

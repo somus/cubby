@@ -6,6 +6,27 @@ Before 1.0, a minor version may break compatibility.
 
 ## [Unreleased]
 
+- MCP's `send_email` tells the agent a send can be cancelled while its `undoStatus` is `pending`, when the Account
+  has an undo window, where it said every send was final.
+- `cubby object-share list --account-id <id>` lists an Account's Object shares, and `cubby object-share delete
+  --account-id <id> --kind <Mailbox|Calendar|AddressBook> --object-id <id> --principal-id <id>` revokes one and tells
+  the sharee, through `/admin/object-shares`, for the Operator.
+- `cubby account trace get <id> [--date YYYY-MM-DD] [--out <file>]` downloads a UTC day's message trace (today by
+  default) as NDJSON, to stdout or into a new file it never replaces.
+- The Operator can suspend an Account's sending by hand: `cubby account suspend <id>` (`POST
+  /admin/accounts/:id/suspend`) sets `sendingSuspended` with the reason `operator`, audited as `suspend`, and the
+  Account refuses new sends and cancels its queued ones as it does after a bounce or complaint trigger. `cubby account
+  unsuspend` lifts it.
+- IMAP offers PREVIEW (RFC 8970): FETCH PREVIEW, with `(LAZY)` or without, answers the same preview as JMAP's Email
+  `preview`, up to 256 characters of the body text, `""` for a message with none, so a client lists messages with
+  their first lines without fetching bodies. It reads no body and sets no `\Seen`.
+- A Shared Account can send as soon as it has an Address: adding an Address to a Shared Account that has no Identity
+  (`cubby address create`, `POST /admin/addresses`, or moving one in) also makes one, that Address named with the
+  Account's display name (ADR 0067). A Shared Account first used after its Addresses were added starts with its earliest.
+  An admin may rename or delete it; a Shared Account that has any Identity gets none. Personal Accounts are unchanged.
+  A Shared Account already used with Addresses and no Identity still needs one made with Identity/set or `cubby identity
+  create`.
+
 ## [0.4.0] - 2026-12-10
 
 - A send-only app password can send over HTTP: `POST /submit` takes one raw message (`Content-Type:

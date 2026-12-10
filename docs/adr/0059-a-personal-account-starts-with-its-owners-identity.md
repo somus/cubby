@@ -1,6 +1,6 @@
 # A Personal Account starts with its owner's Identity, made at its first use
 
-Status: Accepted (decided 2026-11-27)
+Status: Accepted, amended by ADR 0067 (decided 2026-11-27)
 
 Decided 2026-11-27 by the owner.
 
@@ -15,7 +15,9 @@ Durable Object, which nothing the Directory does creates (ADR 0013), so it canno
 
 - **Every Personal Account starts with one Identity**: the owner's Primary Address, named with their display name
   (empty when they have none, as Identity/set leaves it). Every User kind, agents included. A Shared Account starts
-  with none.
+  with none. Amended 2026-12-10 by [ADR 0067](0067-a-shared-accounts-first-address-makes-its-first-identity.md): an
+  Address added to a Shared Account with no Identity makes one, and a Shared Account first used with an Address starts
+  with its earliest.
 - **It is made at the Account's first use.** `accountPlaced` returns it with the settings snapshot, from the
   Directory as it is then, and the Account writes it in the transaction that applies those settings and records its
   placement. That record is what marks the first use done, so a first use that fails before it commits runs again

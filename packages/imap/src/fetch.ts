@@ -264,11 +264,13 @@ export interface FetchedMessage {
   envelope?: ImapEnvelope;
   /** For BODY and BODYSTRUCTURE: the root with its IMAP fields. */
   structure?: BodyPart;
+  /** For PREVIEW: the Email's stored preview, at most 256 characters, "" when it has no text. */
+  preview?: string;
 }
 
 /**
  * Writes `item` and its value when it comes whole from the row (ENVELOPE, BODY, BODYSTRUCTURE,
- * RFC822.SIZE, INTERNALDATE) and returns true; returns false for any other item. Throws when the
+ * RFC822.SIZE, INTERNALDATE, PREVIEW) and returns true; returns false for any other item. Throws when the
  * value it needs was not given, which is the caller's bug.
  */
 export const writeFetchItem = (
@@ -300,6 +302,11 @@ export const writeFetchItem = (
     case "BODYSTRUCTURE": {
       w.atom(item.kind);
       writeBody(w, need(message.structure), item.kind === "BODYSTRUCTURE");
+      return true;
+    }
+    case "PREVIEW": {
+      // Every message has its preview stored, so LAZY never needs NIL (RFC 8970 §3.2).
+      w.atom(item.kind).string(need(message.preview));
       return true;
     }
     default: {

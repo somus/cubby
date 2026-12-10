@@ -876,6 +876,16 @@ const newUserInput = (
     : (routingRefusal(store, input.address) ?? input);
 };
 
+/** An Address that reached a Shared Account, which may make it its first Identity (ADR 0067). */
+const sharedAddresses = (
+  store: DirectoryStore,
+  accountId: string,
+  address: string
+): { accountId: string; address: string }[] =>
+  store.getAccount(accountId).unwrapOr(null)?.kind === "shared"
+    ? [{ accountId, address }]
+    : [];
+
 /** `POST /admin/addresses`. */
 const createAddress = (
   store: DirectoryStore,
@@ -910,6 +920,7 @@ const createAddress = (
       })),
     (value) => ({
       affectedAccountIds: [value.accountId],
+      sharedAddresses: sharedAddresses(store, value.accountId, value.address),
       ...routingEffects(store, value.domainId),
     })
   );
@@ -2211,6 +2222,33 @@ const action = async (
         );
         break;
       }
+      case "suspend": {
+        result = accountWrite(() => {
+          const before = store.getAccount(id);
+          if (before.isErr()) {
+            return Result.err(before.error);
+          }
+          // An Account already suspended keeps its own time and reason. The Account refuses sends
+          // while its settings say so; only an unsuspend, raising unsuspendSeq, lifts it.
+          if (before.value.settings.sendingSuspended !== true) {
+            const settings = store.setAccountSettings(id, {
+              sendingSuspended: true,
+              suspendedAt: Date.now(),
+              suspensionReason: "operator",
+            });
+            if (settings.isErr()) {
+              return Result.err(settings.error);
+            }
+          }
+          const after = unwrap(store.getAccount(id));
+          return Result.ok({
+            after: json(after),
+            before: json(before.value),
+            value: after,
+          });
+        });
+        break;
+      }
       case "unsuspend": {
         result = accountWrite(() => {
           const before = store.getAccount(id);
@@ -2278,6 +2316,10 @@ const action = async (
                   address: value.address.address,
                 },
               ],
+        sharedAddresses:
+          value.fromAccountId === accountId
+            ? []
+            : sharedAddresses(store, accountId, value.address.address),
       })
     );
     return result.isErr()

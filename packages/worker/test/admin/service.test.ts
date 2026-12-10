@@ -452,6 +452,12 @@ describe("admin authorization and writes", () => {
         address: "moved@example.com",
         kind: "removeIdentities",
       }),
+      // The Shared Account it moved to may make it its first Identity (ADR 0067).
+      expect.objectContaining({
+        accountId: team.id,
+        address: "moved@example.com",
+        kind: "startIdentity",
+      }),
     ]);
     // A write that fails rolls its effects back with it.
     const refused = await handleAdmin(
@@ -466,7 +472,7 @@ describe("admin authorization and writes", () => {
       db
     );
     expect(refused.status).toBeGreaterThanOrEqual(400);
-    expect(pendingEffects(db)).toHaveLength(3);
+    expect(pendingEffects(db)).toHaveLength(4);
   });
 
   test("a role change queues no newGrant, and an undelete queues one per restored Grant", async () => {
@@ -1366,6 +1372,46 @@ describe("admin authorization and writes", () => {
     ).toHaveLength(1);
     await unsuspend();
     expect(store.getAccount(accountId).unwrap().settings.unsuspendSeq).toBe(2);
+  });
+
+  test("suspend latches sending suspended, keeps an earlier suspension's reason and pushes it", async () => {
+    const { ctx, db, result, store } = await bootstrap();
+    const accountId = result.account.id;
+    const post = (action: string) =>
+      handleAdmin(
+        store,
+        env,
+        ctx,
+        { action, id: accountId, method: "POST", resource: "accounts" },
+        db
+      );
+    expect((await post("suspend")).status).toBe(200);
+    const suspended = store.getAccount(accountId).unwrap().settings;
+    expect(suspended).toMatchObject({
+      sendingSuspended: true,
+      suspensionReason: "operator",
+    });
+    expect(settingsSnapshot(store, accountId)).toMatchObject({
+      sendingSuspended: true,
+      unsuspendSeq: 0,
+    });
+    expect(pendingEffects(db)).toContainEqual(
+      expect.objectContaining({ accountId, kind: "settings" })
+    );
+    expect(
+      store.listAudit({ action: "suspend", resourceId: accountId })
+    ).toEqual([expect.objectContaining({ actorUserId: ctx.userId })]);
+
+    // A second suspend answers the Account as it is.
+    expect((await post("suspend")).status).toBe(200);
+    expect(store.getAccount(accountId).unwrap().settings).toEqual(suspended);
+
+    // Only an unsuspend lifts it, raising the sequence the Account compares.
+    expect((await post("unsuspend")).status).toBe(200);
+    expect(settingsSnapshot(store, accountId)).toMatchObject({
+      sendingSuspended: false,
+      unsuspendSeq: 1,
+    });
   });
 
   test("rejects disabled callers and self-service external identity writes", async () => {

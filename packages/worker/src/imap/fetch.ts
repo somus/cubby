@@ -138,6 +138,7 @@ const extrasFor = (items: readonly FetchItem[]): FetchExtras => {
       items.some((i) => i.kind === "BODY" || i.kind === "BODYSTRUCTURE") ||
       items.some((i) => (binaryItem(i)?.part.length ?? 0) > 0) ||
       bodies.some((b) => !isWhole(b) || b.partial !== null),
+    preview: items.some((i) => i.kind === "PREVIEW"),
   };
 };
 
@@ -555,6 +556,7 @@ const writeMessage = async (
     receivedAt: meta.receivedAt,
     size: meta.size,
     ...(root === undefined ? {} : { structure: root }),
+    ...(meta.preview === undefined ? {} : { preview: meta.preview }),
     ...(items.some((i) => i.kind === "ENVELOPE")
       ? { envelope: await envelopeOf(host, meta, root) }
       : {}),

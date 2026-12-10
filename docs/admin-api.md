@@ -163,7 +163,8 @@ session token; **Boot** is the bootstrap token. The CLI column names the `cubby`
 | `POST` | `/admin/accounts/:id/hold` | Op | `account hold` | 200, Account |
 | `POST` | `/admin/accounts/:id/unhold` | Op | `account unhold` | 200, Account |
 | `POST` | `/admin/accounts/:id/trace` | Op | `account trace on`, `off` | 200, Account |
-| `GET` | `/admin/accounts/:id/trace` | Op | none | 200, a day's trace as `application/x-ndjson` |
+| `GET` | `/admin/accounts/:id/trace` | Op | `account trace get` | 200, a day's trace as `application/x-ndjson` |
+| `POST` | `/admin/accounts/:id/suspend` | Op | `account suspend` | 200, Account |
 | `POST` | `/admin/accounts/:id/unsuspend` | Op | `account unsuspend` | 200, Account |
 | `POST` | `/admin/accounts/:id/import/start` | Op | `account import start` | 201, the Import |
 | `POST` | `/admin/accounts/:id/import/status` | Op | `account import status` | 200, `{imports}` |
@@ -208,8 +209,8 @@ session token; **Boot** is the bootstrap token. The CLI column names the `cubby`
 | `GET` | `/admin/shares` | Admin | `share list` | 200, a JMAP `Share/get` response |
 | `GET` | `/admin/shares/:id` | Admin | none | 200, a JMAP `Share/get` response |
 | `DELETE` | `/admin/shares/:id` | Admin | `share delete` | 200, a JMAP `Share/set` response |
-| `GET` | `/admin/object-shares` | Op | none | 200, `{shares}` |
-| `DELETE` | `/admin/object-shares/:accountId` | Op | none | 200, `{revoked: true}` |
+| `GET` | `/admin/object-shares` | Op | `object-share list` | 200, `{shares}` |
+| `DELETE` | `/admin/object-shares/:accountId` | Op | `object-share delete` | 200, `{revoked: true}` |
 | `GET` | `/admin/settings` | Op | `settings get` | 200, the settings |
 | `PATCH` | `/admin/settings` | Op | `settings patch` | 200, the settings |
 | `GET` | `/admin/audit` | Op | `audit list` | 200, AuditRow[] |
@@ -358,8 +359,8 @@ delays the erasure. The User record stays readable with `disabled: true`.
 refusals of import start, move (an Account never used), restore and backup (an Account never used, 409), backups,
 and the trace download.
 
-`POST /admin/accounts` creates a Shared Account and answers it, 201. It gets no Address and no Grants: add them with
-`POST /admin/addresses` and `POST /admin/grants`.
+`POST /admin/accounts` creates a Shared Account and answers it, 201. It gets no Address, no Identity and no Grants:
+add them with `POST /admin/addresses` (whose first Address becomes its Identity) and `POST /admin/grants`.
 
 #### `POST /admin/accounts` body
 
@@ -417,6 +418,11 @@ by default) as `application/x-ndjson` with `Content-Disposition: attachment`; an
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `date` | string | no | `YYYY-MM-DD`, UTC; today by default |
+
+`POST /admin/accounts/:id/suspend` suspends the Account's sending by hand, as a send budget trigger does: it sets
+`sendingSuspended`, `suspendedAt` and `suspensionReason: "operator"`, and the settings push makes the Account refuse new
+sends and cancel the queued ones. An Account already suspended is answered unchanged, keeping its time and reason. It
+takes no body; only `unsuspend` lifts it.
 
 `POST /admin/accounts/:id/unsuspend` lifts a sending suspension (the send budgets' latch): it clears
 `sendingSuspended`, `suspendedAt` and `suspensionReason` and raises `unsuspendSeq`. With `revokeAppPasswords: true` it
@@ -539,7 +545,10 @@ and `POST /admin/directory/activate` take `into` alone; `POST /admin/directory/f
 | `domainId` | string | no | |
 
 `POST /admin/addresses` adds an Address to an Account, 201. The same refusals as a User's address apply
-(`duplicateAddress`, `routingAddressTooLong`, `routingRuleLimit`, an unknown Domain).
+(`duplicateAddress`, `routingAddressTooLong`, `routingRuleLimit`, an unknown Domain). On a Shared Account that has no
+Identity, the Address also becomes one, named with the Account's `displayName`, when the Account next applies the
+change, or at its first use if it was never used ([ADR 0067](adr/0067-a-shared-accounts-first-address-makes-its-first-identity.md)).
+An Address moved into such an Account does the same.
 
 #### `POST /admin/addresses` body
 
@@ -686,8 +695,8 @@ delete of an unknown id is 404 `notFound` and writes no audit row. **run**
 **Object shares** (`/admin/object-shares`, [ADR 0031](adr/0031-objects-are-shared-per-collection-on-top-of-account-grants.md))
 are a Mailbox, Calendar or Address book shared with another User. `GET /admin/object-shares?accountId=` answers
 `{shares: [...]}` (an Account never used has none). `DELETE /admin/object-shares/:accountId` with `kind`, `objectId`
-and `principalId` in the query revokes one and tells the sharee, `{revoked: true}`; an unknown one is 404. No CLI
-command calls them. **run** (the list, and the 404)
+and `principalId` in the query revokes one and tells the sharee, `{revoked: true}`; an unknown one is 404. `cubby
+object-share list` and `delete` call them. **run** (the list, and the 404)
 
 #### `DELETE /admin/object-shares/:accountId` query
 

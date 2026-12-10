@@ -12,6 +12,7 @@ import {
 } from "@cubby/directory";
 import type {
   AccountRoute,
+  AccountView,
   Db,
   Json,
   ShareEdge,
@@ -1095,16 +1096,27 @@ export class Directory
     if (!settings) {
       return Promise.resolve(null);
     }
-    const owner =
-      row.value.ownerUserId === null
-        ? null
-        : this.store.getUser(row.value.ownerUserId).unwrapOr(null);
     return Promise.resolve({
-      identity: owner
-        ? { email: owner.primaryAddress, name: owner.displayName }
-        : null,
+      identity: this.startingIdentity(row.value),
       settings,
     });
+  }
+
+  /**
+   * The Identity an Account starts with: a Personal Account's owner's (ADR 0059), a Shared
+   * Account's first Address under its display name (ADR 0067), or none for one with no Address.
+   */
+  private startingIdentity(
+    row: AccountView
+  ): { email: string; name: string } | null {
+    if (row.ownerUserId !== null) {
+      const owner = this.store.getUser(row.ownerUserId).unwrapOr(null);
+      return owner
+        ? { email: owner.primaryAddress, name: owner.displayName }
+        : null;
+    }
+    const [first] = this.store.listAddresses({ accountId: row.id });
+    return first ? { email: first.address, name: row.displayName } : null;
   }
 
   accountSettings(
@@ -1446,6 +1458,17 @@ export class Directory
       },
       routingRules: (domainId) =>
         syncDomainRouting(this.store, this.env, domainId),
+      startIdentity: async (accountId, address) => {
+        // An Account not yet used takes it with its first use (`accountPlaced`).
+        const target = this.placedAccount(accountId);
+        const row = this.store.getAccount(accountId);
+        if (target && row.isOk()) {
+          await target.startIdentity(ctx, {
+            email: address,
+            name: row.value.displayName,
+          });
+        }
+      },
       settings: async (accountId) => {
         const settings = settingsSnapshot(this.store, accountId);
         const target = this.placedAccount(accountId);

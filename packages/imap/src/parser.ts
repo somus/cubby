@@ -207,6 +207,9 @@ const SIMPLE_FETCH: ReadonlySet<string> = new Set([
   "THREADID",
 ]);
 
+/** RFC 8970 §6: `preview-mod`. */
+const PREVIEW_MODIFIERS: ReadonlySet<string> = new Set(["LAZY"]);
+
 const FETCH_MACROS: Readonly<Record<string, readonly FetchItem["kind"][]>> = {
   ALL: ["FLAGS", "INTERNALDATE", "RFC822.SIZE", "ENVELOPE"],
   FAST: ["FLAGS", "INTERNALDATE", "RFC822.SIZE"],
@@ -1594,19 +1597,19 @@ export class CommandParser {
   private *fetch(tag: string, uid: boolean): P<Command> {
     const set = yield* this.sequenceSet();
     yield* this.sp();
-    let items: FetchItem[];
-    if (yield* this.isNext(OPEN)) {
-      items = yield* this.list(() => this.fetchItem(null));
-    } else {
-      const name = yield* this.nonEmpty(isNameChar, "fetch attribute");
-      const macro = FETCH_MACROS[name.toUpperCase()];
-      items = macro
-        ? macro.map((kind) => ({ kind }) as FetchItem)
-        : [yield* this.fetchItem(name)];
-    }
+    const listed = yield* this.isNext(OPEN);
+    const items = listed
+      ? yield* this.fetchItems()
+      : yield* this.fetchAttribute();
+    // A lone PREVIEW's own modifiers look like the FETCH's: LAZY tells them apart (RFC 8970 §6).
+    const [first] = items;
+    const preview = !listed && first?.kind === "PREVIEW" ? first : null;
     const modifiers = { changedSince: null as number | null, vanished: false };
     if (yield* this.skip(SP)) {
-      yield* this.list(() => this.fetchModifier(modifiers));
+      yield* this.list(() => this.fetchModifier(modifiers, preview));
+      if (preview?.lazy === true && (yield* this.skip(SP))) {
+        yield* this.list(() => this.fetchModifier(modifiers, null));
+      }
       // RFC 7162 §3.2.6: VANISHED only in UID FETCH, and only with CHANGEDSINCE.
       if (modifiers.vanished && (!uid || modifiers.changedSince === null)) {
         throw new ParseError("VANISHED needs UID FETCH and CHANGEDSINCE");
@@ -1615,12 +1618,23 @@ export class CommandParser {
     return { ...modifiers, items, name: "FETCH", set, tag, uid };
   }
 
-  private *fetchModifier(modifiers: {
-    changedSince: number | null;
-    vanished: boolean;
-  }): P<null> {
+  /** One fetch attribute or macro, not in parentheses. */
+  private *fetchAttribute(): P<FetchItem[]> {
+    const name = yield* this.nonEmpty(isNameChar, "fetch attribute");
+    const macro = FETCH_MACROS[name.toUpperCase()];
+    return macro
+      ? macro.map((kind) => ({ kind }) as FetchItem)
+      : [yield* this.fetchItem(name)];
+  }
+
+  private *fetchModifier(
+    modifiers: { changedSince: number | null; vanished: boolean },
+    preview: (FetchItem & { kind: "PREVIEW" }) | null
+  ): P<null> {
     const modifier = yield* this.upperAtom();
-    if (modifier === "CHANGEDSINCE") {
+    if (modifier === "LAZY" && preview !== null) {
+      preview.lazy = true;
+    } else if (modifier === "CHANGEDSINCE") {
       yield* this.sp();
       modifiers.changedSince = yield* this.modseq(false);
     } else if (modifier === "VANISHED") {
@@ -1638,10 +1652,33 @@ export class CommandParser {
     if (yield* this.isNext(LBRACKET)) {
       return yield* this.sectionItem(name);
     }
+    if (name === "PREVIEW") {
+      return { kind: name, lazy: false };
+    }
     if (!SIMPLE_FETCH.has(name)) {
       throw new ParseError("Unknown fetch attribute");
     }
     return { kind: name } as FetchItem;
+  }
+
+  /** A parenthesised list of fetch attributes; PREVIEW may be followed by its modifiers. */
+  private *fetchItems(): P<FetchItem[]> {
+    yield* this.expect(OPEN, "(");
+    this.enter();
+    const items: FetchItem[] = [];
+    let more = true;
+    while (more) {
+      const item = yield* this.fetchItem(null);
+      items.push(item);
+      more = yield* this.separator();
+      if (more && item.kind === "PREVIEW" && (yield* this.isNext(OPEN))) {
+        yield* this.atomList(PREVIEW_MODIFIERS, "PREVIEW modifier", false);
+        item.lazy = true;
+        more = yield* this.separator();
+      }
+    }
+    this.leave();
+    return items;
   }
 
   /** BODY[...], BODY.PEEK[...], BINARY[...], BINARY.PEEK[...] or BINARY.SIZE[...]. */

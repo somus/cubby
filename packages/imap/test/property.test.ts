@@ -25,6 +25,8 @@ const CORPUS = [
   "a UID STORE 1,3 (UNCHANGEDSINCE 7) +FLAGS.SILENT (\\Deleted foo)\r\n",
   "a AUTHENTICATE PLAIN\r\ndGVzdA==\r\n",
   'a ID ("name" "x")\r\n',
+  "a FETCH 1:4 (ENVELOPE PREVIEW (LAZY) UID)\r\n",
+  "a UID FETCH 1 PREVIEW (LAZY) (CHANGEDSINCE 3)\r\n",
   "a STATUS x (MESSAGES SIZE)\r\n",
 ];
 
@@ -179,6 +181,7 @@ describe("hostile input", () => {
       (n) => `a LOGIN ${"{0+}\r\n ".repeat(n)}\r\n`,
       (n) => `a BOGUS {0+}\r\n`.repeat(n),
       (n) => `a FETCH 1 (${"BODY[1.2.3.HEADER.FIELDS (A B)] ".repeat(n)})\r\n`,
+      (n) => `a FETCH 1 (${"PREVIEW (LAZY LAZY) ".repeat(n)}UID)\r\n`,
       (n) => `a STORE ${"1:*,".repeat(n)}1 FLAGS x\r\n`,
       (n) => `a LOGIN "${"\\\\".repeat(n)}" x\r\n`,
       (n) => `a STORE 1 FLAGS (${"a ".repeat(n)}a)\r\n`,
