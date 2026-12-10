@@ -44,6 +44,7 @@ const loggedIn = async (
   const { client, transport } = memoryTransport(output ? { output } : {});
   const session = new ImapSession(transport, {
     aclTarget: () => Promise.resolve(null),
+    grantHolders: () => Promise.resolve([]),
     appendLimit: 25_000_000,
     enabled: () => Promise.resolve(true),
     limitedDelayMs: 0,

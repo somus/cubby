@@ -278,6 +278,7 @@ const wrappedSession = async (who: Login, intercept: Intercept) => {
     accountNames: (caller) =>
       directory(bindings).imapAccountNames(ctx, caller.userId),
     aclTarget: () => Promise.resolve(null),
+    grantHolders: () => Promise.resolve([]),
     appendLimit: 25_000_000,
     bucket: bindings.MAIL,
     mapBudget: 32 * 1024 * 1024,

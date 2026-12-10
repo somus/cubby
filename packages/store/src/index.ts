@@ -298,6 +298,7 @@ export {
   intersect,
   type Letters,
   MAILBOX_RIGHTS,
+  MAILBOX_SHARE_LETTERS,
   type MailboxRights,
   mailboxLetters,
   mailboxRights,

@@ -1,6 +1,13 @@
 // What the session prints for RFC 4314's ACL reads and RFC 9208's QUOTA (ADR 0038): rights are the
 // letters of `rights.ts` (ADR 0031), with RFC 4314 §2.1.1's virtual `c` and `d` for older clients.
-import { roleLetters } from "@cubby/store";
+import type { Role } from "@cubby/model";
+import {
+  intersect,
+  MAILBOX_SHARE_LETTERS,
+  minus,
+  roleLetters,
+  union,
+} from "@cubby/store";
 
 /** Rights as MYRIGHTS and ACL print them: with `c` beside `k` or `x`, and `d` beside `t` or `e`. */
 export const aclRights = (letters: string): string =>
@@ -10,6 +17,22 @@ export const aclRights = (letters: string): string =>
 export const ownerRights = (hasRole: boolean): string => {
   const letters = roleLetters("admin");
   return hasRole ? letters.replace("x", "") : letters;
+};
+
+/**
+ * A Grant holder's rights on a Mailbox as their MYRIGHTS shows them (ADR 0069): their Role's letters
+ * with those of any Mailbox share they hold there (ADR 0031), but `x` on a role Mailbox (M3).
+ */
+export const grantRights = (
+  role: Role,
+  shared: string,
+  hasRole: boolean
+): string => {
+  const held = union(
+    roleLetters(role),
+    intersect(shared, MAILBOX_SHARE_LETTERS)
+  );
+  return hasRole ? minus(held, "x") : held;
 };
 
 /** Whether no share names an identifier: `anyone`, a negative right, or the Account's owner. */

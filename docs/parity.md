@@ -42,14 +42,14 @@ counted in the Totals.
 
 | Permission | JMAP | IMAP/SMTP | MCP tools it opens | DAV |
 |---|---|---|---|---|
-| `read` | every read, and its own PushSubscriptions | LIST, SELECT, FETCH, SEARCH, STATUS, MYRIGHTS | `list_mailboxes`, `search_emails`, `read_email`, `download_blob` | every read |
+| `read` | every read, and its own PushSubscriptions | LIST, SELECT, FETCH, SEARCH, STATUS, MYRIGHTS | `list_mailboxes`, `search_emails`, `read_email`, `download_blob`, `list_grants` | every read |
 | `mail:organise` | `Email/set` update (moves, Trash included, and keywords), `isSubscribed`, notification dismissal | STORE, COPY and MOVE within an Account, SUBSCRIBE | `update_emails` | none |
 | `mail:compose` | `Email/set` create, `Email/import`, `Email/copy`, uploads | APPEND, COPY or MOVE into another Account | `upload_blob` | none |
 | `mail:destroy` | `Email/set` destroy, `onSuccessDestroyEmail`, a Submission's destroy, `onDestroyRemoveEmails` | EXPUNGE, MOVE out of an Account, DELETE of a Mailbox holding Emails | none (`jmap_request`) | none |
 | `mail:send` | `EmailSubmission/set`, `MDN/send`, `sendSchedulingMessages` | SMTP MAIL, `POST /submit` | `send_email`, with `mail:compose` and `mail:organise` | a CalDAV write that schedules |
 | `contacts:write` | Contacts' writes, uploads | n/a | `upload_blob` | CardDAV writes |
 | `calendars:write` | Calendars' writes, uploads | n/a | `upload_blob` | CalDAV writes |
-| `manage` | Mailbox create, rename, destroy and `shareWith`, a collection's `shareWith`, Identities, Share links, `Import/set`, `Principal/set`, Sieve and vacation (with `mail:send`) | CREATE, RENAME, DELETE, GETACL, LISTRIGHTS, SETACL | none (`jmap_request`) | none |
+| `manage` | Mailbox create, rename, destroy and `shareWith`, a collection's `shareWith`, Identities, Share links, `Import/set`, `Principal/set`, `Grant/set`, Sieve and vacation (with `mail:send`) | CREATE, RENAME, DELETE, GETACL, LISTRIGHTS, SETACL | `set_grant` | none |
 
 `cubby mcp` offers only the tools a password's Permissions cover ([mcp.md](mcp.md#what-each-tool-needs)); `session`
 and `jmap_request` always. The CLI's admin commands refuse a restricted password, as any scoped one; its JMAP
@@ -185,8 +185,8 @@ commands (`account export`, the imports, `identity`) get what JMAP gives it.
 
 | Function | JMAP | IMAP/SMTP | CLI | MCP | DAV | Evidence |
 |---|---|---|---|---|---|---|
-| Give, change or revoke a Grant on an Account | no | n/a (25) | yes (26) | no | no | `cubby grant create`, `patch`, `delete` (`/admin/grants`); `shareWith` lists no Grant (`jmap` SH9) |
-| List who holds Grants on an Account | no | no | yes (26) | no | no | `cubby grant list`; GETACL never lists a Grant (`imap` A1) |
+| Give, change or revoke a Grant on an Account | yes | n/a (25) | yes (26) | yes | no | `Grant/set` (`jmap` GR3); MCP `set_grant`; `cubby grant create`, `patch`, `delete` (`/admin/grants`); `shareWith` lists no Grant (`jmap` SH9) |
+| List who holds Grants on an Account | yes | partial (25) | yes (26) | yes | no | `Grant/get` (`jmap` GR1); MCP `list_grants`; GETACL lists Grant holders (`imap` A1); `cubby grant list` |
 | Share a Mailbox with a User, change or revoke it | yes | yes (27) | no | yes (J) | n/a | `Mailbox` `shareWith` (`jmap` M10, M12); SETACL, DELETEACL (`imap` A3) |
 | Share a Calendar or Address book | yes | n/a | no | yes (J) | no | `shareWith` (`jmap` K1, CAL1); `caldav` D3, `carddav` D5 |
 | See the shares on a collection | yes | yes (28) | partial (29) | yes (J) | no | `shareWith`; GETACL, LISTRIGHTS (`imap` A1, A2); `cubby object-share list` |
@@ -200,7 +200,9 @@ commands (`account export`, the imports, `identity`) get what JMAP gives it.
 | Own `$seen` and subscriptions in a shared Account | yes | yes | n/a | yes | n/a | `jmap` E9, M8, M9; IMAP `\Seen`, SUBSCRIBE ([ADR 0024](adr/0024-per-user-seen-overlay.md)) |
 
 25. An IMAP ACL names one Mailbox; a Grant is the whole Account and SETACL cannot change it
-    ([ADR 0038](adr/0038-imap-names-namespaces-labels-flattened-shares-and-slashes.md)).
+    ([ADR 0038](adr/0038-imap-names-namespaces-labels-flattened-shares-and-slashes.md)). GETACL lists the Grant holders
+    with the Mailbox's ACL, read only, but needs `a`, so only an admin sees them
+    ([ADR 0069](adr/0069-grants-are-a-jmap-type-of-their-own.md)).
 26. The Operator, or an admin of the Account by Grant; a scoped app password is refused the admin API.
 27. A share whose sharee the caller cannot see is not removed over IMAP (`imap` A3, [ADR
     0057](adr/0057-mailbox-shares-write-through-their-letters.md) D12); JMAP removes it.
@@ -242,7 +244,7 @@ Protocols do not carry these; the admin HTTP API ([admin-api.md](admin-api.md)) 
 | Users: create, read, patch, delete | yes | yes | no | `cubby user`; `/admin/users` |
 | Accounts: create, read, patch, delete, undelete | yes | yes | no | `cubby account`; `/admin/accounts` |
 | Addresses: create, move, delete | yes | yes | no | `cubby address`; `/admin/addresses` (list for Account admins too) |
-| Grants | yes | yes | no | `cubby grant`; `/admin/grants` (Account admins too) |
+| Grants | yes | yes | yes | `cubby grant`; `/admin/grants` (Account admins too); `list_grants`, `set_grant` over `Grant/*` as a member or admin |
 | Object shares across the server: list, revoke | yes | yes | no | `cubby object-share list`, `delete`; `/admin/object-shares` (`packages/worker/src/admin/object-shares.ts`) |
 | Share links: list, delete | yes | yes | yes (J) | `cubby share`; `/admin/shares`; `Share/set` as a member |
 | App passwords of any User | yes | yes | no | `cubby app-password`; `/admin/app-passwords` |
@@ -270,15 +272,16 @@ Protocols do not carry these; the admin HTTP API ([admin-api.md](admin-api.md)) 
 
 | Route | yes | partial | no | n/a | unknown |
 |---|---|---|---|---|---|
-| JMAP | 55 | 2 | 4 | 0 | 0 |
-| IMAP/SMTP | 27 | 4 | 8 | 11 | 0 |
+| JMAP | 57 | 2 | 2 | 0 | 0 |
+| IMAP/SMTP | 27 | 5 | 7 | 11 | 0 |
 | CLI | 7 | 13 | 40 | 1 | 0 |
-| MCP | 48 | 8 | 5 | 0 | 0 |
+| MCP | 50 | 8 | 3 | 0 | 0 |
 | CalDAV and CardDAV | 10 | 2 | 10 | 9 | 0 |
 
-The user-facing tables only, 61 rows; `yes (J)` counts as yes. Of MCP's 48, 14 are typed tools and 34 are
+The user-facing tables only, 61 rows; `yes (J)` counts as yes. Of MCP's 50, 16 are typed tools and 34 are
 `jmap_request`. In the Operator table the CLI has 25 yes and 1 partial; the admin API 22 yes, 1 partial and 3
-n/a; MCP 2 yes (J), both through methods any Account member has.
+n/a; MCP 1 yes, Grants through `list_grants` and `set_grant` as a member or admin, and 2 yes (J), both through methods
+any Account member has.
 
 # Part 2. Shared mailboxes today
 
@@ -324,16 +327,18 @@ Making one. The Operator creates the Shared Account (`cubby account create`) and
 and gives Grants (`cubby grant create`). Its first Address becomes its first Identity, named with the Account's display
 name ([ADR 0067](adr/0067-a-shared-accounts-first-address-makes-its-first-identity.md)), so its members can send at
 once. An admin of it renames that Identity or adds others (`Identity/set`, or `cubby identity create --account-id`) and
-gives further Grants through the CLI.
+gives further Grants through JMAP's `Grant/set`, MCP's `set_grant` or the CLI; every member lists them with
+`Grant/get` ([ADR 0069](adr/0069-grants-are-a-jmap-type-of-their-own.md)).
 
 ## What stops them being first class
 
 1. **Only the Operator can create one, and only from the CLI or the admin API.** Account and Address creation need the
    Operator (`authorize`): an Account admin may list Addresses but not add one, though CONTEXT.md's Role and ADR 0001
    say admins manage Addresses. No JMAP, IMAP or MCP route creates an Account.
-2. **Grants live outside every mail protocol.** Who may use a Shared Account is set and listed only through
-   `/admin/grants`. A JMAP client such as Bulwark cannot show or change its members, `shareWith` lists no Grants
-   (`jmap` SH9), GETACL lists none (`imap` A1), and an MCP agent cannot see them.
+2. **Grants are Cubby's own JMAP type.** Every member lists a Shared Account's Grants with `Grant/get` and its admin
+   changes them with `Grant/set` (`jmap` GR1 to GR3; MCP `list_grants`, `set_grant`), but only a client that speaks
+   `urn:cubby:ext:grants` shows them: Bulwark's sharing dialog reads `shareWith`, which lists no Grants (`jmap` SH9).
+   Over IMAP, GETACL lists the Grant holders to an admin alone, and SETACL cannot change a Grant (`imap` A1, A3).
 3. **IMAP clients cannot find a Shared Account's Sent, Drafts, Trash or Junk.** Special use is shown in the Personal
    namespace only (`imap` N8), so a client keeps its drafts, its own Sent copy and its deletions in the User's own
    Account. A reply sent from the shared address is in the shared Sent all the same: SMTP files a copy there (`smtp`
@@ -362,29 +367,27 @@ gives further Grants through the CLI.
 Ordered by how much each blocks the two goals; the size is a guess (S a day or two, M a week or so, L more, or a new
 ADR first).
 
-1. Grants managed only through the admin API: no JMAP, IMAP or MCP way to see or change who reaches an Account (JMAP,
-   IMAP, MCP; M, needs an ADR for a JMAP type or a reading of `shareWith`).
-2. The CLI performs no single mail operation: no list, search, read, flag, move, delete, Mailbox change, draft or send
+1. The CLI performs no single mail operation: no list, search, read, flag, move, delete, Mailbox change, draft or send
    (CLI; L, though MCP's typed tools in `packages/cli/src/mcp.ts` show the shape).
-3. Shared Account creation and its Addresses, and so its first Identity, are the Operator's alone, from the CLI or
+2. Shared Account creation and its Addresses, and so its first Identity, are the Operator's alone, from the CLI or
    admin API; Account admins cannot add Addresses, against CONTEXT.md (CLI, admin API, JMAP, MCP; M).
-4. CalDAV and CardDAV serve no shared Calendar or Address book and no Grant Account (DAV; L, ADR 0061 asks for its own
+3. CalDAV and CardDAV serve no shared Calendar or Address book and no Grant Account (DAV; L, ADR 0061 asks for its own
    ADR).
-5. IMAP shows no special use outside the Personal namespace, so a client keeps its drafts, its own Sent copy and its
+4. IMAP shows no special use outside the Personal namespace, so a client keeps its drafts, its own Sent copy and its
    deletions for a Shared Account in the User's own Account (IMAP; M).
-6. App passwords: non-Operators manage their own only with an Access session token; not through the CLI, JMAP or MCP
+5. App passwords: non-Operators manage their own only with an Access session token; not through the CLI, JMAP or MCP
    (CLI, JMAP, MCP; M, since ADR 0001 deliberately keeps app passwords from minting others).
-7. Sieve and vacation unreachable from IMAP clients (no ManageSieve) and from the CLI (IMAP, CLI; L for ManageSieve
+6. Sieve and vacation unreachable from IMAP clients (no ManageSieve) and from the CLI (IMAP, CLI; L for ManageSieve
    behind the relay, S for CLI commands over JMAP).
-8. Held send and undo absent over SMTP: no FUTURERELEASE, no undo window (SMTP; M).
-9. MCP has typed tools for mail only: calendars, contacts, Sieve, vacation, sharing, drafts and deletes go through raw
-   `jmap_request`, and blobs stop at 144,000 bytes (MCP; M).
-10. Calendars cannot be exported as iCalendar over JMAP or handled by the CLI at all (JMAP, CLI; M).
-11. Calendars and Address books cannot be created over DAV: MKCALENDAR stops at Cloudflare's edge, MKCOL is 403
+7. Held send and undo absent over SMTP: no FUTURERELEASE, no undo window (SMTP; M).
+8. MCP has typed tools for mail and Grants only: calendars, contacts, Sieve, vacation, Object shares, drafts and
+   deletes go through raw `jmap_request`, and blobs stop at 144,000 bytes (MCP; M).
+9. Calendars cannot be exported as iCalendar over JMAP or handled by the CLI at all (JMAP, CLI; M).
+10. Calendars and Address books cannot be created over DAV: MKCALENDAR stops at Cloudflare's edge, MKCOL is 403
     (DAV; M).
-12. Push: IMAP has no NOTIFY, MCP has no notifications, the CLI none (IMAP, MCP, CLI; M).
-13. Shared Accounts are not Principals: no team free/busy, no sharing with a team (JMAP, DAV; L).
-14. Sharee limits beyond the design: no Email Delivery Push, no Email/copy or import into a shared Mailbox, no IMAP COPY
+11. Push: IMAP has no NOTIFY, MCP has no notifications, the CLI none (IMAP, MCP, CLI; M).
+12. Shared Accounts are not Principals: no team free/busy, no sharing with a team (JMAP, DAV; L).
+13. Sharee limits beyond the design: no Email Delivery Push, no Email/copy or import into a shared Mailbox, no IMAP COPY
     into one across Accounts (JMAP, IMAP; M).
-15. No send on behalf with a Sender field (JMAP, SMTP; M, needs a decision on DKIM and DMARC alignment).
-16. IMAP spam labels train nothing (IMAP; S, a decision more than code).
+14. No send on behalf with a Sender field (JMAP, SMTP; M, needs a decision on DKIM and DMARC alignment).
+15. IMAP spam labels train nothing (IMAP; S, a decision more than code).

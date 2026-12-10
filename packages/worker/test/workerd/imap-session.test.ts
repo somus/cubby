@@ -930,6 +930,11 @@ const directoryDeps = {
       who.userId,
       identifier
     ),
+  grantHolders: (id: string) =>
+    directoryRpc(bindings).grantHolders(
+      internalContext(bindings.INTERNAL_MARKER, "grant-holders"),
+      id
+    ),
   principals: (who: VerifiedCaller) =>
     directoryRpc(bindings).listPrincipals(
       internalContext(bindings.INTERNAL_MARKER, "principals"),
