@@ -49,6 +49,17 @@ const fetchLine = (write: (w: ResponseWriter) => void): Uint8Array => {
 const rendered = (write: (w: ResponseWriter) => void): string =>
   decoder.decode(fetchLine(write)).slice("* 1 FETCH (".length, -3);
 
+/** FETCH PREVIEW of `text`, rendered by a writer with or without UTF-8 enabled. */
+const preview = (text: string, utf8 = false): string => {
+  const w = new ResponseWriter(utf8);
+  writeFetchItem(
+    w,
+    { kind: "PREVIEW", lazy: true },
+    { preview: text, receivedAt: 0, size: 1 }
+  );
+  return decoder.decode(w.take());
+};
+
 const ENVELOPE: ImapEnvelope = {
   bcc: [],
   cc: [
@@ -222,6 +233,20 @@ describe("the RFC 9051 §7.5.2 examples", () => {
     ).toBe(false);
     expect(() =>
       writeFetchItem(new ResponseWriter(), { kind: "ENVELOPE" }, message)
+    ).toThrow();
+  });
+
+  it("PREVIEW is a string, empty for no text, its UTF-8 a literal without UTF8=ACCEPT", () => {
+    expect(preview("Hello there")).toBe('PREVIEW "Hello there"');
+    expect(preview("")).toBe('PREVIEW ""');
+    expect(preview("Grüße")).toBe("PREVIEW {7}\r\nGrüße");
+    expect(preview("Grüße", true)).toBe('PREVIEW "Grüße"');
+    expect(() =>
+      writeFetchItem(
+        new ResponseWriter(),
+        { kind: "PREVIEW", lazy: false },
+        { receivedAt: 0, size: 1 }
+      )
     ).toThrow();
   });
 });

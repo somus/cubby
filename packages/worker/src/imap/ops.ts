@@ -27,7 +27,7 @@ import type { CopyCapability } from "./copy-capability";
  * The version of `ImapOp` and `ImapResult`. Raise it with any change to either, so a session of
  * the previous deploy, which may run for 20 minutes after it, ends instead of misreading.
  */
-export const IMAP_CONTRACT = 10;
+export const IMAP_CONTRACT = 11;
 
 /** One Mailbox as LIST shows it: the session renders its name from the parent chain. */
 export interface ImapMailbox {

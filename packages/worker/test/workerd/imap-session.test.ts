@@ -553,6 +553,34 @@ describe("authenticated", () => {
     await client.close();
   });
 
+  test("FETCH PREVIEW answers the stored preview, with or without LAZY, and sets no flag", async () => {
+    const client = await login();
+    const [capability] = await client.run("a", "CAPABILITY");
+    expect(capability).toContain(" PREVIEW ");
+    await client.run("b", "EXAMINE INBOX");
+    expect(await client.run("c", "FETCH 1:2 (PREVIEW)")).toEqual([
+      '* 1 FETCH (PREVIEW "Body 1.")',
+      '* 2 FETCH (PREVIEW "Body 2.")',
+      "c OK FETCH completed",
+    ]);
+    expect(await client.run("d", "FETCH 3 PREVIEW (LAZY)")).toEqual([
+      '* 3 FETCH (PREVIEW "Body 3.")',
+      "d OK FETCH completed",
+    ]);
+    expect(await client.run("e", "UID FETCH 1 (PREVIEW (LAZY) FLAGS)")).toEqual(
+      ['* 1 FETCH (UID 1 PREVIEW "Body 1." FLAGS ())', "e OK FETCH completed"]
+    );
+    expect(tagged(await client.run("f", "FETCH 1 (PREVIEW (EAGER))"))).toMatch(
+      /^f BAD /u
+    );
+    await client.run("g", "SELECT INBOX");
+    expect(await client.run("h", "FETCH 2 (PREVIEW FLAGS)")).toEqual([
+      '* 2 FETCH (PREVIEW "Body 2." FLAGS ())',
+      "h OK FETCH completed",
+    ]);
+    await client.close();
+  });
+
   test("SEARCH, UID SEARCH and ESEARCH", async () => {
     const client = await login();
     const selected = await client.run("a", "SELECT INBOX");

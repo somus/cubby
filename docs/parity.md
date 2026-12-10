@@ -66,13 +66,13 @@ commands (`account export`, the imports, `identity`) get what JMAP gives it.
 | Full-text search | yes | yes | no | yes | `jmap` Q6; `imap` S1, S2, S6; `search_emails` passes the filter through |
 | Fetch a message (headers, body, raw) | yes | yes | partial (1) | partial (2) | `Email/get`, download route; IMAP FETCH, BINARY; `account export`; MCP `read_email`, `download_blob` |
 | Threads | yes | yes | no | yes (J) | `Thread/get`; IMAP THREAD=REFERENCES (`imap` T4); MCP `search_emails` has `collapseThreads` and `threadId`, Thread/get raw |
-| Search snippets and previews | yes | no (3) | no | yes | `SearchSnippet/get`; no PREVIEW (RFC 8970) in `CAPABILITIES`; `search_emails` returns `preview` |
+| Search snippets and previews | yes | yes (3) | no | yes | `SearchSnippet/get`; IMAP FETCH PREVIEW (RFC 8970, `imap` F9); `search_emails` returns `preview` |
 | Sync changes since a known state | yes | yes | no | yes (J) | `/changes`, `/queryChanges`; IMAP CONDSTORE, QRESYNC |
 
 1. `cubby account export` writes whole Mailboxes as mbox or Maildir; it cannot fetch one message or search.
 2. `read_email` cuts the body at `maxBodyBytes` (at most 100,000) and lists at most 50 attachments; the raw message
    through `download_blob` is cut at 200,000 bytes of text.
-3. IMAP has a preview extension (RFC 8970 PREVIEW) that Cubby does not offer.
+3. IMAP's PREVIEW is the Email's stored preview; IMAP has no search snippet, a preview with the matches marked.
 
 ## Changing mail
 
@@ -269,7 +269,7 @@ Protocols do not carry these; the admin HTTP API ([admin-api.md](admin-api.md)) 
 | Route | yes | partial | no | n/a | unknown |
 |---|---|---|---|---|---|
 | JMAP | 55 | 2 | 4 | 0 | 0 |
-| IMAP/SMTP | 26 | 4 | 9 | 11 | 0 |
+| IMAP/SMTP | 27 | 4 | 8 | 11 | 0 |
 | CLI | 7 | 13 | 40 | 1 | 0 |
 | MCP | 48 | 8 | 5 | 0 | 0 |
 | CalDAV and CardDAV | 10 | 2 | 10 | 9 | 0 |
@@ -386,4 +386,3 @@ ADR first).
     into one across Accounts (JMAP, IMAP; M).
 16. No send on behalf with a Sender field (JMAP, SMTP; M, needs a decision on DKIM and DMARC alignment).
 17. IMAP spam labels train nothing (IMAP; S, a decision more than code).
-18. No IMAP preview (RFC 8970) for snippets (IMAP; S).

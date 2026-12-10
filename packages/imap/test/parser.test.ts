@@ -601,6 +601,51 @@ describe("FETCH", () => {
     }
   });
 
+  it("parses PREVIEW and its LAZY modifier (RFC 8970), in a list and alone", () => {
+    expect(
+      command("a FETCH 1:4 (ENVELOPE PREVIEW (LAZY) PREVIEW UID)\r\n")
+    ).toMatchObject({
+      items: [
+        { kind: "ENVELOPE" },
+        { kind: "PREVIEW", lazy: true },
+        { kind: "PREVIEW", lazy: false },
+        { kind: "UID" },
+      ],
+    });
+    expect(command("a FETCH 1 (preview (lazy))\r\n")).toMatchObject({
+      items: [{ kind: "PREVIEW", lazy: true }],
+    });
+    expect(command("a FETCH 1 PREVIEW\r\n")).toMatchObject({
+      changedSince: null,
+      items: [{ kind: "PREVIEW", lazy: false }],
+    });
+    expect(command("a FETCH 1 PREVIEW (LAZY)\r\n")).toMatchObject({
+      changedSince: null,
+      items: [{ kind: "PREVIEW", lazy: true }],
+    });
+    expect(
+      command("a UID FETCH 1 PREVIEW (LAZY) (CHANGEDSINCE 3 VANISHED)\r\n")
+    ).toMatchObject({
+      changedSince: 3,
+      items: [{ kind: "PREVIEW", lazy: true }],
+      vanished: true,
+    });
+    expect(command("a FETCH 1 PREVIEW (CHANGEDSINCE 3)\r\n")).toMatchObject({
+      changedSince: 3,
+      items: [{ kind: "PREVIEW", lazy: false }],
+    });
+    for (const bad of [
+      "a FETCH 1 (PREVIEW ())\r\n",
+      "a FETCH 1 (PREVIEW (EAGER))\r\n",
+      "a FETCH 1 (UID (LAZY))\r\n",
+      "a FETCH 1 (PREVIEW (LAZY) (LAZY))\r\n",
+      "a FETCH 1 FLAGS (LAZY)\r\n",
+      "a FETCH 1 PREVIEW (CHANGEDSINCE 3) (LAZY)\r\n",
+    ]) {
+      expect(errors(bad), bad).toHaveLength(1);
+    }
+  });
+
   it("parses CHANGEDSINCE and VANISHED, which needs UID FETCH and CHANGEDSINCE", () => {
     expect(
       command("a UID FETCH 300:500 (FLAGS) (CHANGEDSINCE 12345 VANISHED)\r\n")

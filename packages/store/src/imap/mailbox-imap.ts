@@ -103,6 +103,8 @@ export interface MessageMeta {
   parts?: number;
   /** With `header` asked: the stored header block, for ENVELOPE and HEADER sections. */
   header?: { block: string; truncated: boolean };
+  /** With `preview` asked: the Email's stored preview, as JMAP's `preview` reads it. */
+  preview?: string;
   /** A cross-Account copy's EMAILID and THREADID, shown in place of the derived ones (ADR 0040). */
   objectIds?: CopiedObjectIds;
 }
@@ -117,6 +119,7 @@ export interface CopiedObjectIds {
 export interface FetchExtras {
   structure?: boolean;
   header?: boolean;
+  preview?: boolean;
 }
 
 export interface MailboxDelta extends MailboxImapState {
@@ -430,6 +433,7 @@ interface MetaRow {
   structure?: string;
   headerBlock?: string;
   headerTruncated?: number;
+  preview?: string;
   objectEmailId: string | null;
   objectThreadId: string | null;
   /** With extras: the rows the UIDs matched, of which the page may hold the first only. */
@@ -449,6 +453,7 @@ const pagedByBytes = (columns: string, extras: FetchExtras): string => {
   const sizes = [
     ...(extras.structure ? [`length(CAST(${STRUCTURE} AS BLOB))`] : []),
     ...(extras.header ? ["length(CAST(e.headerBlock AS BLOB))"] : []),
+    ...(extras.preview ? ["length(CAST(e.preview AS BLOB))"] : []),
   ];
   if (sizes.length === 0) {
     return `${columns} ${from} ORDER BY m.uid`;
@@ -479,6 +484,7 @@ const toMeta = (row: MetaRow, keywords: string[]): MessageMeta => ({
           truncated: row.headerTruncated === 1,
         },
       }),
+  ...(row.preview === undefined ? {} : { preview: row.preview }),
   ...(row.objectEmailId === null || row.objectThreadId === null
     ? {}
     : {
@@ -486,7 +492,7 @@ const toMeta = (row: MetaRow, keywords: string[]): MessageMeta => ({
       }),
 });
 
-/** The metadata columns, with the structure and header block when `extras` asks. */
+/** The metadata columns, with the structure, header block and preview when `extras` asks. */
 const metaColumns = (extras: FetchExtras): string =>
   [
     `SELECT m.uid, m.emailId, m.deleted, e.size, e.receivedAt, e.blobHash,
@@ -494,6 +500,7 @@ const metaColumns = (extras: FetchExtras): string =>
        max(e.updatedChange, coalesce(s.changeId, 0), ?) AS modseq`,
     ...(extras.structure ? [`${STRUCTURE} AS structure`] : []),
     ...(extras.header ? ["e.headerBlock, e.headerTruncated"] : []),
+    ...(extras.preview ? ["e.preview"] : []),
   ].join(", ");
 
 /** Each Email's Keywords as `subscriber` has them, sorted. */
@@ -532,7 +539,10 @@ const metaOf = (
   if (uids.length === 0) {
     return { more: false, page: [] };
   }
-  const paged = extras.structure === true || extras.header === true;
+  const paged =
+    extras.structure === true ||
+    extras.header === true ||
+    extras.preview === true;
   const rows = db.exec<MetaRow>(
     pagedByBytes(metaColumns(extras), extras),
     state.floor,

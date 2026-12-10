@@ -17,6 +17,9 @@ Before 1.0, a minor version may break compatibility.
   /admin/accounts/:id/suspend`) sets `sendingSuspended` with the reason `operator`, audited as `suspend`, and the
   Account refuses new sends and cancels its queued ones as it does after a bounce or complaint trigger. `cubby account
   unsuspend` lifts it.
+- IMAP offers PREVIEW (RFC 8970): FETCH PREVIEW, with `(LAZY)` or without, answers the same preview as JMAP's Email
+  `preview`, up to 256 characters of the body text, `""` for a message with none, so a client lists messages with
+  their first lines without fetching bodies. It reads no body and sets no `\Seen`.
 
 ## [0.4.0] - 2026-12-10
 
