@@ -105,6 +105,13 @@ export {
   PRINCIPALS_AVAILABILITY,
 } from "./principals/availability";
 export {
+  GRANT_METHODS,
+  GRANTS,
+  grantPlan,
+  OWNER_GRANT_ID,
+} from "./principals/grant";
+export type { GrantPlan, GrantWrite } from "./principals/grant";
+export {
   PRINCIPAL_METHODS,
   PRINCIPALS,
   PRINCIPALS_OWNER,

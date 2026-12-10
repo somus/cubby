@@ -507,6 +507,14 @@ export class Directory
     return Promise.resolve(this.store.visiblePrincipals(viewerUserId));
   }
 
+  grantHolders(
+    ctx: InternalContext,
+    accountId: string
+  ): ReturnType<DirectoryRpc["grantHolders"]> {
+    this.guard(ctx);
+    return Promise.resolve(this.store.grantHolders(accountId));
+  }
+
   imapAccountNames(
     ctx: InternalContext,
     userId: string
@@ -1726,6 +1734,7 @@ export class Directory
 
 // Attempts of one edge call share one execution.
 joinDuplicateCalls(Directory, {
+  grantHolders: always,
   imapAccountNames: always,
   listPrincipals: always,
   resolveOutbound: always,

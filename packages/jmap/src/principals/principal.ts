@@ -164,7 +164,7 @@ export const queried = (
   });
 };
 
-const getHandler =
+export const getHandler =
   (known: ReadonlySet<string>): Handler =>
   (args, listing) => {
     const parsed = parseArgs(GetArgs, args);
@@ -218,7 +218,7 @@ const ChangesArgs = z.object({
  * A /changes over a list with no history: nothing changed since the current state, and any other
  * state cannot be calculated (RFC 9670 §2.2 allows this for a directory-backed list).
  */
-const changes: Handler = (args, listing) => {
+export const changes: Handler = (args, listing) => {
   const parsed = parseArgs(ChangesArgs, args);
   if (parsed.isErr()) {
     return parsed;
@@ -277,27 +277,36 @@ const queryChangesHandler =
     });
   };
 
+/** A /set's arguments, once its size and `ifInState` passed against `listing`. */
+export const setArgs = (args: Args, listing: Listing) => {
+  const parsed = parseArgs(z.object(SET_ARGS), args);
+  if (parsed.isErr()) {
+    return parsed;
+  }
+  if (countSet(parsed.value) > listing.limits.maxObjectsInSet) {
+    return Result.err(
+      jmapError(
+        "requestTooLarge",
+        `at most ${listing.limits.maxObjectsInSet} objects per call`
+      )
+    );
+  }
+  const current = checkIfInState(parsed.value.ifInState, listing.state);
+  if (current.isErr()) {
+    return current;
+  }
+  return parsed;
+};
+
 /** A /set that changes nothing: every create, update and destroy is `forbidden`. */
 const setHandler =
   (description: string): Handler =>
   (args, listing) => {
-    const parsed = parseArgs(z.object(SET_ARGS), args);
+    const parsed = setArgs(args, listing);
     if (parsed.isErr()) {
       return parsed;
     }
-    const { create, update, destroy, ifInState } = parsed.value;
-    if (countSet(parsed.value) > listing.limits.maxObjectsInSet) {
-      return Result.err(
-        jmapError(
-          "requestTooLarge",
-          `at most ${listing.limits.maxObjectsInSet} objects per call`
-        )
-      );
-    }
-    const current = checkIfInState(ifInState, listing.state);
-    if (current.isErr()) {
-      return current;
-    }
+    const { create, update, destroy } = parsed.value;
     const refused = jmapError("forbidden", description);
     return Result.ok(
       setResponse({

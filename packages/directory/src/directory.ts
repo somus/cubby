@@ -168,6 +168,22 @@ export interface PrincipalView {
   sameDomain: boolean;
 }
 
+/**
+ * One Grant on an Account with who holds it, as a member of the Account reads it (JMAP Grant/get,
+ * IMAP GETACL; ADR 0069).
+ */
+export interface GrantHolder {
+  /** The Grant's id; null for a Personal Account owner's implicit admin Grant, which is not stored. */
+  id: string | null;
+  /** The holder's Principal: their Personal Account id. */
+  principalId: string;
+  /** Their ACL identifier: their Primary Address, lowercased, as `PrincipalView.email`. */
+  email: string;
+  /** Their display name, or their Primary Address when they have none. */
+  name: string;
+  role: Role;
+}
+
 /** What names an Account a User reaches in IMAP's shared namespaces (ADR 0038). */
 export interface ImapAccountName {
   accountId: string;
@@ -2465,6 +2481,31 @@ export class DirectoryStore {
     return account.ownerUserId === null || account.disabled === 1
       ? stored
       : [implicitGrant(account.ownerUserId, accountId), ...stored];
+  }
+
+  /**
+   * Who holds a Grant on the Account, the owner's implicit one first for a Personal Account, then
+   * by ACL identifier, in one statement: every Grant/get and GETACL asks it.
+   */
+  grantHolders(accountId: string): GrantHolder[] {
+    return this.db
+      .exec<GrantHolder & { owner: number }>(
+        `SELECT 0 AS owner, g.id AS id, g.role AS role, u.personalAccountId AS principalId,
+           u.primaryAddress AS email, u.displayName AS name
+         FROM grants g JOIN users u ON u.id = g.userId WHERE g.accountId = ?
+         UNION ALL
+         SELECT 1, NULL, 'admin', u.personalAccountId, u.primaryAddress, u.displayName
+         FROM accounts a JOIN users u ON u.id = a.ownerUserId
+         WHERE a.id = ? AND a.disabled = 0
+         ORDER BY owner DESC, email`,
+        accountId,
+        accountId
+      )
+      .map(({ owner: _owner, ...row }) => ({
+        ...row,
+        email: aclIdentifier(row.email),
+        name: row.name === "" ? row.email : row.name,
+      }));
   }
 
   /** A stored Grant by its id; null for an unknown id. An implicit Grant has none. */

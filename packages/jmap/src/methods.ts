@@ -53,6 +53,7 @@ import { SUBMISSION_SET_NEEDS, submissionSet } from "./mail/submission-set";
 import { threadMethods } from "./mail/thread";
 import { VACATION, vacationMethods } from "./mail/vacation";
 import { PRINCIPALS_AVAILABILITY } from "./principals/availability";
+import { GRANTS } from "./principals/grant";
 import { PRINCIPALS } from "./principals/principal";
 import { shareNotificationMethods } from "./principals/share-notification";
 
@@ -274,4 +275,6 @@ export const CAPABILITIES: ReadonlySet<string> = new Set([
   PRINCIPALS,
   PRINCIPALS_AVAILABILITY,
   CUBBY_EXT,
+  // Grant's methods are answered at the edge too, from the Directory (ADR 0069).
+  GRANTS,
 ]);

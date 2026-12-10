@@ -62,7 +62,7 @@ each title names both.
 | [0035](0035-imap-mailbox-state.md) | IMAP mailbox state: stored HIGHESTMODSEQ, `\Deleted`, EXPUNGE, APPEND and UIDVALIDITY across a Restore | Accepted |
 | [0036](0036-smtp-submission-runs-in-the-worker-holding-the-socket.md) | SMTP submission runs in the Worker holding the socket; the From Identity is the envelope sender | Partly superseded by ADR 0058 |
 | [0037](0037-smtp-outcomes-are-dsns-filed-in-the-sending-account.md) | An SMTP 250 means committed; later outcomes are DSNs filed in the sending Account; SMTP Submissions are kept 7 days | Accepted |
-| [0038](0038-imap-names-namespaces-labels-flattened-shares-and-slashes.md) | IMAP names: namespaces, labels, flattened shares and `/` in names | Accepted |
+| [0038](0038-imap-names-namespaces-labels-flattened-shares-and-slashes.md) | IMAP names: namespaces, labels, flattened shares and `/` in names | Accepted, amended by ADR 0069 |
 | [0040](0040-imap-copy-and-move-across-accounts.md) | IMAP COPY and MOVE across Accounts: a new Email that keeps the source's EMAILID and THREADID | Accepted |
 | [0045](0045-mail-client-discovery-follows-the-switches.md) | Mail clients find IMAP and SMTP only once the Operator names a public mail host | Accepted, amended by ADR 0062 |
 | [0068](0068-a-send-as-a-shared-accounts-identity-files-a-sent-copy-there.md) | A send over SMTP as a Shared Account's Identity files a Sent copy there, at acceptance | Accepted |
@@ -82,7 +82,8 @@ each title names both.
 
 | ADR | Decision | Status |
 | --- | --- | --- |
-| [0031](0031-objects-are-shared-per-collection-on-top-of-account-grants.md) | Objects are shared per collection on top of Account Grants | Accepted |
+| [0031](0031-objects-are-shared-per-collection-on-top-of-account-grants.md) | Objects are shared per collection on top of Account Grants | Accepted, amended by ADR 0069 |
+| [0069](0069-grants-are-a-jmap-type-of-their-own.md) | Grants are a JMAP type of their own, read by every member and changed by an admin; GETACL lists their holders | Accepted |
 | [0033](0033-mailbox-shares-see-an-email-through-its-memberships.md) | Mailbox shares see an Email through its Memberships | Partly superseded by ADR 0057 |
 | [0057](0057-mailbox-shares-write-through-their-letters.md) | Mailbox shares write through their letters | Accepted |
 

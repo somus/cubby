@@ -8,6 +8,7 @@
  */
 import type {
   AppPasswordScope,
+  GrantHolder,
   ImapAccountName,
   PrincipalView,
   RecentShare,
@@ -1001,6 +1002,14 @@ export interface DirectoryRpc {
     ctx: InternalContext,
     viewerUserId: string
   ) => Promise<PrincipalView[]>;
+  /**
+   * Who holds a Grant on an Account, the owner's implicit one first (ADR 0069): the edge asks it for
+   * a member's Grant/get and an admin's IMAP GETACL, having checked the caller's Role there.
+   */
+  grantHolders: (
+    ctx: InternalContext,
+    accountId: string
+  ) => Promise<GrantHolder[]>;
   /**
    * What names each Account the User reaches, but their own, in IMAP's Other Users and Shared
    * namespaces (ADR 0038): asked by an IMAP session whose caller reaches another Account.

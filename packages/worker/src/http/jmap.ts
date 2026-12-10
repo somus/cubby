@@ -3,6 +3,7 @@ import {
   CORE,
   DEFAULT_LIMITS,
   EMAIL_PUSH,
+  GRANTS,
   isReadOnly,
   isReadOnlyMethod,
   jsonSizer,
@@ -45,6 +46,7 @@ import { readOnlyRequest } from "../rpc-join";
 import { errorStatus } from "../status-error";
 import { callerReaching, reaches } from "./auth";
 import { availabilityCall } from "./availability";
+import { GRANT_METHOD_NAMES, GRANT_SET, grantCall } from "./grants";
 import { principalCall } from "./principals";
 import { account, directory, rpcFault } from "./rpc";
 import { capabilityNames, MAX_REQUEST } from "./session";
@@ -636,11 +638,12 @@ const echoResponse = (
 
 const GET_AVAILABILITY = "Principal/getAvailability";
 
-/** The methods the edge answers itself: Core/echo, and Principal's. */
+/** The methods the edge answers itself: Core/echo, Principal's and Grant's. */
 export const EDGE_METHODS: ReadonlySet<string> = new Set([
   "Core/echo",
   ...Object.keys(PRINCIPAL_METHODS),
   GET_AVAILABILITY,
+  ...GRANT_METHOD_NAMES,
 ]);
 
 /**
@@ -656,18 +659,24 @@ export const METHOD_NEEDS: ReadonlyMap<string, MethodNeeds> = new Map([
   ["Principal/queryChanges", READ_NEEDS],
   ["Principal/set", { all: ["manage"] }],
   [GET_AVAILABILITY, READ_NEEDS],
+  ["Grant/get", READ_NEEDS],
+  ["Grant/changes", READ_NEEDS],
+  [GRANT_SET, { all: ["manage"] }],
   ...Object.entries(PUSH_NEEDS),
 ]);
 
 /**
- * Whether `using` admits an edge method: Principal's need `principals`, and getAvailability also its
- * own capability or Calendars' (docs/jmap-conformance.md FB5).
+ * Whether `using` admits an edge method: Grant's need `urn:cubby:ext:grants`, Principal's
+ * `principals`, and getAvailability also its own capability or Calendars' (docs/jmap-conformance.md
+ * FB5).
  */
 const admits = (name: string, using: readonly string[]): boolean =>
-  using.includes(PRINCIPALS) &&
-  (name !== GET_AVAILABILITY ||
-    using.includes(PRINCIPALS_AVAILABILITY) ||
-    using.includes(CALENDARS));
+  name.startsWith("Grant/")
+    ? using.includes(GRANTS)
+    : using.includes(PRINCIPALS) &&
+      (name !== GET_AVAILABILITY ||
+        using.includes(PRINCIPALS_AVAILABILITY) ||
+        using.includes(CALENDARS));
 
 /** A call of `EDGE_METHODS`, answered here after resolving its references. */
 const edgeResponse = async (
@@ -696,10 +705,15 @@ const edgeResponse = async (
     return ["error", resolved.error, callId];
   }
   const { env, ctx, caller } = request;
-  const [answer, result] =
-    name === GET_AVAILABILITY
-      ? await availabilityCall(env, ctx, caller, resolved.value)
-      : await principalCall(env, ctx, caller, name, resolved.value);
+  let answered: [string, Record<string, unknown>];
+  if (name === GET_AVAILABILITY) {
+    answered = await availabilityCall(env, ctx, caller, resolved.value);
+  } else if (name.startsWith("Grant/")) {
+    answered = await grantCall(env, ctx, caller, name, resolved.value);
+  } else {
+    answered = await principalCall(env, ctx, caller, name, resolved.value);
+  }
+  const [answer, result] = answered;
   return [answer, result, callId];
 };
 
