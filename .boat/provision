@@ -44,7 +44,10 @@ sudo tar -xf /tmp/thunderbird.tar.xz -C /opt
 sudo ln -sf /opt/thunderbird/thunderbird /usr/local/bin/thunderbird
 rm /tmp/thunderbird.tar.xz
 
-printf 'node_modules/\n' >.boatignore
+# Only the workspace's installs, which `prepare` restores from the cache: an unanchored
+# `node_modules/` also dropped .conformance/bulwark/driver/node_modules, playwright-core included,
+# so the bulwark suite could not run in a sandbox.
+printf '/node_modules/\n/packages/*/node_modules/\n/examples/*/node_modules/\n' >.boatignore
 echo .boatignore >>.git/info/exclude
 bun install --frozen-lockfile
 
