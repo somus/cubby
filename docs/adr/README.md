@@ -19,7 +19,7 @@ each title names both.
 | [0014](0014-cross-site-writes-without-cookies.md) | Cross-site writes are refused by body type, Origin and Fetch Metadata, although no credential is a cookie | Accepted |
 | [0056](0056-app-passwords-carry-a-fixed-scope.md) | An app password may carry a fixed scope that only takes rights away | Accepted, amended by ADR 0065 |
 | [0065](0065-app-passwords-may-be-restricted-to-named-permissions.md) | An app password may be restricted to named Permissions, enforced route by route | Accepted, amended by ADR 0066 |
-| [0066](0066-a-send-only-password-may-submit-a-raw-message-over-http.md) | A send-only app password may submit a raw message over HTTP, through SMTP submission's path | Accepted |
+| [0066](0066-a-send-only-password-may-submit-a-raw-message-over-http.md) | A send-only app password may submit a raw message over HTTP, through SMTP submission's path | Accepted, amended by ADR 0068 |
 | [0059](0059-a-personal-account-starts-with-its-owners-identity.md) | A Personal Account starts with its owner's Identity, made at its first use | Accepted, amended by ADR 0067 |
 | [0067](0067-a-shared-accounts-first-address-makes-its-first-identity.md) | A Shared Account's first Address makes its first Identity, decided in the Account | Accepted |
 
@@ -46,7 +46,7 @@ each title names both.
 | [0016](0016-import-bounds.md) | Imports are bounded by what arrives, not by what a server or client declares | Partly superseded by ADR 0051 |
 | [0019](0019-bayes-trains-from-user-labels-in-a-job.md) | The Bayes model trains from User labels, in an Account job | Accepted |
 | [0021](0021-sieve-extensions-and-refusals.md) | Sieve adds subaddress, index, mailboxid, special-use and a mime subset, reads part headers from R2 before delivery, and refuses regex, editheader and include | Accepted |
-| [0022](0022-held-submissions-reserve-at-release.md) | Held Submissions reserve at release, and hold, cap and release live in the store | Accepted, amended by ADR 0037 |
+| [0022](0022-held-submissions-reserve-at-release.md) | Held Submissions reserve at release, and hold, cap and release live in the store | Accepted, amended by ADR 0037 and ADR 0068 |
 | [0023](0023-mdns-are-a-client-request-the-store-limits.md) | MDNs go out only at a client's request, and the store limits them | Accepted |
 | [0024](0024-per-user-seen-overlay.md) | `$seen` is per User, as an overlay on the shared Keyword | Accepted, amended by ADR 0033 |
 | [0026](0026-sieve-duplicate-enotify-and-vacation-seconds.md) | Sieve adds duplicate, enotify with mailto and vacation-seconds, each with limits a run cannot pass | Accepted |
@@ -65,6 +65,7 @@ each title names both.
 | [0038](0038-imap-names-namespaces-labels-flattened-shares-and-slashes.md) | IMAP names: namespaces, labels, flattened shares and `/` in names | Accepted |
 | [0040](0040-imap-copy-and-move-across-accounts.md) | IMAP COPY and MOVE across Accounts: a new Email that keeps the source's EMAILID and THREADID | Accepted |
 | [0045](0045-mail-client-discovery-follows-the-switches.md) | Mail clients find IMAP and SMTP only once the Operator names a public mail host | Accepted, amended by ADR 0062 |
+| [0068](0068-a-send-as-a-shared-accounts-identity-files-a-sent-copy-there.md) | A send over SMTP as a Shared Account's Identity files a Sent copy there, at acceptance | Accepted |
 
 ## Calendars and contacts
 

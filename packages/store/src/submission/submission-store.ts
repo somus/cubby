@@ -31,7 +31,7 @@ import { readMeta } from "../core/tx";
 import type { Tx } from "../core/tx";
 import { destroyBudget, destroySpent } from "../mail/destroy-budget";
 import type { DestroyBudget } from "../mail/destroy-budget";
-import { deliverIn, updateEmailIn } from "../mail/email-store";
+import { createEmailIn, deliverIn, updateEmailIn } from "../mail/email-store";
 import type { DeliveryPlacement, EmailPatch } from "../mail/email-store";
 import { emailRow } from "../mail/lookups";
 import type { EmailRow } from "../mail/lookups";
@@ -131,6 +131,11 @@ export interface SubmissionInput {
   submitKey?: string | null;
   /** SMTP only: the client's Message-ID, without angle brackets, for reply threading. */
   messageId?: string | null;
+  /**
+   * SMTP only, a Shared Account's (ADR 0068): the sent message parsed, its blob `mimeHash`, filed
+   * in the Sent Mailbox as a read Email when the Submission is made.
+   */
+  sentCopy?: DeliveryRecord | null;
 }
 
 /**
@@ -1209,6 +1214,30 @@ const applyCreateEffectsIn = (
 };
 
 /**
+ * A Shared Account's Sent copy of an SMTP Submission (ADR 0068): a new Email of the submitted
+ * bytes in the Sent Mailbox, `$seen` for every User, through the store's create path. The
+ * Submission's blob row already holds the bytes, so the copy adds no usage. None without a Sent
+ * Mailbox.
+ */
+const fileSentCopyIn = (
+  ctx: StoreContext,
+  tx: Tx,
+  record: DeliveryRecord
+): void => {
+  const [sent] = ctx.db.exec<{ id: number }>(
+    "SELECT id FROM mailboxes WHERE role = ?",
+    "sent"
+  );
+  if (sent) {
+    // Its only refusals, an unparseable receivedAt or a Mailbox gone, come before any write.
+    createEmailIn(ctx, tx, record, {
+      keywords: ["$seen"],
+      mailboxIds: [String(sent.id)],
+    });
+  }
+};
+
+/**
  * Records a Submission and enqueues its send at `sendAt`: the end of a FUTURERELEASE hold or of
  * the undo window. One that is neither held nor undoable is `final` at once. A held one takes no
  * `send_log` rows and no Directory reservation: the send job takes both at release.
@@ -1231,6 +1260,9 @@ const createSubmissionIn = (
   }
   retainSubmissionBlob(ctx, tx, input.mimeHash, input.mimeSize);
   const id = insertSubmission(ctx, tx, input, valid.value, sent.value);
+  if (input.origin === "smtp" && input.sentCopy?.blobHash === input.mimeHash) {
+    fileSentCopyIn(ctx, tx, input.sentCopy);
+  }
   const updateEmail = input.onSuccessUpdateEmail ?? null;
   const destroyEmail = input.onSuccessDestroyEmail === true;
   const { emailId } = sent.value;

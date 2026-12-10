@@ -1,6 +1,6 @@
 # A send-only app password may submit a raw message over HTTP, through SMTP submission's path
 
-Status: Accepted (decided 2026-12-08)
+Status: Accepted, amended by ADR 0068 (decided 2026-12-08)
 
 Decided 2026-12-08 by the owner. Amends [ADR 0065](0065-app-passwords-may-be-restricted-to-named-permissions.md),
 which left a send-only password reaching SMTP submission alone and a way to send over HTTP for later.
@@ -28,7 +28,9 @@ Three shapes were weighed:
   through what an SMTP transaction runs: the Account's `preflight` for the envelope sender, the recipient count, budget
   and outbound sandbox checks, `prepareSubmission` (the From Identity, assembly with Bcc stripped, one R2 put) and one
   `submit`, with its retry key. No Email is stored and no Sent copy is filed; a failure is a DSN in the Inbox, as for
-  SMTP ([ADR 0037](0037-smtp-outcomes-are-dsns-filed-in-the-sending-account.md)).
+  SMTP ([ADR 0037](0037-smtp-outcomes-are-dsns-filed-in-the-sending-account.md)). Amended 2026-12-10 by
+  [ADR 0068](0068-a-send-as-a-shared-accounts-identity-files-a-sent-copy-there.md): a send as a Shared Account's
+  Identity files a copy in that Account's Sent, as over SMTP.
 - **The envelope** is the query's `from` and `rcpt` (repeatable) when given, else From's address and the addresses of
   To, Cc and Bcc. Every recipient must pass, or nothing is sent: HTTP has no per-recipient reply to refuse one with.
 - **The rules are SMTP's**: an app password only, `mail:send` when restricted, never read only, a member or admin Role

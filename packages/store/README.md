@@ -110,7 +110,9 @@ order the provider's acceptance and the client's own Sent copy arrive. At accept
 `appendIn` and a `clientCopy` `deliver` (Email/set create, Email/import) link the provider ids an SMTP
 Submission with the new Email's Message-ID already has. Inbound delivery never probes Submissions. A link is a
 `thread_refs` row and lives as long as its Thread; a Sent copy stored after the Submission's 7-day retention links
-nothing.
+nothing. A Shared Account's SMTP create carries `sentCopy`, the caller's parse of the submitted bytes (its `blobHash`
+the `mimeHash`), and files it in the Sent Mailbox, `$seen`, in the Submission's transaction (ADR 0068); a record of
+other bytes, or an Account with no Sent Mailbox, files none.
 
 An SMTP Submission's outcomes are DSNs (ADR 0037). `dueDsnReports` says which recipients a DSN is due for, from
 their `deliveryStatus` and NOTIFY; each entry's `reported` lists the actions already told, which `updateSubmission`

@@ -3,6 +3,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { SubmissionInput } from "../src/submission/submission-store";
+import { record } from "./fixtures";
 import { DAY, setup } from "./helpers";
 
 const MINUTE = 60_000;
@@ -322,5 +323,74 @@ describe("an SMTP Submission's DSN job", () => {
       },
     });
     expect(count(DSN_JOBS)).toBe(1);
+  });
+});
+
+/** The Emails in the Mailbox `sent`. */
+const sentEmails = (db: ReturnType<typeof context>["db"], sent: string) =>
+  db
+    .exec<{ emailId: number }>(
+      "SELECT emailId FROM memberships WHERE mailboxId = ?",
+      Number(sent)
+    )
+    .map((row) => String(row.emailId));
+
+describe("a Shared Account's Sent copy (ADR 0068)", () => {
+  test("is a read Email of the Submission's blob in Sent, counted once, made with the Submission", () => {
+    const { count, db, input, role, sound, store } = context();
+    const used = store.usedBytes();
+    const sentCopy = record({ blobHash: "smtp-copy", size: 100 });
+    const made = store
+      .createSubmission(
+        input({ mimeHash: "smtp-copy", sentCopy, submitKey: "k" })
+      )
+      .unwrap();
+    sound();
+    const [email = ""] = sentEmails(db, role("sent"));
+    expect(store.getEmail(email)).toMatchObject({
+      blobHash: "smtp-copy",
+      keywords: ["$seen"],
+      mailboxIds: [role("sent")],
+    });
+    expect(store.usedBytes()).toBe(used + 100);
+    // A retry answered by its submitKey files no second copy.
+    expect(
+      store
+        .createSubmission(
+          input({ mimeHash: "smtp-copy", sentCopy, submitKey: "k" })
+        )
+        .unwrap()
+    ).toMatchObject({ duplicate: true, id: made.id });
+    expect(count("emails")).toBe(1);
+    // The Submission's retention ends; the copy keeps its blob.
+    store.finalizeSubmission(made.id, true).unwrap();
+    store.pruneSmtpSubmissions(Number.MAX_SAFE_INTEGER);
+    sound();
+    expect(count("submissions")).toBe(0);
+    expect(store.getEmail(email)?.blobHash).toBe("smtp-copy");
+    expect(db.exec("SELECT refcount FROM blobs")).toEqual([{ refcount: 1 }]);
+    expect(store.usedBytes()).toBe(used + 100);
+  });
+
+  test("is not filed for a refused Submission, nor for a record of other bytes", () => {
+    const { count, input, store } = context();
+    const hard = store.settings().quotaHardBytes;
+    store.writeSettings({
+      ...store.settings(),
+      quotaHardBytes: store.usedBytes() + 99,
+      quotaSoftBytes: 0,
+    });
+    expect(
+      store.createSubmission(
+        input({ mimeHash: "a", sentCopy: record({ blobHash: "a", size: 100 }) })
+      )
+    ).toMatchObject({ error: { _tag: "overQuota" } });
+    store.writeSettings({ ...store.settings(), quotaHardBytes: hard });
+    store
+      .createSubmission(
+        input({ mimeHash: "b", sentCopy: record({ blobHash: "c", size: 100 }) })
+      )
+      .unwrap();
+    expect(count("emails")).toBe(0);
   });
 });

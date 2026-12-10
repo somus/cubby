@@ -136,7 +136,7 @@ import {
   readOnlyRequest,
 } from "../rpc-join";
 import { SMTP_CONTRACT, smtpWrites } from "../smtp/ops";
-import type { SmtpOp, SmtpResult } from "../smtp/ops";
+import type { SmtpOp, SmtpResult, SmtpSubmitResult } from "../smtp/ops";
 import { errorDetail, errorStatus, StatusError } from "../status-error";
 import { raceTimer } from "../timeout";
 import { retainUnheld, revivedDeleted } from "./blob-holds";
@@ -205,7 +205,7 @@ import { updateSendEvent } from "./send-job";
 import { SHARE_WRITING_METHODS } from "./share-writers";
 import { changeForHub, typesOfKinds } from "./sharing";
 import { sievePartHeaders } from "./sieve-inputs";
-import { discardMime, smtpPreflight, smtpSubmit } from "./smtp";
+import { discardMime, sentCopyOf, smtpPreflight, smtpSubmit } from "./smtp";
 import { spamInputs } from "./spam-inputs";
 import type { SpamInputs } from "./spam-inputs";
 import {
@@ -2737,6 +2737,20 @@ export class Account extends DurableObject<Env> implements AccountRpc {
         { control: true }
       );
     }
+    return this.#smtpSubmit(ctx, op);
+  }
+
+  /** An SMTP submit, a Shared Account's Sent copy read and parsed before the queue (ADR 0068). */
+  async #smtpSubmit(
+    ctx: InternalContext,
+    op: Extract<SmtpOp, { op: "submit" }>
+  ): Promise<SmtpSubmitResult> {
+    const sentCopy = await sentCopyOf(
+      blobAccess(this.env.MAIL, this.#accountId()),
+      ctx,
+      op,
+      Date.now()
+    );
     return this.#run(
       ctx,
       (settings) =>
@@ -2748,6 +2762,7 @@ export class Account extends DurableObject<Env> implements AccountRpc {
             directory: this.#directory(),
             marker: this.env.INTERNAL_MARKER ?? "",
             now: Date.now(),
+            sentCopy,
             settings,
             store: this.#store,
           },
