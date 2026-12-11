@@ -63,10 +63,11 @@ each title names both.
 | [0035](0035-imap-mailbox-state.md) | IMAP mailbox state: stored HIGHESTMODSEQ, `\Deleted`, EXPUNGE, APPEND and UIDVALIDITY across a Restore | Accepted |
 | [0036](0036-smtp-submission-runs-in-the-worker-holding-the-socket.md) | SMTP submission runs in the Worker holding the socket; the From Identity is the envelope sender | Partly superseded by ADR 0058 |
 | [0037](0037-smtp-outcomes-are-dsns-filed-in-the-sending-account.md) | An SMTP 250 means committed; later outcomes are DSNs filed in the sending Account; SMTP Submissions are kept 7 days | Accepted |
-| [0038](0038-imap-names-namespaces-labels-flattened-shares-and-slashes.md) | IMAP names: namespaces, labels, flattened shares and `/` in names | Accepted, amended by ADR 0069 |
+| [0038](0038-imap-names-namespaces-labels-flattened-shares-and-slashes.md) | IMAP names: namespaces, labels, flattened shares and `/` in names | Accepted, amended by ADR 0069 and ADR 0071 |
 | [0040](0040-imap-copy-and-move-across-accounts.md) | IMAP COPY and MOVE across Accounts: a new Email that keeps the source's EMAILID and THREADID | Accepted |
 | [0045](0045-mail-client-discovery-follows-the-switches.md) | Mail clients find IMAP and SMTP only once the Operator names a public mail host | Accepted, amended by ADR 0062 |
 | [0068](0068-a-send-as-a-shared-accounts-identity-files-a-sent-copy-there.md) | A send over SMTP as a Shared Account's Identity files a Sent copy there, at acceptance | Accepted |
+| [0071](0071-an-imap-login-may-act-as-a-shared-account.md) | An IMAP login may act as a Shared Account it holds a Grant on, named by its label as the AUTHENTICATE PLAIN authzid | Accepted |
 
 ## Calendars and contacts
 

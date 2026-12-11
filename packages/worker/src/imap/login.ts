@@ -2,12 +2,13 @@
 // `mail-session/login.ts`, shared with SMTP AUTH.
 
 /**
- * AUTHENTICATE PLAIN's response (RFC 4616): the username and password, or null when it is not
- * base64 of `authzid NUL authcid NUL passwd` with the authzid empty or the authcid itself.
+ * AUTHENTICATE PLAIN's response (RFC 4616): the authzid, username and password, or null when it is
+ * not base64 of `authzid NUL authcid NUL passwd`. An authzid equal to the authcid is read as none
+ * (""); any other names the Shared Account the login acts as (ADR 0071).
  */
 export const plainCredentials = (
   response: string
-): { username: string; password: string } | null => {
+): { authzid: string; username: string; password: string } | null => {
   let decoded: string;
   try {
     decoded = new TextDecoder("utf-8", {
@@ -22,5 +23,9 @@ export const plainCredentials = (
     return null;
   }
   const [authzid, username, password] = parts as [string, string, string];
-  return authzid === "" || authzid === username ? { password, username } : null;
+  return {
+    authzid: authzid === username ? "" : authzid,
+    password,
+    username,
+  };
 };

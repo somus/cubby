@@ -13,6 +13,13 @@ Before 1.0, a minor version may break compatibility.
   only then. Through an occurrence's synthetic id an update or delete touches that occurrence alone. No tool sends
   invitations; that, and creating, renaming or sharing a Calendar or Address book, stay with `jmap_request`. A host
   that lists the tools sees 23, not 11.
+- An IMAP login may act as a Shared Account the User holds a Grant on (ADR 0071): AUTHENTICATE PLAIN with the
+  Account's label, its oldest Address, as the authzid, the User's own address and app password as the credentials.
+  The session then has that Account alone as its Personal namespace, so its Sent, Drafts, Trash and Junk carry their
+  special use and a client files there. Rights are the User's Role. Any other authzid, with the right password, is
+  `NO [AUTHORIZATIONFAILED]` where it was `BAD`. LOGIN is unchanged, so only clients that can send an authzid (mutt
+  and neomutt with Cyrus SASL) can use it; such a client must keep no Sent copy of its own, as the server files one.
+  The `imapSession` log line now carries the User's id and the session's Account id.
 
 ## [0.5.0] - 2026-12-11
 
