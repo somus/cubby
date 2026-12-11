@@ -1,6 +1,6 @@
 # IMAP names: namespaces, labels, flattened shares and `/` in names
 
-Status: Accepted (decided 2026-10-25), amended by ADR 0069
+Status: Accepted (decided 2026-10-25), amended by ADR 0069 and ADR 0071
 
 Decided 2026-10-25, the owner taking each recommendation. RFC text from rfc-editor.org (RFC 2342, RFC 4314, RFC 9208,
 RFC 8621 §9.5), read 2026-10-25. Builds the layout [ADR 0031](0031-objects-are-shared-per-collection-on-top-of-account-grants.md)
@@ -46,7 +46,9 @@ hierarchy delimiter.
   0069](0069-grants-are-a-jmap-type-of-their-own.md): GETACL also lists each Grant holder, read only, with the letters
   their MYRIGHTS shows. QUOTA has one root per Account with STORAGE
   at the soft limit, and none for a sharee, beside STATUS DELETED-STORAGE. Special use is shown in the Personal
-  namespace only.
+  namespace only. Amended 2026-12-11 by [ADR 0071](0071-an-imap-login-may-act-as-a-shared-account.md): an AUTHENTICATE
+  PLAIN authzid naming a Shared Account's label makes that Account the session's Personal namespace and its only
+  Account.
 
 ## Why not the alternatives
 

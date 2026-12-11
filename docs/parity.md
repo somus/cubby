@@ -112,7 +112,8 @@ commands (`account export`, the imports, `identity`) get what JMAP gives it.
 7. For a Shared Account the server files the copy in its Sent at acceptance (`smtp` E5,
    [ADR 0068](adr/0068-a-send-as-a-shared-accounts-identity-files-a-sent-copy-there.md)). For a Personal Account it
    files none: the client APPENDs one over IMAP into whichever Sent it was set up with, which for another User's
-   Personal Account reached by a Grant is usually the sender's own.
+   Personal Account reached by a Grant is usually the sender's own. A client logged in acting as the Shared Account
+   (`imap` X3) finds that Account's Sent and must be set to keep no copy of its own, or the Sent holds two.
 8. FUTURERELEASE (RFC 4865) is not offered; its parameters on MAIL are refused.
 9. An SMTP Submission is created with no undo window, so nothing can cancel it once DATA ends.
 10. `cubby share list` and `share delete` (Share links, `/admin/shares`); there is no create.
@@ -194,7 +195,7 @@ commands (`account export`, the imports, `identity`) get what JMAP gives it.
 | See the shares on a collection | yes | yes (28) | partial (29) | yes (J) | no | `shareWith`; GETACL, LISTRIGHTS (`imap` A1, A2); `cubby object-share list` |
 | See what is shared with me, and be told of changes | yes | partial (30) | no | yes | no | Session accounts (`jmap` SH4, SH5), `ShareNotification/*` (`jmap` SH11); IMAP NAMESPACE (`imap` N1); MCP `session` |
 | Find Users to share with | yes | no (31) | partial (32) | yes (J) | no | `Principal/query` (`jmap` SH2, SH3); `carddav` R3 |
-| Work in a Shared Account reached by a Grant | yes | yes | partial (33) | yes | no | Session; `Shared Folders/<label>/` (`imap` N1); `accountId` on every MCP tool; `caldav` D3, `carddav` D5 |
+| Work in a Shared Account reached by a Grant | yes | yes | partial (33) | yes | no | Session; `Shared Folders/<label>/`, or a login acting as the Account with its own Sent, Drafts and Trash (`imap` N1, X3); `accountId` on every MCP tool; `caldav` D3, `carddav` D5 |
 | Work in a Mailbox shared with me | yes | yes | partial (33) | yes | n/a | `jmap` M10, M11; `imap` A2, W8 |
 | Use a shared Calendar or Address book | yes | n/a | partial (33) | yes | no | `jmap` K1, CAL1, SH6; MCP's calendar and contact tools with `accountId`; `caldav` D3, `carddav` D5 |
 | Send as a Shared Account's Identity | yes | yes | no | yes | n/a | `jmap` S6, S7; `smtp` E1; `send_email` with `accountId` |
@@ -315,7 +316,10 @@ states move with every change of the type in the Account (`jmap` SH7), and they 
 In IMAP another User's Personal Account appears under `Other Users/<their Primary Address>/` and a Shared Account under
 `Shared Folders/<label>/`, the label its oldest Address. A sharee sees only the shared Mailboxes, each whose parent they
 cannot read at the top of the Account's level. MYRIGHTS, GETACL, LISTRIGHTS and SETACL are views and writes of the
-same letters as `shareWith`. COPY and MOVE work across Accounts (`imap` N1, A1 to A3, W8).
+same letters as `shareWith`. COPY and MOVE work across Accounts (`imap` N1, A1 to A3, W8). A login whose AUTHENTICATE
+PLAIN authzid is a Shared Account's label acts as that Account: it is the session's Personal namespace, with special
+use on its role Mailboxes, and its only Account (`imap` X3, N1;
+[ADR 0071](adr/0071-an-imap-login-may-act-as-a-shared-account.md)).
 
 Sending. A member or admin of a Shared Account sends as its Identities over JMAP, SMTP (`smtp` E1) and MCP. From and
 Sender must both be that Identity, so there is no "on behalf of" (`jmap` S6). A sharee never sends or schedules as the
@@ -342,10 +346,12 @@ gives further Grants through JMAP's `Grant/set`, MCP's `set_grant` or the CLI; e
    changes them with `Grant/set` (`jmap` GR1 to GR3; MCP `list_grants`, `set_grant`), but only a client that speaks
    `urn:cubby:ext:grants` shows them: Bulwark's sharing dialog reads `shareWith`, which lists no Grants (`jmap` SH9).
    Over IMAP, GETACL lists the Grant holders to an admin alone, and SETACL cannot change a Grant (`imap` A1, A3).
-3. **IMAP clients cannot find a Shared Account's Sent, Drafts, Trash or Junk.** Special use is shown in the Personal
-   namespace only (`imap` N8), so a client keeps its drafts, its own Sent copy and its deletions in the User's own
-   Account. A reply sent from the shared address is in the shared Sent all the same: SMTP files a copy there (`smtp`
-   E5), as JMAP and MCP do.
+3. **Most IMAP clients cannot find a Shared Account's Sent, Drafts, Trash or Junk.** Special use is shown in the
+   Personal namespace only (`imap` N8). A login acting as the Shared Account, by an AUTHENTICATE PLAIN authzid, has it
+   as the Personal namespace with its role Mailboxes marked (`imap` X3, N1), but only a client that can send an
+   authzid can log in so: mutt and neomutt built with Cyrus SASL, not Thunderbird, Apple Mail, iOS Mail or aerc. The
+   others keep their drafts, their own Sent copy and their deletions in the User's own Account. A reply sent from the
+   shared address is in the shared Sent all the same: SMTP files a copy there (`smtp` E5), as JMAP and MCP do.
 4. **Apple Calendar and Contacts see nothing shared.** A team's Calendar and Address book, and anything shared with a
    User, are reachable over JMAP only (`caldav` D3, `carddav` D5).
 5. **A Shared Account is no Principal.** It cannot be offered free/busy (`jmap` FB2), and nothing can be shared with a
@@ -376,8 +382,10 @@ ADR first).
    so its first Identity, only there too (CLI, admin API, JMAP, MCP; M).
 3. CalDAV and CardDAV serve no shared Calendar or Address book and no Grant Account (DAV; L, ADR 0061 asks for its own
    ADR).
-4. IMAP shows no special use outside the Personal namespace, so a client keeps its drafts, its own Sent copy and its
-   deletions for a Shared Account in the User's own Account (IMAP; M).
+4. IMAP clients that cannot send a SASL authzid (Thunderbird, Apple Mail, iOS Mail, aerc) cannot log in acting as a
+   Shared Account, so they keep its drafts, their own Sent copy and deletions in the User's own Account; LOGIN has no
+   username form for it ([ADR 0071](adr/0071-an-imap-login-may-act-as-a-shared-account.md); IMAP; S, a decision on
+   the username form first).
 5. App passwords: non-Operators manage their own only with an Access session token; not through the CLI, JMAP or MCP
    (CLI, JMAP, MCP; M, since ADR 0001 deliberately keeps app passwords from minting others).
 6. Sieve and vacation unreachable from IMAP clients (no ManageSieve) and from the CLI (IMAP, CLI; L for ManageSieve

@@ -215,8 +215,8 @@ const deliver = async (accountId: string, mailboxId: string, n: number) => {
   );
 };
 
-/** A logged-in connection through `connect()`. */
-const login = async (who: Login): Promise<ImapClient> => {
+/** A connection through `connect()`, its greeting read. */
+const connected = async (): Promise<ImapClient> => {
   forgetCredentials(bindings);
   const socket = SELF.connect("imap:993");
   const client = new ImapClient(socket.readable, socket.writable);
@@ -229,6 +229,12 @@ const login = async (who: Login): Promise<ImapClient> => {
     })
   );
   await client.line();
+  return client;
+};
+
+/** A logged-in connection through `connect()`. */
+const login = async (who: Login): Promise<ImapClient> => {
+  const client = await connected();
   const lines = await client.run("l", `LOGIN ${who.address} "${who.secret}"`);
   expect(lines.at(-1)).toMatch(/^l OK \[CAPABILITY /u);
   return client;
@@ -2543,5 +2549,103 @@ describe("SETACL and DELETEACL (ADR 0057 slice 8)", () => {
         )
       )
     ).toBe(false);
+  });
+});
+
+/** AUTHENTICATE PLAIN with `authzid`; the connection and the tagged answer. */
+const actAs = async (who: Login, authzid: string, secret = who.secret) => {
+  const client = await connected();
+  const plain = btoa(`${authzid}\0${who.address}\0${secret}`);
+  const answer = tagged(await client.run("l", `AUTHENTICATE PLAIN ${plain}`));
+  return { answer, client };
+};
+
+const REFUSED =
+  "l NO [AUTHORIZATIONFAILED] Not authorized to act as that account";
+
+/** How many Emails with the subject the Account's Sent holds. */
+const sentCount = (accountId: string, subject: string) =>
+  sql(
+    accountId,
+    `SELECT count(*) AS n FROM emails e JOIN memberships m ON m.emailId = e.id
+     JOIN mailboxes b ON b.id = m.mailboxId
+     WHERE e.subject = '${subject}' AND b.role = 'sent'`
+  );
+
+describe("a login acting as a Shared Account (ADR 0071)", () => {
+  test("a Grant holder's session is the Shared Account alone, its role Mailboxes with special use", async () => {
+    const { answer, client } = await actAs(bob, "Team@Example.com");
+    expect(answer).toMatch(/^l OK \[CAPABILITY /u);
+    expect(await client.run("a", "NAMESPACE")).toEqual([
+      '* NAMESPACE (("" "/")) NIL NIL',
+      "a OK NAMESPACE completed",
+    ]);
+    const lines = await list(client, "*");
+    expect(lines).toContain('* LIST (\\HasNoChildren \\Sent) "/" "Sent"');
+    expect(lines).toContain('* LIST (\\HasNoChildren \\Drafts) "/" "Drafts"');
+    expect(lines).toContain('* LIST (\\HasNoChildren \\Trash) "/" "Trash"');
+    expect(lines.join("\n")).not.toMatch(/Shared Folders|Other Users|Family/u);
+    expect(await client.run("b", 'LIST (SPECIAL-USE) "" "*"')).toContainEqual(
+      '* LIST (\\HasNoChildren \\Sent) "/" "Sent"'
+    );
+    await client.close();
+  });
+
+  test("APPEND to its Sent lands in the Shared Account; a reader's is refused", async () => {
+    const raw = "Subject: acting as the team\r\n\r\nhello\r\n";
+    const { client } = await actAs(bob, "team@example.com");
+    client.write(`a APPEND Sent {${raw.length}}\r\n`);
+    expect(await client.line()).toMatch(/^\+ /u);
+    client.write(`${raw}\r\n`);
+    expect(tagged(await client.until("a "))).toMatch(
+      /^a OK \[APPENDUID \d+ \d+\] APPEND completed$/u
+    );
+    expect(await sentCount(team, "acting as the team")).toBe(1);
+    expect(await sentCount(bob.accountId, "acting as the team")).toBe(0);
+    await client.close();
+    const reader = await actAs(ann, "team@example.com");
+    expect(reader.answer).toMatch(/^l OK /u);
+    reader.client.write(`b APPEND Sent {${raw.length}}\r\n`);
+    expect(await reader.client.line()).toBe(noPerm("b"));
+    await reader.client.close();
+  });
+
+  test("refused alike without a Grant, for another User's Personal Account, or an unknown address", async () => {
+    const zora = await user("zora");
+    await inDirectory((store) =>
+      store.grant(zora.userId, olive.accountId, "admin").unwrap()
+    );
+    const refused = await Promise.all(
+      ["team@example.com", "olive@example.com", "nobody@example.com"].map(
+        (authzid) => actAs(zora, authzid)
+      )
+    );
+    expect(refused.map(({ answer }) => answer)).toEqual([
+      REFUSED,
+      REFUSED,
+      REFUSED,
+    ]);
+    await Promise.all(refused.map(({ client }) => client.close()));
+    // A wrong password is a failed login, whatever the authzid names.
+    const wrong = await actAs(bob, "team@example.com", "wrong");
+    expect(wrong.answer).toBe(
+      "l NO [AUTHENTICATIONFAILED] Invalid credentials"
+    );
+    await wrong.client.close();
+  });
+
+  test("the Grant revoked ends the session", async () => {
+    const quinn = await user("quinn");
+    await inDirectory((store) =>
+      store.grant(quinn.userId, team, "member").unwrap()
+    );
+    const { client } = await actAs(quinn, "team@example.com");
+    await client.run("a", "SELECT INBOX");
+    await inDirectory((store) => store.revoke(quinn.userId, team).unwrap());
+    forgetCredentials(bindings);
+    expect(await client.run("b", "NOOP")).toEqual(["* BYE Access revoked"]);
+    const again = await actAs(quinn, "team@example.com");
+    expect(again.answer).toBe(REFUSED);
+    await again.client.close();
   });
 });

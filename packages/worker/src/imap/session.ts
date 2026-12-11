@@ -637,6 +637,31 @@ interface CopyRun {
   move: boolean;
 }
 
+/**
+ * The Account a verified login's session holds, or why it has none. A send-only app password
+ * reaches SMTP alone (ADR 0065); an authzid names a Shared Account the User holds a Grant on
+ * (`sharedId`), refused alike whatever else it names (ADR 0071); without one the session is the
+ * Personal Account's, which a scope may leave out (ADR 0056).
+ */
+const sessionAccount = (
+  caller: VerifiedCaller,
+  authzid: string,
+  sharedId: string | null
+): { accountId: string } | { refusal: string } => {
+  if (sendOnly(caller.scope?.allow)) {
+    return { refusal: SEND_ONLY };
+  }
+  if (authzid !== "") {
+    return sharedId === null
+      ? { refusal: "Not authorized to act as that account" }
+      : { accountId: sharedId };
+  }
+  const accountId = personalAccount(caller).personalAccountId;
+  return accountId === undefined
+    ? { refusal: "This app password does not reach the Personal Account" }
+    : { accountId };
+};
+
 export class ImapSession implements FetchHost {
   readonly w = new ResponseWriter();
   readonly #transport: MailTransport;
@@ -648,8 +673,13 @@ export class ImapSession implements FetchHost {
   #state: State = "notAuthenticated";
   #login: { username: string; password: string } | null = null;
   #caller: VerifiedCaller | null = null;
-  /** The login's Personal Account, the Personal namespace. */
+  /**
+   * The Personal namespace: the login's Personal Account, or the Shared Account its authzid names
+   * (ADR 0071).
+   */
   #accountId = "";
+  /** Whether the session acts as a Shared Account, which then is its only Account (ADR 0071). */
+  #actsAsShared = false;
   readonly #rpcs = new Map<string, Pick<AccountRpc, "imap">>();
   #failures = 0;
   #condstore = false;
@@ -779,11 +809,13 @@ export class ImapSession implements FetchHost {
       bytes: this.#meter.bytes,
       client: this.#client,
       commands: this.#meter.commands,
+      accountId: this.#accountId === "" ? null : this.#accountId,
       outcome: "imapSession",
       reason,
       sessionId: this.#deps.sessionId,
       source: this.#transport.source,
       subrequests: this.#meter.subrequests,
+      userId: this.#caller?.userId ?? null,
     });
     await closeConnection(this.#writer, this.#transport);
   }
@@ -1271,7 +1303,10 @@ export class ImapSession implements FetchHost {
     }
     this.#caller = caller;
     const account = this.#selected?.accountId ?? this.#accountId;
-    if (account !== this.#accountId && !this.#others().includes(account)) {
+    const revoked = this.#actsAsShared
+      ? caller.roles[this.#accountId] === undefined
+      : account !== this.#accountId && !this.#others().includes(account);
+    if (revoked) {
       throw new EndSessionError("Access revoked", null);
     }
   }
@@ -1412,10 +1447,12 @@ export class ImapSession implements FetchHost {
     return this.#loginWith(command.tag, command.user, command.password);
   }
 
+  /** A login, as the Shared Account `authzid` names when it is not "" (ADR 0071). */
   async #loginWith(
     tag: string,
     username: string,
-    password: string
+    password: string,
+    authzid = ""
   ): Promise<boolean> {
     if (!this.#transport.secure) {
       statusResponse(
@@ -1429,6 +1466,7 @@ export class ImapSession implements FetchHost {
     }
     this.#spend(1);
     let outcome: Awaited<ReturnType<typeof attemptLogin>>;
+    let sharedId: string | null = null;
     try {
       outcome = await attemptLogin(
         this.#deps.limits,
@@ -1437,6 +1475,9 @@ export class ImapSession implements FetchHost {
         username,
         () => this.#deps.verify(username, password)
       );
+      if (outcome.kind === "ok" && authzid !== "") {
+        sharedId = await this.#sharedAccountOf(outcome.caller, authzid);
+      }
     } catch {
       // The Directory or the limiter did not answer: no verdict on the credential.
       statusResponse(
@@ -1452,25 +1493,45 @@ export class ImapSession implements FetchHost {
       await this.#loginFailed(tag, outcome.kind === "limited");
       return true;
     }
-    const accountId = personalAccount(outcome.caller).personalAccountId;
-    const sendsOnly = sendOnly(outcome.caller.scope?.allow);
-    if (accountId === undefined || sendsOnly) {
-      // A send-only app password reaches SMTP alone (ADR 0065), and one scoped away from the
-      // Personal Account, where IMAP's names are rooted, has no session (ADR 0056). The password
-      // was right; this is no failed login.
+    const target = sessionAccount(outcome.caller, authzid, sharedId);
+    if ("refusal" in target) {
+      // The password was right; this is no failed login.
       statusResponse(
         this.w,
         tag,
         "NO",
         { code: "AUTHORIZATIONFAILED" },
-        sendsOnly
-          ? SEND_ONLY
-          : "This app password does not reach the Personal Account"
+        target.refusal
       );
       return true;
     }
-    this.#loggedIn(tag, outcome.caller, accountId, { password, username });
+    this.#actsAsShared = authzid !== "";
+    this.#loggedIn(tag, outcome.caller, target.accountId, {
+      password,
+      username,
+    });
     return true;
+  }
+
+  /**
+   * The Shared Account an authzid names: by its label in Shared Folders, its oldest Address, in
+   * any case, when the caller holds a Grant there within their app password's scope; else null.
+   */
+  async #sharedAccountOf(
+    caller: VerifiedCaller,
+    authzid: string
+  ): Promise<string | null> {
+    this.#spend(1);
+    const names = await this.#deps.accountNames(caller);
+    const wanted = authzid.toLowerCase();
+    const named = names.find(
+      (n) => n.kind === "shared" && n.address?.toLowerCase() === wanted
+    );
+    return named !== undefined &&
+      caller.accounts[named.accountId]?.isShared === true &&
+      caller.roles[named.accountId] !== undefined
+      ? named.accountId
+      : null;
   }
 
   #loggedIn(
@@ -1560,7 +1621,12 @@ export class ImapSession implements FetchHost {
       statusResponse(this.w, tag, "BAD", null, "Invalid PLAIN response");
       return;
     }
-    await this.#loginWith(tag, credentials.username, credentials.password);
+    await this.#loginWith(
+      tag,
+      credentials.username,
+      credentials.password,
+      credentials.authzid
+    );
   }
 
   // ---------------------------------------------------------------- the hub watch and IDLE
@@ -1780,6 +1846,10 @@ export class ImapSession implements FetchHost {
    * subscribed in, as the Session lists them (ADR 0031).
    */
   #others(): string[] {
+    // A session acting as a Shared Account lists that Account alone (ADR 0071).
+    if (this.#actsAsShared) {
+      return [];
+    }
     const caller = this.#caller as VerifiedCaller;
     const shared = Object.entries(caller.shares ?? {}).flatMap(([id, edge]) =>
       edge.subscribed && edge.kinds.includes("Mailbox") ? [id] : []
@@ -3554,7 +3624,9 @@ export class ImapSession implements FetchHost {
   /** The ACL identifier of the User owning an Account; null for a Shared Account, which has none. */
   #ownerOf(accountId: string): string | null {
     if (accountId === this.#accountId) {
-      return (this.#caller as VerifiedCaller).primaryAddress.toLowerCase();
+      return this.#actsAsShared
+        ? null
+        : (this.#caller as VerifiedCaller).primaryAddress.toLowerCase();
     }
     const name = this.#accounts?.names.find((n) => n.accountId === accountId);
     return name?.kind === "personal" ? name.address : null;

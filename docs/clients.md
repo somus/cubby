@@ -122,6 +122,36 @@ release; a result is recorded only where this page says so.
 - **Scanners and printers.** Only SSL/TLS on 465 works directly; a device limited to STARTTLS, TLS 1.0 or CRAM-MD5
   needs a relay of its own. Checklist: [scanner](checklists/smtp-scanner.md).
 
+### A Shared Account as a client account of its own
+
+A Shared Account appears in every IMAP client under `Shared Folders/<label>/`, its label the Account's oldest Address,
+but its Sent, Drafts and Trash are not marked there, so the client keeps those in your own Account. A client that can
+send a SASL authorization identity (authzid) with AUTHENTICATE PLAIN can log in acting as the Shared Account instead:
+the authzid is its label (`team@example.com`), the username your own address and the password your app password. The
+session then holds that Account alone, as if it were your Personal Account, with its Sent, Drafts, Trash and Junk
+marked; your Role there decides what you may do ([imap-conformance.md](imap-conformance.md), X3, N1;
+[ADR 0071](adr/0071-an-imap-login-may-act-as-a-shared-account.md)). A refusal says `Not authorized to act as that
+account`: you hold no Grant there, or the authzid is not its label.
+
+The server files a copy of every message sent as the Shared Account's address in its Sent, so set such a client to
+keep no Sent copy of its own, or there are two.
+
+- **mutt and neomutt built with Cyrus SASL** (`neomutt -v` lists `+sasl`). Leave `imap_authenticators` unset so the
+  SASL library does the PLAIN exchange; mutt's own PLAIN sends no authzid. Not yet run in a checklist.
+
+  ```
+  set folder = "imaps://imap.example.com:993/"
+  set imap_user = "team@example.com"   # the authzid: the Shared Account's label
+  set imap_login = "you@example.com"   # who logs in
+  set from = "team@example.com"
+  set smtp_url = "smtps://you@example.com@imap.example.com:465/"
+  set record = ""                      # the server files the Sent copy
+  set mail_check_recent = no
+  ```
+
+- **Thunderbird, Apple Mail, iOS Mail, Android clients and aerc** have no authzid setting, and LOGIN has no form for
+  it: use the Shared Account through `Shared Folders`, keeping your client's own Sent copy in your own Sent.
+
 ### Over HTTPS only
 
 - **Bulwark** ([bulwarkmail/webmail](https://github.com/bulwarkmail/webmail)), a JMAP web client you host yourself
