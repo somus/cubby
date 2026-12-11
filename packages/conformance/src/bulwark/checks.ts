@@ -605,13 +605,14 @@ const expectedAllMail = async (run: BulwarkRun) => {
       {
         "#ids": { name: "Email/query", path: "/ids", resultOf: "q" },
         accountId: primary.accountId,
-        properties: ["subject", "mailboxIds", "keywords"],
+        properties: ["id", "subject", "mailboxIds", "keywords"],
       },
       "g",
     ],
   ]);
   const emails = (
     (got?.[1].list ?? []) as {
+      id: string;
       subject: string;
       mailboxIds: Record<string, boolean>;
       keywords: Record<string, boolean>;
@@ -620,9 +621,34 @@ const expectedAllMail = async (run: BulwarkRun) => {
     Object.keys(email.mailboxIds).some((id) => included.has(id))
   );
   return {
+    emails,
     subjects: emails.map((email) => email.subject).toSorted(),
     unread: emails.filter((email) => !email.keywords.$seen).length,
   };
+};
+
+/**
+ * What Bulwark asked for and got back since `since`: each Email/query by Mailbox, its filter and
+ * ids, then the server's id and Mailboxes for each message All mail should list. A missing row then
+ * shows whether Bulwark's filter left its Mailbox out or the server's answer left the message out.
+ */
+const allMailTrace = async (
+  run: BulwarkRun,
+  since: number,
+  want: Awaited<ReturnType<typeof expectedAllMail>>
+) => {
+  const queries = callsSince(await run.wire(), "Email/query", since)
+    .map((call) => ({ call, filter: JSON.stringify(call.args.filter) }))
+    .filter(({ filter }) => filter?.includes('"inMailbox":'))
+    .map(
+      ({ call, filter }) =>
+        `${filter} gave ${call.answer} ${JSON.stringify(call.result.ids ?? call.result.type)}`
+    );
+  const server = want.emails.map(
+    (email) =>
+      `${quoted(email.subject)} ${email.id} in ${Object.keys(email.mailboxIds).join(",")}`
+  );
+  return `Bulwark's Email/query calls by Mailbox: ${queries.join("; ") || "none"}. The server has ${server.join("; ")}`;
 };
 
 /** Lays `settings` over Bulwark's stored settings and reloads the page. */
@@ -734,13 +760,20 @@ const settingsChecks = (run: BulwarkRun): ClientCheck[] => {
       id: "all-mail-view",
       needs: ["list-messages"],
       run: async () => {
+        const since = Date.now();
         await openAllMail(run);
         const want = await expectedAllMail(run);
-        const listed = await page.waitForRows(
-          (subjects) =>
-            subjects.toSorted().join("\n") === want.subjects.join("\n"),
-          `All mail does not list exactly ${want.subjects.map(quoted).join(", ")}`
-        );
+        const listed = await page
+          .waitForRows(
+            (subjects) =>
+              subjects.toSorted().join("\n") === want.subjects.join("\n"),
+            `All mail does not list exactly ${want.subjects.map(quoted).join(", ")}`
+          )
+          .catch(async (error: Error) => {
+            throw new Error(
+              `${error.message}. ${await allMailTrace(run, since, want)}`
+            );
+          });
         const ids = listed.map((entry) => entry["data-email-id"]);
         if (new Set(ids).size !== ids.length) {
           throw new Error(`All mail lists a message twice: ${ids.join(", ")}`);
