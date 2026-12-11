@@ -443,7 +443,7 @@ answer (M15).
 
 ## 8. Stability
 
-Cubby is alpha, v0.4.1. Before 1.0 a minor version may break compatibility, and every change is recorded in
+Cubby is alpha, v0.5.0. Before 1.0 a minor version may break compatibility, and every change is recorded in
 [CHANGELOG.md](../CHANGELOG.md).
 
 Covered by the contract: JMAP, IMAP, SMTP submission, CalDAV and CardDAV as the RFCs and the conformance documents

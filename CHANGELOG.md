@@ -6,6 +6,8 @@ Before 1.0, a minor version may break compatibility.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-11
+
 - A message sent over SMTP submission or `POST /submit` as a Shared Account's Identity is filed in that Account's
   Sent Mailbox, read for every member, when the server answers 250, so a team's replies sent from IMAP clients are in
   the shared Sent (ADR 0068). The copy is the message as sent, Bcc removed, and stays if delivery fails afterwards,
@@ -174,6 +176,7 @@ messages live in R2; mail arrives through Email Routing and leaves through Email
 - Release artifacts: `cubby` binaries for macOS and Linux (arm64 and x64), the relay as `relay.js` with its
   `compose.yaml`, and `SHA256SUMS`.
 
+[0.5.0]: https://github.com/somus/cubby/releases/tag/v0.5.0
 [0.4.1]: https://github.com/somus/cubby/releases/tag/v0.4.1
 [0.4.0]: https://github.com/somus/cubby/releases/tag/v0.4.0
 [0.3.0]: https://github.com/somus/cubby/releases/tag/v0.3.0
