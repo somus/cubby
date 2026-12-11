@@ -87,7 +87,9 @@ commands (`account export`, the imports, `identity`) get what JMAP gives it.
 | Subscribe and unsubscribe | yes | yes | no | yes (J) | `isSubscribed` (`jmap` M8); IMAP SUBSCRIBE (`imap` N6) |
 
 4. IMAP STORE and MOVE set `$Junk` and file into Junk, but an `imap` label trains nothing, so a client's own
-   classifier does not feed the model.
+   classifier does not feed the model. This is by design, kept by the owner on 2026-12-11: IMAP clients set `$Junk`
+   and file into Junk from their own classifiers, the self-training ADR 0019 rules out, and IMAP cannot tell a
+   person's label from one of those (ADR 0020).
 
 ## Sending
 
@@ -355,7 +357,7 @@ gives further Grants through JMAP's `Grant/set`, MCP's `set_grant` or the CLI; e
    (`imap` Q1), and their states move with changes they cannot see (`jmap` SH7). Some of this is by design (no `p`);
    the copy refusals are not.
 8. **Uneven per protocol.** IMAP removes no share whose sharee the caller cannot see (`imap` A3) and has no
-   ShareNotification; IMAP spam labels train nothing (Part 1, note 4); `cubby object-share` lists and revokes
+   ShareNotification; IMAP spam labels train nothing, by design (Part 1, note 4); `cubby object-share` lists and revokes
    Object shares for the Operator only (Part 1, note 29).
 9. **Manual checks lag the routes.** The IMAP checklists cover reading and marking read in shared folders
    (`docs/checklists/imap-thunderbird.md`, `imap-apple-mail.md`), Thunderbird covers a Grant holder's first
@@ -392,4 +394,3 @@ ADR first).
 13. Sharee limits beyond the design: no Email Delivery Push, no Email/copy or import into a shared Mailbox, no IMAP COPY
     into one across Accounts (JMAP, IMAP; M).
 14. No send on behalf with a Sender field (JMAP, SMTP; M, needs a decision on DKIM and DMARC alignment).
-15. IMAP spam labels train nothing (IMAP; S, a decision more than code).
