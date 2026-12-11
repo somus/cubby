@@ -82,7 +82,7 @@ Planned, roughly in order:
 - **Shared mailboxes.** Creating a Shared Account and managing who reaches it from JMAP and MCP, an Identity from the
   start, replies over SMTP filed in the shared Sent, shared Calendars and Address books over CalDAV and CardDAV.
 - **Route parity.** Mail operations in the CLI (it administers today and reads no mail), typed MCP tools in place of
-  the raw `jmap_request` tool, Sieve for IMAP clients.
+  the raw `jmap_request` tool for Sieve, vacation, Object shares and drafts, Sieve for IMAP clients.
 - **Any JMAP server.** The MCP server and the CLI's mail commands work against any JMAP server, not only Cubby,
   with Cubby's extensions used where a server offers them.
 - **Agent safety.** The audit log recording sends, moves and destroys, an undo for a send through MCP, a plain webhook

@@ -2,7 +2,9 @@
 
 The tools `cubby mcp` serves, as a contract for agent authors and builders: each tool's inputs, output, errors, the
 app password it needs and what it cannot do. It describes the code of 0.5.0 as read, run against `wrangler dev` on
-2026-12-05 and, for the tools a restricted app password is offered, against a test deployment on 2026-12-07.
+2026-12-05 and, for the tools a restricted app password is offered, against a test deployment on 2026-12-07; the
+calendar and contact tools, which come after 0.5.0, were run against `wrangler dev` by the cubby-mcp conformance
+suite on 2026-12-11.
 `packages/cli/test/mcp-doc.test.ts` reads this file and fails when the tool list, an input field, its type, whether
 it is required, its limits, a tool's annotations, a result field or its type, or the error codes stop matching what
 the server registers and returns, or a tool's Permissions stop matching the tools a restricted app password is
@@ -29,8 +31,9 @@ the contract.
 
 Expect these to change, from the [roadmap](../README.md#roadmap):
 
-- Typed tools are planned in place of the raw `jmap_request` tool. Code that sends raw JMAP through it is the most
-  likely to need changes; prefer a typed tool where one exists.
+- Typed tools are planned in place of the raw `jmap_request` tool for what it alone reaches today: Sieve, vacation,
+  Object shares, drafts and destroys of mail, and Calendars and Address books themselves. Code that sends raw JMAP
+  through it is the most likely to need changes; prefer a typed tool where one exists.
 - An undo for a send through MCP, and a remote MCP endpoint, are planned. Today the server runs only on stdio, on the
   agent's host.
 - The MCP server is planned to work against any JMAP server, using Cubby's extensions where a server offers them.
@@ -60,10 +63,12 @@ Each tool's Returns table gives the fields of that JSON. No tool declares an out
 `structuredContent`: the text item is the only copy of the result.
 
 Every result is bounded in UTF-8 bytes so it cannot flood the agent's context: 40,000 by default, up to 200,000 where
-a tool takes `maxBytes`. `list_mailboxes`, `search_emails` and `read_email` leave out whole entries until their JSON
-fits and say so in a `note`, so their JSON is always valid and always has the shape in their Returns table.
+a tool takes `maxBytes`. `list_mailboxes`, `search_emails`, `read_email`, `list_calendars`, `search_events`,
+`list_address_books` and `search_contacts` leave out whole entries until their JSON fits and say so in a `note`, so
+their JSON is always valid and always has the shape in their Returns table.
 
-Every other tool cuts the text at its limit instead, which only `session` and `jmap_request` come near. A cut result
+Every other tool cuts the text at its limit instead, which only `session`, `jmap_request`, `read_event` and
+`read_contact` come near; the last three take `maxBytes`. A cut result
 is the start of the JSON followed by a line `[truncated: the result has <n> bytes and the limit is <m>; ...]`. It is
 not valid JSON and it is not marked `isError`. That cut form is part of the contract as it stands: a tool's Returns
 table describes its result only when the text parses as JSON. Parse the text; when it does not parse, look for the
@@ -80,14 +85,14 @@ Every error is a tool result with `isError: true`, never a protocol error or a c
    | Code | When |
    |---|---|
    | `invalidArguments` | The tool's own checks: an `update_emails` patch that contradicts itself or is empty, a sender that names no Identity, content that is not base64, a blob path step of `.` or `..`, no primary mail Account in the Session, an Account with neither Drafts nor Sent |
-   | `notFound` | The Email, blob or `replyToEmailId` does not exist in the Account, or has no Message-ID to reply to; `set_grant` with role `none` names a Principal holding no Grant |
+   | `notFound` | The Email, event, contact, blob or `replyToEmailId` does not exist in the Account, or has no Message-ID to reply to; `set_grant` with role `none` names a Principal holding no Grant |
    | `accountNotFound` | `download_blob` or `upload_blob` named an Account outside the Session; from the server, any tool's Account is outside the credential's reach |
    | `tooLarge` | A binary blob over 144,000 bytes, or a typed result that would not fit even with no entries |
    | `timeout`, `networkError` | No answer within the timeout, or the deployment could not be reached |
    | `invalidResponse` | The server's answer lacked what the tool reads |
    | `httpError` | An HTTP failure whose body names no problem type, such as a wrong app password (401, `Missing or invalid credential`) |
    | `forbidden` | The server refused the call, the create or the upload: the app password's Permissions do not cover it ([What each tool needs](#what-each-tool-needs)), or an upload the Role does not allow (403) |
-   | any other | The server's own: a JMAP method error type (`accountReadOnly`, `unsupportedFilter`, `requestTooLarge`, ...), the SetError type of a refused create (`invalidProperties`, ...), or the problem type of an HTTP failure (`urn:ietf:params:jmap:error:unknownCapability` for a `using` the Session lacks). The conformance documents define them. |
+   | any other | The server's own: a JMAP method error type (`accountReadOnly`, `unsupportedFilter`, `requestTooLarge`, ...), the SetError type of a refused create, update or destroy (`invalidProperties`, `notFound`, ...), or the problem type of an HTTP failure (`urn:ietf:params:jmap:error:unknownCapability` for a `using` the Session lacks). The conformance documents define them. |
 
    When the server gives no description, the message names the method the tool called (`accountReadOnly: Email/set
    was refused, and the server gave no description`); the code is what to read.
@@ -97,7 +102,7 @@ Every error is a tool result with `isError: true`, never a protocol error or a c
 ## Annotations
 
 The MCP tool annotations each tool declares. A client that asks before a destructive tool runs asks before
-`jmap_request` and `send_email`. A hint left unset (`-`) takes MCP's default: `readOnlyHint` false,
+`jmap_request`, `send_email`, `set_grant` and the update and delete tools of events and contacts. A hint left unset (`-`) takes MCP's default: `readOnlyHint` false,
 `destructiveHint` true, `idempotentHint` false, `openWorldHint` true.
 
 | Tool | readOnlyHint | destructiveHint | idempotentHint | openWorldHint |
@@ -113,6 +118,18 @@ The MCP tool annotations each tool declares. A client that asks before a destruc
 | `update_emails` | - | false | true | false |
 | `list_grants` | true | - | - | false |
 | `set_grant` | - | true | true | false |
+| `list_calendars` | true | - | - | false |
+| `search_events` | true | - | - | false |
+| `read_event` | true | - | - | false |
+| `create_event` | false | false | false | false |
+| `update_event` | - | true | true | false |
+| `delete_event` | - | true | true | false |
+| `list_address_books` | true | - | - | false |
+| `search_contacts` | true | - | - | false |
+| `read_contact` | true | - | - | false |
+| `create_contact` | false | false | false | false |
+| `update_contact` | - | true | true | false |
+| `delete_contact` | - | true | true | false |
 
 ## What each tool needs
 
@@ -130,6 +147,9 @@ other is `accountNotFound`.
 | `send_email` | `read`, `mail:compose`, `mail:send`, `mail:organise` | refused, `accountReadOnly` | member or admin, and the Account has an Identity to send as |
 | `list_grants` | `read` | works | any; a sharee with Object shares alone is refused, `accountNotSupportedByMethod` |
 | `set_grant` | `read`, `manage` | refused, `accountReadOnly` | admin, or the Operator with an unrestricted password; anyone else's change is `forbidden` |
+| `list_calendars`, `search_events`, `read_event`, `list_address_books`, `search_contacts`, `read_contact` | `read` | works | reader or above, or a sharee of the Calendar or Address book |
+| `create_event`, `update_event`, `delete_event` | `read`, `calendars:write` | refused, `accountReadOnly` | member or admin, or a sharee with `mayWrite` on the Calendar (`mayDelete` to delete) |
+| `create_contact`, `update_contact`, `delete_contact` | `read`, `contacts:write` | refused, `accountReadOnly` | member or admin, or a sharee with `mayWrite` on every Address book of the card |
 | `jmap_request` | none | reads work; every other method is `accountReadOnly` | what each method needs |
 
 Permissions is what a password created with `--allow` needs for the tool to work. `send_email` needs four, since it
@@ -143,7 +163,7 @@ the password holds, read from `appPassword.allow` in `urn:cubby:ext` of the prim
 Account the password reaches). An unrestricted password, a read-only one, or a start where the Session could not be
 read gets every tool; a Session the server refuses (403) ends the server with that refusal instead. A tool's name never
 changes, but whether it is offered depends on the credential, and that is part of the contract: a host or agent should
-read the tool list rather than expect all eleven. Filtering only keeps a model from being offered a tool that can only
+read the tool list rather than expect all twenty-three. Filtering only keeps a model from being offered a tool that can only
 fail; the server's refusal is what enforces the Permissions. The list is fixed for the life of the process, as the
 password's Permissions are.
 
@@ -156,13 +176,17 @@ so `cubby mcp` exits at start with `httpError: This app password may only send m
 
 **Least privilege.** Give the agent a password with only what its job needs, and let the tool list follow:
 
-- Read and summarise: `cubby app-password create agent --user-id <id> --allow read` offers `session`, `jmap_request`
-  and the four read tools.
+- Read and summarise: `cubby app-password create agent --user-id <id> --allow read` offers `session`, `jmap_request`,
+  `list_grants` and the read tools of mail, calendars and contacts.
 - File mail: `--allow read,mail:organise` adds `update_emails`. The password can still move mail to Trash, which
   empties after the retention period (30 days by default).
 - Send: `--allow read,mail:compose,mail:send,mail:organise` adds `upload_blob` and `send_email`, and nothing that
   destroys mail.
 - Manage who reaches an Account: `--allow read,manage` adds `set_grant`; `list_grants` needs `read` alone.
+- Keep a calendar: `--allow read,calendars:write` adds `create_event`, `update_event`, `delete_event` and
+  `upload_blob`, and no mail tool that changes anything. Contacts: `--allow read,contacts:write` adds the contact
+  tools the same way. Neither sends invitations: that is `sendSchedulingMessages`, which needs `mail:send` too and
+  goes through `jmap_request`.
 
 No tool reaches the admin API, and a restricted password is refused it in any case, so whether the password is scoped
 makes no difference to what the tools can reach beyond the scope itself. `set_grant` changes Grants through JMAP's
@@ -204,8 +228,8 @@ The text is cut at 40,000 bytes.
 ### `jmap_request`
 
 One raw JMAP request (RFC 8620 §3.3): any method the server supports, which covers what no typed tool does
-(contacts, calendars, Sieve, vacation, Principals, sharing, Mailbox changes, destroys, `Email/changes`, cancelling a
-send).
+(Calendars and Address books themselves, invitations, free/busy, Sieve, vacation, Principals, sharing, Mailbox
+changes, Email destroys, `Email/changes`, cancelling a send).
 
 | Field | Type | Required | Limits | Meaning |
 |---|---|---|---|---|
@@ -509,6 +533,279 @@ Grant caps. Revoking a Grant the User does not hold is `notFound` before any wri
 holds writes it again, so the tool is idempotent; revoking is destructive, and the tool's description asks the agent to
 confirm with the user first.
 
+### `list_calendars`
+
+Every Calendar of an Account the credential sees, by Calendar/get (`urn:ietf:params:jmap:calendars`). A sharee sees
+only the Calendars shared with them ([jmap-conformance.md](jmap-conformance.md) CAL1).
+
+| Field | Type | Required | Limits | Meaning |
+|---|---|---|---|---|
+| `accountId` | string | no | 1 to 256 characters | The Account; default the primary mail Account |
+
+| Returns | Type | Meaning |
+|---|---|---|
+| `total` | integer | Calendars listed by the server |
+| `accountId` | string | |
+| `note` | string | When the Calendars pass 40,000 bytes: how many are listed |
+| `calendars` | array of object | |
+| `calendars[].id` | string | For `search_events`' `inCalendar` and `create_event`'s `calendarId` |
+| `calendars[].name` | string | |
+| `calendars[].description` | string or null | |
+| `calendars[].color` | string or null | |
+| `calendars[].isDefault` | boolean | The Calendar a new event goes in by default; it cannot be destroyed |
+| `calendars[].isSubscribed` | boolean | As the credential's User has it |
+| `calendars[].isVisible` | boolean | As the credential's User has it |
+| `calendars[].timeZone` | string or null | |
+| `calendars[].myRights` | object | The credential's CalendarRights (`mayReadItems`, `mayWriteAll`, `mayDelete`, ...) |
+
+### `search_events`
+
+CalendarEvent/query, then CalendarEvent/get of the page's ids by back-reference, in one request.
+
+| Field | Type | Required | Limits | Meaning |
+|---|---|---|---|---|
+| `accountId` | string | no | 1 to 256 characters | The Account; default the primary mail Account |
+| `filter` | object | no | | A FilterCondition or FilterOperator (JMAP Calendars §5.11.1), passed to the server as given: `inCalendar`, `after`, `before`, `text`, `title`, `uid`, ...; default none |
+| `expandRecurrences` | boolean | no | | Each occurrence of a recurring event in the window as an event of its own, with a synthetic id; default false |
+| `timeZone` | string | no | 1 to 256 characters | The IANA time zone `after` and `before`, and a floating event's `utcStart` and `utcEnd`, are read in; default `Etc/UTC` |
+| `sort` | array of object | no | | Comparators; default `[{"property": "start", "isAscending": true}]` |
+| `sort[].property` | string | yes | | `start`, `uid`, `id`, `created` or `updated` |
+| `sort[].isAscending` | boolean | no | | |
+| `limit` | integer | no | 1 to 100 | Events in the page; default 20 |
+| `position` | integer | no | at least 0 | Where the page starts; default 0 |
+
+| Returns | Type | Meaning |
+|---|---|---|
+| `total` | integer or null | Events, or occurrences when expanded, the query matches |
+| `position` | integer | Where the page starts |
+| `nextPosition` | integer or null | Pass it as `position` for the next page; null on the last |
+| `accountId` | string | |
+| `note` | string | When the page passes 40,000 bytes: it was cut |
+| `events` | array of object | In the query's order |
+| `events[].id` | string | The event, or `<event id>_<recurrence id>` for an occurrence |
+| `events[].baseEventId` | string | When an occurrence: the event it belongs to |
+| `events[].recurrenceId` | string | When an occurrence: which one |
+| `events[].calendarIds` | object of boolean | The event's one Calendar |
+| `events[].title` | string | |
+| `events[].start` | string | A local date-time in `timeZone` |
+| `events[].duration` | string | |
+| `events[].timeZone` | string or null | Null for a floating event |
+| `events[].showWithoutTime` | boolean | Whether it is all-day |
+| `events[].utcStart` | string | When the server can compute it: the start in UTC |
+| `events[].utcEnd` | string | When the server can compute it: the end in UTC |
+| `events[].status` | string | `confirmed`, `tentative` or `cancelled` |
+| `events[].recurrenceRule` | object or null | The rule a recurring event follows; null for an occurrence |
+
+A property the event does not have is left out of its entry. An expanded query needs a FilterCondition with both
+`after` and `before`, at most 800 days apart, and at most 1,000 occurrences of one event or 10,000 in all
+([jmap-conformance.md](jmap-conformance.md) CAL12); past that it is the server's `invalidArguments`,
+`expandDurationTooLarge` or `cannotCalculateOccurrences`. Without `expandRecurrences` a recurring event is listed
+once, by its first start. Text matches word prefixes (CAL13).
+
+### `read_event`
+
+One event whole, by CalendarEvent/get with no `properties`: every JSCalendar property it has (RFC 8984, as
+[jmap-conformance.md](jmap-conformance.md) CAL4 narrows it) and JMAP's own.
+
+| Field | Type | Required | Limits | Meaning |
+|---|---|---|---|---|
+| `id` | string | yes | 1 to 256 characters | The event, or an occurrence's synthetic id |
+| `accountId` | string | no | 1 to 256 characters | The Account; default the primary mail Account |
+| `maxBytes` | integer | no | 1,000 to 200,000 | The most bytes of result JSON returned; default 40,000 |
+
+| Returns | Type | Meaning |
+|---|---|---|
+| `accountId` | string | |
+| `event` | object | The CalendarEvent as the server answered it |
+
+An unknown id, or a synthetic id that names no occurrence, is `notFound`. A sharee reads a private event's metadata
+only (CAL10). The text is cut at `maxBytes`; an event's JSON may be up to 256 KiB.
+
+### `create_event`
+
+Creates one event in one CalendarEvent/set. The server fills `uid`, `created` and `updated` and checks the event
+([jmap-conformance.md](jmap-conformance.md) CAL3, CAL4). No scheduling message is sent: participants are stored but
+not told.
+
+| Field | Type | Required | Limits | Meaning |
+|---|---|---|---|---|
+| `calendarId` | string | yes | 1 to 256 characters | The Calendar, from `list_calendars` |
+| `event` | object | yes | | The event's JSCalendar properties, e.g. `{"title": "Review", "start": "2026-12-14T10:00:00", "timeZone": "Europe/Berlin", "duration": "PT1H"}`; any `calendarIds` in it is replaced |
+| `accountId` | string | no | 1 to 256 characters | The Account; default the primary mail Account |
+
+| Returns | Type | Meaning |
+|---|---|---|
+| `accountId` | string | |
+| `eventId` | string | The new event |
+
+A refused create is its SetError's type, such as `invalidProperties` naming the property. A create is not idempotent:
+after a timeout or lost answer, search for it before creating again.
+
+### `update_event`
+
+Changes one event with a PatchObject, in one CalendarEvent/set. Through a synthetic id it changes that occurrence
+alone, as an override; through the event's own id, every occurrence ([jmap-conformance.md](jmap-conformance.md)
+CAL9). No scheduling message is sent.
+
+| Field | Type | Required | Limits | Meaning |
+|---|---|---|---|---|
+| `id` | string | yes | 1 to 256 characters | The event, or an occurrence's synthetic id |
+| `patch` | object | yes | | A PatchObject (RFC 8620 §5.3): property or path to its new value, null to remove it; `calendarIds` moves it to another Calendar |
+| `accountId` | string | no | 1 to 256 characters | The Account; default the primary mail Account |
+
+| Returns | Type | Meaning |
+|---|---|---|
+| `accountId` | string | |
+| `eventId` | string | The id given |
+
+A refused update is its SetError's type: `notFound`, `invalidProperties`, `invalidPatch`, or `forbidden` without the
+right. The same patch again writes the same values, so the tool is idempotent.
+
+### `delete_event`
+
+Destroys one event, in one CalendarEvent/set. Through a synthetic id it removes that occurrence alone. No
+cancellation is sent, and it cannot be undone; the tool's description asks the agent to confirm with the user first.
+
+| Field | Type | Required | Limits | Meaning |
+|---|---|---|---|---|
+| `id` | string | yes | 1 to 256 characters | The event, or an occurrence's synthetic id |
+| `accountId` | string | no | 1 to 256 characters | The Account; default the primary mail Account |
+
+| Returns | Type | Meaning |
+|---|---|---|
+| `accountId` | string | |
+| `eventId` | string | The id given |
+
+A refused destroy is its SetError's type: `notFound` once it is gone, `forbidden` without the right.
+
+### `list_address_books`
+
+Every Address book of an Account the credential sees, by AddressBook/get (`urn:ietf:params:jmap:contacts`). A sharee
+sees only the books shared with them ([jmap-conformance.md](jmap-conformance.md) K1).
+
+| Field | Type | Required | Limits | Meaning |
+|---|---|---|---|---|
+| `accountId` | string | no | 1 to 256 characters | The Account; default the primary mail Account |
+
+| Returns | Type | Meaning |
+|---|---|---|
+| `total` | integer | Address books listed by the server |
+| `accountId` | string | |
+| `note` | string | When the books pass 40,000 bytes: how many are listed |
+| `addressBooks` | array of object | |
+| `addressBooks[].id` | string | For `search_contacts`' `inAddressBook` and `create_contact`'s `addressBookId` |
+| `addressBooks[].name` | string | |
+| `addressBooks[].description` | string or null | |
+| `addressBooks[].isDefault` | boolean | It cannot be destroyed |
+| `addressBooks[].isSubscribed` | boolean | As the credential's User has it |
+| `addressBooks[].myRights` | object | The credential's AddressBookRights (`mayRead`, `mayWrite`, `mayShare`, `mayDelete`) |
+
+### `search_contacts`
+
+ContactCard/query, then ContactCard/get of the page's ids by back-reference, in one request.
+
+| Field | Type | Required | Limits | Meaning |
+|---|---|---|---|---|
+| `accountId` | string | no | 1 to 256 characters | The Account; default the primary mail Account |
+| `filter` | object | no | | A FilterCondition or FilterOperator (RFC 9610 §3.3.1), passed to the server as given: `text`, `inAddressBook`, `name`, `email`, `phone`, ...; default none |
+| `sort` | array of object | no | | Comparators; default none, which is by id |
+| `sort[].property` | string | yes | | `created`, `updated`, `name/given`, `name/surname` or `name/surname2` |
+| `sort[].isAscending` | boolean | no | | |
+| `limit` | integer | no | 1 to 100 | Contacts in the page; default 20 |
+| `position` | integer | no | at least 0 | Where the page starts; default 0 |
+
+| Returns | Type | Meaning |
+|---|---|---|
+| `total` | integer or null | Contacts the query matches |
+| `position` | integer | Where the page starts |
+| `nextPosition` | integer or null | Pass it as `position` for the next page; null on the last |
+| `accountId` | string | |
+| `note` | string | When the page passes 40,000 bytes: it was cut |
+| `contacts` | array of object | In the query's order |
+| `contacts[].id` | string | |
+| `contacts[].addressBookIds` | object of boolean | The books it is in that the credential sees |
+| `contacts[].kind` | string | `individual`, `group`, `org`, ... |
+| `contacts[].name` | object | JSContact Name: `full`, `components` |
+| `contacts[].emails` | object of object | Id to EmailAddress: `address`, `contexts`, `label` |
+| `contacts[].phones` | object of object | Id to Phone: `number`, `features`, `contexts` |
+| `contacts[].organizations` | object of object | Id to Organization: `name`, `units` |
+
+A property the card does not have is left out of its entry. Text matches word prefixes and quoted phrases, case and
+accents folded ([jmap-conformance.md](jmap-conformance.md) K7).
+
+### `read_contact`
+
+One contact whole, by ContactCard/get with no `properties`: its JSContact Card (RFC 9553) with `id` and
+`addressBookIds`.
+
+| Field | Type | Required | Limits | Meaning |
+|---|---|---|---|---|
+| `id` | string | yes | 1 to 256 characters | The contact |
+| `accountId` | string | no | 1 to 256 characters | The Account; default the primary mail Account |
+| `maxBytes` | integer | no | 1,000 to 200,000 | The most bytes of result JSON returned; default 40,000 |
+
+| Returns | Type | Meaning |
+|---|---|---|
+| `accountId` | string | |
+| `contact` | object | The ContactCard as the server answered it |
+
+An unknown id is `notFound`. The text is cut at `maxBytes`; a card's JSON may be up to 256 KiB, a photo's `data:` URI
+included until it is stored as a blob ([jmap-conformance.md](jmap-conformance.md) K6).
+
+### `create_contact`
+
+Creates one contact in one ContactCard/set. The server fills `uid`, `@type`, `version`, `created` and `updated`
+([jmap-conformance.md](jmap-conformance.md) K5).
+
+| Field | Type | Required | Limits | Meaning |
+|---|---|---|---|---|
+| `addressBookId` | string | yes | 1 to 256 characters | The Address book, from `list_address_books` |
+| `contact` | object | yes | | The Card's JSContact properties, e.g. `{"name": {"full": "Ada Lovelace"}, "emails": {"e1": {"address": "ada@example.net"}}}`; any `addressBookIds` in it is replaced |
+| `accountId` | string | no | 1 to 256 characters | The Account; default the primary mail Account |
+
+| Returns | Type | Meaning |
+|---|---|---|
+| `accountId` | string | |
+| `contactId` | string | The new contact |
+
+A refused create is its SetError's type, such as `invalidProperties` or `overQuota` (K4). A create is not
+idempotent: after a timeout or lost answer, search for it before creating again.
+
+### `update_contact`
+
+Changes one contact with a PatchObject, in one ContactCard/set.
+
+| Field | Type | Required | Limits | Meaning |
+|---|---|---|---|---|
+| `id` | string | yes | 1 to 256 characters | The contact |
+| `patch` | object | yes | | A PatchObject (RFC 8620 §5.3): property or path to its new value, null to remove it; `addressBookIds/<id>` adds it to a book or, with null, takes it out |
+| `accountId` | string | no | 1 to 256 characters | The Account; default the primary mail Account |
+
+| Returns | Type | Meaning |
+|---|---|---|
+| `accountId` | string | |
+| `contactId` | string | The id given |
+
+A refused update is its SetError's type: `notFound`, `invalidProperties`, `invalidPatch`, or `forbidden` without
+`mayWrite` on every book the card is in. A card keeps at least one Address book.
+
+### `delete_contact`
+
+Destroys one contact, from every Address book it is in, in one ContactCard/set. It cannot be undone; the tool's
+description asks the agent to confirm with the user first.
+
+| Field | Type | Required | Limits | Meaning |
+|---|---|---|---|---|
+| `id` | string | yes | 1 to 256 characters | The contact |
+| `accountId` | string | no | 1 to 256 characters | The Account; default the primary mail Account |
+
+| Returns | Type | Meaning |
+|---|---|---|
+| `accountId` | string | |
+| `contactId` | string | The id given |
+
+A refused destroy is its SetError's type: `notFound` once it is gone, `forbidden` without the right.
+
 ## What the tools cannot do
 
 - Read or write a local file. Blobs cross as tool content only, up to 144,000 bytes of binary each way.
@@ -518,7 +815,10 @@ confirm with the user first.
   `Email/changes` through `jmap_request`.
 - Send HTML, save a draft without sending, or cancel a send, except through `jmap_request`.
 - Create, rename or destroy a Mailbox, or destroy an Email, except through `jmap_request`.
-- Contacts, calendars, Sieve, vacation and Object shares, except through `jmap_request`.
+- Create, rename, share or destroy a Calendar or an Address book, send invitations or replies
+  (`sendSchedulingMessages`), read free/busy, or change more than one event or contact a call, except through
+  `jmap_request`.
+- Sieve, vacation and Object shares, except through `jmap_request`.
 
 Source: `packages/cli/src/mcp.ts` (the tools), `packages/cli/src/jmap-client.ts` (retries, problems),
 `packages/cli/src/client.ts` (timeout, `CUBBY_URL` check); [ADR 0055](adr/0055-agents-reach-cubby-through-a-local-mcp-server-over-jmap.md),

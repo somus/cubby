@@ -239,7 +239,9 @@ The `mcp/*` checks start `cubby mcp` through the MCP SDK's `StdioClientTransport
 workspace catalog; the table's `commit` is that release's tag), as the primary User with an app password limited to
 their Personal Account (ADR 0056). They check the server's name and version, the tool names against the list pinned
 in `src/cubby-mcp/cubby-mcp.ts` (a public contract: a rename fails the run), the Session the scope allows, the
-Mailboxes, an Email made with `jmap_request` and then found, read, flagged and read again, blob round trips (one at
+Mailboxes, an Email made with `jmap_request` and then found, read, flagged and read again, a weekly event made in the
+default Calendar and then found expanded in its window, read, one occurrence changed through its synthetic id and
+deleted, a contact made, found, changed, read and deleted, blob round trips (one at
 `upload_blob`'s 144,000-byte limit, and one byte past it refused), and `send_email` to the secondary User: locally
 the message is read from Miniflare's send_email stub and delivered back, on staging it comes back through Email
 Routing within two minutes. The `cli/*` checks run `--version`, `user list` as the Operator, the same as the scoped

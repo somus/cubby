@@ -16,6 +16,7 @@ const CORE = "urn:ietf:params:jmap:core";
 const MAIL = "urn:ietf:params:jmap:mail";
 const SUBMISSION = "urn:ietf:params:jmap:submission";
 const CONTACTS = "urn:ietf:params:jmap:contacts";
+const CALENDARS = "urn:ietf:params:jmap:calendars";
 
 const sessionDocument = {
   accounts: {
@@ -196,16 +197,28 @@ describe("mcp server", () => {
     const client = await connect(fakeServer(() => ["x", {}]).fetcher);
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name).toSorted()).toEqual([
+      "create_contact",
+      "create_event",
+      "delete_contact",
+      "delete_event",
       "download_blob",
       "jmap_request",
+      "list_address_books",
+      "list_calendars",
       "list_grants",
       "list_mailboxes",
+      "read_contact",
       "read_email",
+      "read_event",
+      "search_contacts",
       "search_emails",
+      "search_events",
       "send_email",
       "session",
       "set_grant",
+      "update_contact",
       "update_emails",
+      "update_event",
       "upload_blob",
     ]);
     const raw = tools.find((tool) => tool.name === "jmap_request")!;
@@ -232,31 +245,51 @@ describe("mcp server", () => {
         },
       }).fetcher;
     const every = await offered(fakeServer(() => ["x", {}]).fetcher);
-    expect(every).toHaveLength(11);
-    expect(await offered(restricted(["read"]))).toEqual([
+    expect(every).toHaveLength(23);
+    const reads = [
       "download_blob",
       "jmap_request",
+      "list_address_books",
+      "list_calendars",
       "list_grants",
       "list_mailboxes",
+      "read_contact",
       "read_email",
+      "read_event",
+      "search_contacts",
       "search_emails",
+      "search_events",
       "session",
-    ]);
-    expect(await offered(restricted(["read", "mail:organise"]))).toEqual([
-      "download_blob",
-      "jmap_request",
-      "list_grants",
-      "list_mailboxes",
-      "read_email",
-      "search_emails",
-      "session",
-      "update_emails",
-    ]);
+    ];
+    const eventWrites = ["create_event", "delete_event", "update_event"];
+    const contactWrites = [
+      "create_contact",
+      "delete_contact",
+      "update_contact",
+    ];
+    expect(await offered(restricted(["read"]))).toEqual(reads);
+    expect(await offered(restricted(["read", "mail:organise"]))).toEqual(
+      [...reads, "update_emails"].toSorted()
+    );
     expect(
       await offered(
         restricted(["read", "mail:compose", "mail:send", "mail:organise"])
       )
-    ).toEqual(every.filter((tool) => tool !== "set_grant"));
+    ).toEqual(
+      every.filter(
+        (tool) =>
+          tool !== "set_grant" &&
+          !eventWrites.includes(tool) &&
+          !contactWrites.includes(tool)
+      )
+    );
+    // Each kind of write opens its own tools and uploads.
+    expect(await offered(restricted(["read", "calendars:write"]))).toEqual(
+      [...reads, ...eventWrites, "upload_blob"].toSorted()
+    );
+    expect(await offered(restricted(["read", "contacts:write"]))).toEqual(
+      [...reads, ...contactWrites, "upload_blob"].toSorted()
+    );
     // Changing a Grant needs manage.
     expect(await offered(restricted(["read", "manage"]))).toContain(
       "set_grant"
@@ -1255,6 +1288,285 @@ describe("mcp server", () => {
     expect(text(refused)).toBe(
       "forbidden: only an admin of the Account, or the Operator, changes its Grants"
     );
+  });
+
+  test("search_events expands a window in the Calendars capability, earliest first", async () => {
+    const fake = fakeServer((name) =>
+      name === "CalendarEvent/query"
+        ? [name, { ids: ["ev1_20261214T100000"], position: 0, total: 1 }]
+        : [
+            name,
+            {
+              list: [
+                {
+                  baseEventId: "ev1",
+                  id: "ev1_20261214T100000",
+                  title: "Standup",
+                },
+              ],
+            },
+          ]
+    );
+    const client = await connect(fake.fetcher);
+    const filter = {
+      after: "2026-12-14T00:00:00",
+      before: "2026-12-21T00:00:00",
+      inCalendar: "c1",
+    };
+    const result = json(
+      await call(client, "search_events", {
+        expandRecurrences: true,
+        filter,
+        timeZone: "Europe/Berlin",
+      })
+    );
+    expect(result).toEqual({
+      accountId: "A1",
+      events: [
+        { baseEventId: "ev1", id: "ev1_20261214T100000", title: "Standup" },
+      ],
+      nextPosition: null,
+      position: 0,
+      total: 1,
+    });
+    const [request] = fake.requests;
+    expect(request!.using).toEqual([CORE, CALENDARS]);
+    const [query, get] = request!.methodCalls;
+    expect(query).toEqual([
+      "CalendarEvent/query",
+      {
+        accountId: "A1",
+        calculateTotal: true,
+        expandRecurrences: true,
+        filter,
+        limit: 20,
+        position: 0,
+        sort: [{ isAscending: true, property: "start" }],
+        timeZone: "Europe/Berlin",
+      },
+      "q",
+    ]);
+    expect(get![1]).toMatchObject({
+      "#ids": { name: "CalendarEvent/query", path: "/ids", resultOf: "q" },
+      properties: expect.arrayContaining([
+        "utcStart",
+        "utcEnd",
+        "recurrenceId",
+      ]),
+    });
+  });
+
+  test("search_contacts and the list tools ask in the Contacts and Calendars capabilities", async () => {
+    const fake = fakeServer((name) =>
+      name === "ContactCard/query"
+        ? [name, { ids: ["k1"], position: 0, total: 1 }]
+        : [name, { list: [{ id: name === "ContactCard/get" ? "k1" : "b1" }] }]
+    );
+    const client = await connect(fake.fetcher);
+    expect(
+      json(await call(client, "search_contacts", { filter: { text: "ada" } }))
+    ).toMatchObject({ contacts: [{ id: "k1" }], total: 1 });
+    expect(
+      json(await call(client, "list_address_books", { accountId: "S1" }))
+    ).toEqual({ accountId: "S1", addressBooks: [{ id: "b1" }], total: 1 });
+    expect(json(await call(client, "list_calendars"))).toEqual({
+      accountId: "A1",
+      calendars: [{ id: "b1" }],
+      total: 1,
+    });
+    const [search, books, calendars] = fake.requests;
+    expect(search!.using).toEqual([CORE, CONTACTS]);
+    expect(search!.methodCalls[0]![1]).toEqual({
+      accountId: "A1",
+      calculateTotal: true,
+      filter: { text: "ada" },
+      limit: 20,
+      position: 0,
+      sort: null,
+    });
+    expect(books).toEqual({
+      methodCalls: [
+        [
+          "AddressBook/get",
+          {
+            accountId: "S1",
+            ids: null,
+            properties: [
+              "id",
+              "name",
+              "description",
+              "isDefault",
+              "isSubscribed",
+              "myRights",
+            ],
+          },
+          "l",
+        ],
+      ],
+      using: [CORE, CONTACTS],
+    });
+    expect(calendars!.using).toEqual([CORE, CALENDARS]);
+    expect(calendars!.methodCalls[0]![0]).toBe("Calendar/get");
+  });
+
+  test("read_event and read_contact return the object whole, notFound when missing, cut at maxBytes", async () => {
+    const event = {
+      calendarIds: { c1: true },
+      description: "d".repeat(5000),
+      id: "ev1",
+      title: "Review",
+    };
+    const fake = fakeServer((name, args) => [
+      name,
+      {
+        list: (args.ids as string[]).includes("ev1") ? [event] : [],
+        notFound: [],
+      },
+    ]);
+    const client = await connect(fake.fetcher);
+    expect(json(await call(client, "read_event", { id: "ev1" }))).toEqual({
+      accountId: "A1",
+      event,
+    });
+    expect(fake.requests[0]).toEqual({
+      methodCalls: [
+        ["CalendarEvent/get", { accountId: "A1", ids: ["ev1"] }, "g"],
+      ],
+      using: [CORE, CALENDARS],
+    });
+    const missing = await call(client, "read_contact", { id: "k9" });
+    expect(missing.isError).toBe(true);
+    expect(text(missing)).toBe(
+      "notFound: ContactCard k9 was not found in Account A1"
+    );
+    expect(fake.requests[1]!.using).toEqual([CORE, CONTACTS]);
+    const cut = await call(client, "read_event", { id: "ev1", maxBytes: 1000 });
+    expect(new TextEncoder().encode(text(cut)).length).toBeLessThanOrEqual(
+      1000
+    );
+    expect(text(cut)).toContain("[truncated: ");
+  });
+
+  test("create, update and delete of an event or a contact are one /set each, a refusal its SetError", async () => {
+    const sets: { name: string; args: Record<string, unknown> }[] = [];
+    let answer: Record<string, unknown> = {};
+    const fake = fakeServer((name, args) => {
+      sets.push({ args, name });
+      return [name, answer];
+    });
+    const client = await connect(fake.fetcher);
+
+    answer = { created: { new: { id: "ev9", uid: "u9" } } };
+    expect(
+      json(
+        await call(client, "create_event", {
+          calendarId: "c1",
+          event: { calendarIds: { c2: true }, title: "Review" },
+        })
+      )
+    ).toEqual({ accountId: "A1", eventId: "ev9" });
+    answer = { updated: { ev9: null } };
+    expect(
+      json(
+        await call(client, "update_event", {
+          id: "ev9_20261214T100000",
+          patch: { title: "Moved" },
+        })
+      )
+    ).toEqual({ accountId: "A1", eventId: "ev9_20261214T100000" });
+    answer = { destroyed: ["ev9"] };
+    expect(json(await call(client, "delete_event", { id: "ev9" }))).toEqual({
+      accountId: "A1",
+      eventId: "ev9",
+    });
+    answer = { created: { new: { id: "k9" } } };
+    expect(
+      json(
+        await call(client, "create_contact", {
+          accountId: "S1",
+          addressBookId: "b1",
+          contact: { name: { full: "Ada" } },
+        })
+      )
+    ).toEqual({ accountId: "S1", contactId: "k9" });
+    answer = { updated: { k9: null } };
+    await call(client, "update_contact", {
+      id: "k9",
+      patch: { "addressBookIds/b2": true },
+    });
+    answer = { destroyed: ["k9"] };
+    await call(client, "delete_contact", { id: "k9" });
+
+    expect(sets).toEqual([
+      {
+        args: {
+          accountId: "A1",
+          create: { new: { calendarIds: { c1: true }, title: "Review" } },
+        },
+        name: "CalendarEvent/set",
+      },
+      {
+        args: {
+          accountId: "A1",
+          update: { ev9_20261214T100000: { title: "Moved" } },
+        },
+        name: "CalendarEvent/set",
+      },
+      {
+        args: { accountId: "A1", destroy: ["ev9"] },
+        name: "CalendarEvent/set",
+      },
+      {
+        args: {
+          accountId: "S1",
+          create: {
+            new: { addressBookIds: { b1: true }, name: { full: "Ada" } },
+          },
+        },
+        name: "ContactCard/set",
+      },
+      {
+        args: {
+          accountId: "A1",
+          update: { k9: { "addressBookIds/b2": true } },
+        },
+        name: "ContactCard/set",
+      },
+      { args: { accountId: "A1", destroy: ["k9"] }, name: "ContactCard/set" },
+    ]);
+    expect(fake.requests.map((request) => request.using)).toEqual([
+      ...Array.from({ length: 3 }, () => [CORE, CALENDARS]),
+      ...Array.from({ length: 3 }, () => [CORE, CONTACTS]),
+    ]);
+
+    answer = {
+      notCreated: {
+        new: {
+          description: "an event is in exactly one known calendar",
+          type: "invalidProperties",
+        },
+      },
+    };
+    const notCreated = await call(client, "create_event", {
+      calendarId: "c9",
+      event: {},
+    });
+    expect(notCreated.isError).toBe(true);
+    expect(text(notCreated)).toBe(
+      "invalidProperties: an event is in exactly one known calendar"
+    );
+    answer = { notUpdated: { k9: { type: "accountReadOnly" } } };
+    const notUpdated = await call(client, "update_contact", {
+      id: "k9",
+      patch: { "name/full": "Ada L" },
+    });
+    expect(text(notUpdated)).toBe(
+      "accountReadOnly: ContactCard/set refused the change, and the server gave no description"
+    );
+    answer = { notDestroyed: { ev1: { type: "notFound" } } };
+    const notDestroyed = await call(client, "delete_event", { id: "ev1" });
+    expect(notDestroyed.isError).toBe(true);
+    expect(text(notDestroyed)).toMatch(/^notFound: /u);
   });
 });
 

@@ -10,6 +10,8 @@
       "mcp/blob-over-limit-refused": "pass",
       "mcp/blob-round-trip": "pass",
       "mcp/blob-round-trip-at-limit": "pass",
+      "mcp/calendar-events": "pass",
+      "mcp/contacts": "pass",
       "mcp/initialize": "pass",
       "mcp/jmap-request": "pass",
       "mcp/list-mailboxes": "pass",
