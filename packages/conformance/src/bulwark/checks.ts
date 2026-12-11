@@ -628,24 +628,27 @@ const expectedAllMail = async (run: BulwarkRun) => {
 };
 
 /**
- * What Bulwark asked for and got back since `since`: each Email/query's filter and ids, then the
- * server's id and Mailboxes for each message All mail should list. A missing row then shows
- * whether Bulwark's filter left its Mailbox out or the server's answer left the message out.
+ * What Bulwark asked for and got back since `since`: each Email/query by Mailbox, its filter and
+ * ids, then the server's id and Mailboxes for each message All mail should list. A missing row then
+ * shows whether Bulwark's filter left its Mailbox out or the server's answer left the message out.
  */
 const allMailTrace = async (
   run: BulwarkRun,
   since: number,
   want: Awaited<ReturnType<typeof expectedAllMail>>
 ) => {
-  const queries = callsSince(await run.wire(), "Email/query", since).map(
-    (call) =>
-      `filter ${JSON.stringify(call.args.filter)} gave ${call.answer} ${JSON.stringify(call.result.ids ?? call.result.type)}`
-  );
+  const queries = callsSince(await run.wire(), "Email/query", since)
+    .map((call) => ({ call, filter: JSON.stringify(call.args.filter) }))
+    .filter(({ filter }) => filter?.includes('"inMailbox":'))
+    .map(
+      ({ call, filter }) =>
+        `${filter} gave ${call.answer} ${JSON.stringify(call.result.ids ?? call.result.type)}`
+    );
   const server = want.emails.map(
     (email) =>
       `${quoted(email.subject)} ${email.id} in ${Object.keys(email.mailboxIds).join(",")}`
   );
-  return `Bulwark's Email/query calls: ${queries.join("; ") || "none"}. The server has ${server.join("; ")}`;
+  return `Bulwark's Email/query calls by Mailbox: ${queries.join("; ") || "none"}. The server has ${server.join("; ")}`;
 };
 
 /** Lays `settings` over Bulwark's stored settings and reloads the page. */
