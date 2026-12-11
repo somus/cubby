@@ -244,6 +244,63 @@ const MAILBOXES = [
   unreadEmails: 1,
 }));
 
+/** An occurrence of a recurring event, with properties no tool asks for. */
+const EVENT: Record<string, unknown> = {
+  "@type": "Event",
+  baseEventId: "ev1",
+  calendarIds: { c1: true },
+  description: "Weekly",
+  duration: "PT30M",
+  isDraft: false,
+  recurrenceId: "2026-12-14T10:00:00",
+  recurrenceRule: null,
+  showWithoutTime: false,
+  start: "2026-12-14T10:00:00",
+  status: "confirmed",
+  timeZone: "Europe/Berlin",
+  title: `Standup ${"t".repeat(500)}`,
+  uid: "u1",
+  utcEnd: "2026-12-14T09:30:00Z",
+  utcStart: "2026-12-14T09:00:00Z",
+};
+const CARD: Record<string, unknown> = {
+  "@type": "Card",
+  addressBookIds: { b1: true },
+  emails: { e1: { address: "ada@example.net" } },
+  kind: "individual",
+  name: { full: `Ada ${"l".repeat(500)}` },
+  notes: { n1: { note: "Met at the conference" } },
+  organizations: { o1: { name: "Analytical Engines" } },
+  phones: { p1: { number: "+1-555-0100" } },
+  uid: "u2",
+  version: "1.0",
+};
+const RIGHTS = { mayRead: true, mayWrite: true };
+/** Enough Calendars and Address books with long names to pass a result's 40,000 bytes. */
+const LONG_NAME = `Shared ${"n".repeat(150)}`;
+const CALENDARS = Array.from({ length: 300 }, (_, index) => ({
+  color: "#3366ff",
+  description: null,
+  id: `c${index}`,
+  includeInAvailability: "all",
+  isDefault: index === 0,
+  isSubscribed: true,
+  isVisible: true,
+  myRights: RIGHTS,
+  name: LONG_NAME,
+  sortOrder: 0,
+  timeZone: "Europe/Berlin",
+}));
+const ADDRESS_BOOKS = Array.from({ length: 300 }, (_, index) => ({
+  description: null,
+  id: `b${index}`,
+  isDefault: index === 0,
+  isSubscribed: true,
+  myRights: RIGHTS,
+  name: LONG_NAME,
+  sortOrder: 0,
+}));
+
 const pick = (
   entry: Record<string, unknown>,
   properties: unknown
@@ -255,6 +312,12 @@ const pick = (
         )
       )
     : entry;
+
+/** The ids a /get names, else a page's worth when it reads them by back-reference. */
+const idsOf = (args: Record<string, unknown>): string[] =>
+  Array.isArray(args.ids)
+    ? (args.ids as string[])
+    : Array.from({ length: 100 }, (_, index) => `x${index}`);
 
 const emailGet = (args: Record<string, unknown>) => {
   const ids = Array.isArray(args.ids)
@@ -324,6 +387,39 @@ const answer = (
     }
     case "Grant/set": {
       return { updated: { g1: null } };
+    }
+    case "Calendar/get": {
+      return { list: CALENDARS.map((entry) => pick(entry, args.properties)) };
+    }
+    case "AddressBook/get": {
+      return {
+        list: ADDRESS_BOOKS.map((entry) => pick(entry, args.properties)),
+      };
+    }
+    case "CalendarEvent/query":
+    case "ContactCard/query": {
+      return {
+        ids: Array.from({ length: Number(args.limit) }, (_, i) => `x${i}`),
+        position: args.position,
+        total: 250,
+      };
+    }
+    case "CalendarEvent/get": {
+      return {
+        list: idsOf(args).map((id) => pick({ ...EVENT, id }, args.properties)),
+      };
+    }
+    case "ContactCard/get": {
+      return {
+        list: idsOf(args).map((id) => pick({ ...CARD, id }, args.properties)),
+      };
+    }
+    case "CalendarEvent/set":
+    case "ContactCard/set": {
+      if (args.create) {
+        return { created: { new: { id: "x9" } } };
+      }
+      return args.update ? { updated: { x1: null } } : { destroyed: ["x1"] };
     }
     default: {
       return { list: [] };
@@ -410,6 +506,7 @@ test("docs/mcp.md's Permissions column is the code's, and a restricted password 
     ["read"],
     ["read", "mail:organise"],
     ["read", "contacts:write"],
+    ["read", "calendars:write"],
     [...PERMISSIONS],
   ];
   const listed = await Promise.all(
@@ -451,15 +548,29 @@ const textOf = (result: unknown): string => {
 
 /** A call for each tool whose result holds every field its Returns table lists. */
 const CALLS: Record<string, Record<string, unknown>> = {
+  create_contact: { addressBookId: "b1", contact: { name: { full: "Ada" } } },
+  create_event: { calendarId: "c1", event: { title: "Review" } },
+  delete_contact: { id: "x1" },
+  delete_event: { id: "x1" },
   download_blob: { blobId: "b1", type: "text/plain" },
   jmap_request: {
     methodCalls: [["Identity/get", { accountId: "A1" }, "0"]],
     using: [MAIL],
   },
+  list_address_books: {},
+  list_calendars: {},
   list_grants: {},
   list_mailboxes: {},
+  read_contact: { id: "x1" },
   read_email: { id: "e1" },
+  read_event: { id: "x1" },
+  search_contacts: { filter: { text: "ada" }, limit: 100 },
   search_emails: { limit: 100 },
+  search_events: {
+    expandRecurrences: true,
+    limit: 100,
+    filter: { after: "2026-12-14T00:00:00", before: "2026-12-21T00:00:00" },
+  },
   send_email: {
     replyToEmailId: "e1",
     subject: "s",
@@ -468,7 +579,9 @@ const CALLS: Record<string, Record<string, unknown>> = {
   },
   session: {},
   set_grant: { principalId: "P1", role: "admin" },
+  update_contact: { id: "x1", patch: { "name/full": "Ada L" } },
   update_emails: { ids: ["e1", "e2"], keywords: { $seen: true } },
+  update_event: { id: "x1", patch: { title: "Moved" } },
   upload_blob: { content: "SGVsbG8=", type: "text/plain" },
 };
 

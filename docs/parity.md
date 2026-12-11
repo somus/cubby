@@ -42,13 +42,13 @@ counted in the Totals.
 
 | Permission | JMAP | IMAP/SMTP | MCP tools it opens | DAV |
 |---|---|---|---|---|
-| `read` | every read, and its own PushSubscriptions | LIST, SELECT, FETCH, SEARCH, STATUS, MYRIGHTS | `list_mailboxes`, `search_emails`, `read_email`, `download_blob`, `list_grants` | every read |
+| `read` | every read, and its own PushSubscriptions | LIST, SELECT, FETCH, SEARCH, STATUS, MYRIGHTS | `list_mailboxes`, `search_emails`, `read_email`, `download_blob`, `list_grants`, `list_calendars`, `search_events`, `read_event`, `list_address_books`, `search_contacts`, `read_contact` | every read |
 | `mail:organise` | `Email/set` update (moves, Trash included, and keywords), `isSubscribed`, notification dismissal | STORE, COPY and MOVE within an Account, SUBSCRIBE | `update_emails` | none |
 | `mail:compose` | `Email/set` create, `Email/import`, `Email/copy`, uploads | APPEND, COPY or MOVE into another Account | `upload_blob` | none |
 | `mail:destroy` | `Email/set` destroy, `onSuccessDestroyEmail`, a Submission's destroy, `onDestroyRemoveEmails` | EXPUNGE, MOVE out of an Account, DELETE of a Mailbox holding Emails | none (`jmap_request`) | none |
 | `mail:send` | `EmailSubmission/set`, `MDN/send`, `sendSchedulingMessages` | SMTP MAIL, `POST /submit` | `send_email`, with `mail:compose` and `mail:organise` | a CalDAV write that schedules |
-| `contacts:write` | Contacts' writes, uploads | n/a | `upload_blob` | CardDAV writes |
-| `calendars:write` | Calendars' writes, uploads | n/a | `upload_blob` | CalDAV writes |
+| `contacts:write` | Contacts' writes, uploads | n/a | `create_contact`, `update_contact`, `delete_contact`, `upload_blob` | CardDAV writes |
+| `calendars:write` | Calendars' writes, uploads | n/a | `create_event`, `update_event`, `delete_event`, `upload_blob` | CalDAV writes |
 | `manage` | Mailbox create, rename, destroy and `shareWith`, a collection's `shareWith`, Identities, Share links, `Import/set`, `Principal/set`, `Grant/set`, Sieve and vacation (with `mail:send`) | CREATE, RENAME, DELETE, GETACL, LISTRIGHTS, SETACL | `set_grant` | none |
 
 `cubby mcp` offers only the tools a password's Permissions cover ([mcp.md](mcp.md#what-each-tool-needs)); `session`
@@ -157,10 +157,10 @@ commands (`account export`, the imports, `identity`) get what JMAP gives it.
 
 | Function | JMAP | CLI | MCP | CardDAV | Evidence |
 |---|---|---|---|---|---|
-| List Address books | yes | no | yes (J) | yes | `AddressBook/get`; CardDAV Depth 1 PROPFIND of the home |
+| List Address books | yes | no | yes | yes | `AddressBook/get`; MCP `list_address_books`; CardDAV Depth 1 PROPFIND of the home |
 | Create, rename and delete Address books | yes | no | yes (J) | partial (21) | `AddressBook/set` (`jmap` K3); `carddav` M1, R5 |
-| Read and search cards | yes | partial (22) | yes (J) | yes | `ContactCard/query` (`jmap` K7); `carddav` P1 to P4 |
-| Create, update and delete cards | yes | partial (23) | yes (J) | yes | `ContactCard/set`; `import-contacts`; CardDAV PUT, DELETE (`carddav` M4, M9) |
+| Read and search cards | yes | partial (22) | yes | yes | `ContactCard/query` (`jmap` K7); MCP `search_contacts`, `read_contact`; `carddav` P1 to P4 |
+| Create, update and delete cards | yes | partial (23) | yes | yes | `ContactCard/set`; MCP `create_contact`, `update_contact`, `delete_contact`; `import-contacts`; CardDAV PUT, DELETE (`carddav` M4, M9) |
 
 21. PROPPATCH renames a book; MKCOL and DELETE of a book are 403.
 22. `account export --contacts` writes every book; there is no search.
@@ -170,10 +170,10 @@ commands (`account export`, the imports, `identity`) get what JMAP gives it.
 
 | Function | JMAP | CLI | MCP | CalDAV | Evidence |
 |---|---|---|---|---|---|
-| List Calendars | yes | no | yes (J) | yes | `Calendar/get`; `caldav` D3 |
+| List Calendars | yes | no | yes | yes | `Calendar/get`; MCP `list_calendars`; `caldav` D3 |
 | Create, rename and delete Calendars | yes | no | yes (J) | partial (24) | `Calendar/set` (`jmap` CAL1); `caldav` M1, M2, R1 |
-| Read, query and expand events | yes | no | yes (J) | yes | `CalendarEvent/query` (`jmap` CAL11, CAL12); `caldav` P1 to P5 |
-| Create, update and delete events | yes | no | yes (J) | yes | `CalendarEvent/set`; `caldav` M4 to M9 (VEVENT only) |
+| Read, query and expand events | yes | no | yes | yes | `CalendarEvent/query` (`jmap` CAL11, CAL12); MCP `search_events`, `read_event`; `caldav` P1 to P5 |
+| Create, update and delete events | yes | no | yes | yes | `CalendarEvent/set`; MCP `create_event`, `update_event`, `delete_event`; `caldav` M4 to M9 (VEVENT only) |
 | Send invitations and replies (iTIP over iMIP) | yes | no | yes (J) | yes | `jmap` CAL5; `caldav` S4 to S6 (`scheduleRows` in `packages/store/src/calendars/event-dav-store.ts`) |
 | Notifications of others' changes | yes | no | yes (J) | no | `CalendarEventNotification/*` (`jmap` CAL7); the CalDAV Inbox is always empty (`caldav` S2) |
 | Read another User's free/busy | yes | no | yes (J) | yes | `Principal/getAvailability` (`jmap` FB1 to FB5); Outbox POST (`caldav` S7, `packages/worker/src/dav/outbox.ts`) |
@@ -194,7 +194,7 @@ commands (`account export`, the imports, `identity`) get what JMAP gives it.
 | Find Users to share with | yes | no (31) | partial (32) | yes (J) | no | `Principal/query` (`jmap` SH2, SH3); `carddav` R3 |
 | Work in a Shared Account reached by a Grant | yes | yes | partial (33) | yes | no | Session; `Shared Folders/<label>/` (`imap` N1); `accountId` on every MCP tool; `caldav` D3, `carddav` D5 |
 | Work in a Mailbox shared with me | yes | yes | partial (33) | yes | n/a | `jmap` M10, M11; `imap` A2, W8 |
-| Use a shared Calendar or Address book | yes | n/a | partial (33) | yes (J) | no | `jmap` K1, CAL1, SH6; `caldav` D3, `carddav` D5 |
+| Use a shared Calendar or Address book | yes | n/a | partial (33) | yes | no | `jmap` K1, CAL1, SH6; MCP's calendar and contact tools with `accountId`; `caldav` D3, `carddav` D5 |
 | Send as a Shared Account's Identity | yes | yes | no | yes | n/a | `jmap` S6, S7; `smtp` E1; `send_email` with `accountId` |
 | Send on behalf (From the shared address, Sender the User) | no | no | no | no | n/a | `jmap` S6 (Sender must be the same Identity); `smtp` E1 |
 | Own `$seen` and subscriptions in a shared Account | yes | yes | n/a | yes | n/a | `jmap` E9, M8, M9; IMAP `\Seen`, SUBSCRIBE ([ADR 0024](adr/0024-per-user-seen-overlay.md)) |
@@ -278,7 +278,7 @@ Protocols do not carry these; the admin HTTP API ([admin-api.md](admin-api.md)) 
 | MCP | 50 | 8 | 3 | 0 | 0 |
 | CalDAV and CardDAV | 10 | 2 | 10 | 9 | 0 |
 
-The user-facing tables only, 61 rows; `yes (J)` counts as yes. Of MCP's 50, 16 are typed tools and 34 are
+The user-facing tables only, 61 rows; `yes (J)` counts as yes. Of MCP's 50, 23 are typed tools and 27 are
 `jmap_request`. In the Operator table the CLI has 25 yes and 1 partial; the admin API 22 yes, 1 partial and 3
 n/a; MCP 1 yes, Grants through `list_grants` and `set_grant` as a member or admin, and 2 yes (J), both through methods
 any Account member has.
@@ -381,8 +381,9 @@ ADR first).
 6. Sieve and vacation unreachable from IMAP clients (no ManageSieve) and from the CLI (IMAP, CLI; L for ManageSieve
    behind the relay, S for CLI commands over JMAP).
 7. Held send and undo absent over SMTP: no FUTURERELEASE, no undo window (SMTP; M).
-8. MCP has typed tools for mail and Grants only: calendars, contacts, Sieve, vacation, Object shares, drafts and
-   deletes go through raw `jmap_request`, and blobs stop at 144,000 bytes (MCP; M).
+8. MCP has no typed tools for Sieve, vacation, Object shares, drafts, deletes of mail, invitations, or Calendars and
+   Address books themselves (create, rename, share, delete): they go through raw `jmap_request`, and blobs stop at
+   144,000 bytes (MCP; M). Events and contacts have typed tools.
 9. Calendars cannot be exported as iCalendar over JMAP or handled by the CLI at all (JMAP, CLI; M).
 10. Calendars and Address books cannot be created over DAV: MKCALENDAR stops at Cloudflare's edge, MKCOL is 403
     (DAV; M).

@@ -6,6 +6,14 @@ Before 1.0, a minor version may break compatibility.
 
 ## [Unreleased]
 
+- MCP has typed tools for calendars and contacts: `list_calendars`, `search_events` (a window with recurrences
+  expanded, so each occurrence is listed), `read_event`, `create_event`, `update_event` and `delete_event`, and
+  `list_address_books`, `search_contacts`, `read_contact`, `create_contact`, `update_contact` and `delete_contact`.
+  The reads need `read`; the writes `calendars:write` or `contacts:write`, and a restricted password is offered them
+  only then. Through an occurrence's synthetic id an update or delete touches that occurrence alone. No tool sends
+  invitations; that, and creating, renaming or sharing a Calendar or Address book, stay with `jmap_request`. A host
+  that lists the tools sees 23, not 11.
+
 ## [0.5.0] - 2026-12-11
 
 - A message sent over SMTP submission or `POST /submit` as a Shared Account's Identity is filed in that Account's

@@ -121,8 +121,10 @@ Exit codes: 0 success; 1 server, transport, filesystem or unhealthy doctor resul
 ([ADR 0055](../../docs/adr/0055-agents-reach-cubby-through-a-local-mcp-server-over-jmap.md)). It uses JMAP only,
 as the selected credential: the environment pair or `--profile`, resolved as for any command. stdout carries only the
 protocol. Its tools are `session`, `jmap_request` (any JMAP method), `list_mailboxes`, `search_emails`, `read_email`,
-`send_email`, `update_emails`, `download_blob` and `upload_blob`; each tool's description gives its limits and how to
-page, and [docs/mcp.md](../../docs/mcp.md) is their reference for builders. It reads the Session when it starts, and
+`send_email`, `update_emails`, `download_blob`, `upload_blob`, `list_grants` and `set_grant`, and for calendars and
+contacts `list_calendars`, `search_events`, `read_event`, `create_event`, `update_event`, `delete_event`,
+`list_address_books`, `search_contacts`, `read_contact`, `create_contact`, `update_contact` and `delete_contact`;
+each tool's description gives its limits and how to page, and [docs/mcp.md](../../docs/mcp.md) is their reference for builders. It reads the Session when it starts, and
 a password created with `--allow` is offered only the tools its Permissions cover.
 
 Blobs pass as tool content only: the server reads and writes no local file, so mail it reads cannot steer it to

@@ -29,16 +29,28 @@ const CLI_BUILT = path.join(REPO_ROOT, "packages/cli/dist/cubby");
  * rename or removal is a difference here.
  */
 const TOOLS = [
+  "create_contact",
+  "create_event",
+  "delete_contact",
+  "delete_event",
   "download_blob",
   "jmap_request",
+  "list_address_books",
+  "list_calendars",
   "list_grants",
   "list_mailboxes",
+  "read_contact",
   "read_email",
+  "read_event",
+  "search_contacts",
   "search_emails",
+  "search_events",
   "send_email",
   "session",
   "set_grant",
+  "update_contact",
   "update_emails",
+  "update_event",
   "upload_blob",
 ];
 
@@ -368,6 +380,134 @@ const runMessageChecks = async (
   });
 };
 
+/**
+ * A weekly event of three made in the default Calendar, found expanded in its window, read, one
+ * occurrence moved, and deleted.
+ */
+const runEventChecks = async (
+  run: McpRun,
+  results: Map<string, ActualResult>
+): Promise<void> => {
+  await record(results, "mcp/calendar-events", async () => {
+    const { calendars } = await callJson<{
+      calendars: { id: string; isDefault: boolean }[];
+    }>(run, "list_calendars");
+    const calendarId = calendars.find((calendar) => calendar.isDefault)?.id;
+    expect(calendarId !== undefined, "list_calendars listed no default");
+    const title = `cubby-mcp event ${run.tag}`;
+    const { eventId } = await callJson<{ eventId: string }>(
+      run,
+      "create_event",
+      {
+        calendarId,
+        event: {
+          duration: "PT30M",
+          recurrenceRule: { count: 3, frequency: "weekly" },
+          start: "2027-01-04T10:00:00",
+          timeZone: "Europe/Berlin",
+          title,
+        },
+      }
+    );
+    const window = {
+      after: "2027-01-01T00:00:00",
+      before: "2027-02-01T00:00:00",
+      text: run.tag,
+    };
+    const search = () =>
+      callJson<{ events: { id: string; title: string; utcStart: string }[] }>(
+        run,
+        "search_events",
+        { expandRecurrences: true, filter: window }
+      );
+    const { events } = await search();
+    expect(
+      events.length === 3 && events.every((event) => event.title === title),
+      `search_events found ${events.length} occurrences, not 3`
+    );
+    expect(
+      events[0]?.utcStart === "2027-01-04T09:00:00Z",
+      `the first occurrence starts ${events[0]?.utcStart}`
+    );
+    const { event } = await callJson<{ event: { title: string } }>(
+      run,
+      "read_event",
+      { id: eventId }
+    );
+    expect(event.title === title, "read_event read another title");
+    const second = events[1]?.id ?? "";
+    await callJson(run, "update_event", {
+      id: second,
+      patch: { title: `${title} moved` },
+    });
+    const moved = await search();
+    expect(
+      moved.events.find((entry) => entry.id === second)?.title ===
+        `${title} moved` && moved.events[0]?.title === title,
+      "update_event through a synthetic id did not change that occurrence alone"
+    );
+    await callJson(run, "delete_event", { id: eventId });
+    const after = await search();
+    expect(after.events.length === 0, "the event is still found once deleted");
+  });
+};
+
+/** A contact made in the default Address book, found, read, changed and deleted. */
+const runContactChecks = async (
+  run: McpRun,
+  results: Map<string, ActualResult>
+): Promise<void> => {
+  await record(results, "mcp/contacts", async () => {
+    const { addressBooks } = await callJson<{
+      addressBooks: { id: string; isDefault: boolean }[];
+    }>(run, "list_address_books");
+    const addressBookId = addressBooks.find((book) => book.isDefault)?.id;
+    expect(addressBookId !== undefined, "list_address_books listed no default");
+    const email = `${run.tag}@example.net`;
+    const { contactId } = await callJson<{ contactId: string }>(
+      run,
+      "create_contact",
+      {
+        addressBookId,
+        contact: {
+          emails: { e1: { address: email } },
+          name: { full: `Ada ${run.tag}` },
+        },
+      }
+    );
+    const search = () =>
+      callJson<{ contacts: { id: string }[] }>(run, "search_contacts", {
+        filter: { text: run.tag },
+      });
+    const { contacts } = await search();
+    expect(
+      contacts.length === 1 && contacts[0]?.id === contactId,
+      `search_contacts found ${contacts.length} contacts, not the one made`
+    );
+    await callJson(run, "update_contact", {
+      id: contactId,
+      patch: { "name/full": `Ada Lovelace ${run.tag}` },
+    });
+    const { contact } = await callJson<{
+      contact: {
+        name: { full: string };
+        emails: Record<string, { address: string }>;
+      };
+    }>(run, "read_contact", { id: contactId });
+    expect(
+      contact.name.full === `Ada Lovelace ${run.tag}` &&
+        contact.emails.e1?.address === email,
+      "read_contact read another name or email"
+    );
+    await callJson(run, "delete_contact", { id: contactId });
+    const after = await search();
+    expect(
+      after.contacts.length === 0,
+      "the contact is still found once deleted"
+    );
+  });
+};
+
 /** send_email to the secondary User, then the copy filed in Sent and the one received. */
 const runSend = async (
   run: McpRun,
@@ -462,6 +602,8 @@ const runMcp = async (
     ];
   });
   await runMessageChecks(run, results, inboxId);
+  await runEventChecks(run, results);
+  await runContactChecks(run, results);
   await record(results, "mcp/blob-round-trip", () => roundTrip(run, 4096));
   await record(results, "mcp/blob-round-trip-at-limit", () =>
     roundTrip(run, MAX_BLOB_BYTES)

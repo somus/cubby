@@ -342,7 +342,10 @@ A generic stdio MCP client (the `mcpServers` shape):
 From a checkout, use `"command": "bun"` and `"args": ["/path/to/cubby/packages/cli/src/index.ts", "mcp"]`.
 
 Tools: `session`, `jmap_request` (any JMAP request), `list_mailboxes`, `search_emails`, `read_email`, `send_email`,
-`update_emails`, `download_blob` and `upload_blob`. [mcp.md](mcp.md) is their reference: every input with its type
+`update_emails`, `download_blob`, `upload_blob`, `list_grants` and `set_grant`; for calendars `list_calendars`,
+`search_events` (with recurrences expanded in a window), `read_event`, `create_event`, `update_event` and
+`delete_event`; for contacts `list_address_books`, `search_contacts`, `read_contact`, `create_contact`,
+`update_contact` and `delete_contact`. [mcp.md](mcp.md) is their reference: every input with its type
 and limits, the results and errors, the app password each needs, and which parts you can depend on.
 
 No tool reads or writes a local file. [examples/mcp-inbox-agent](../examples/mcp-inbox-agent/) is a complete agent

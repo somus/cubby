@@ -349,6 +349,18 @@ const flagged = (
 ): CallToolResult =>
   isError ? { ...ok(value, maxBytes), isError: true } : ok(value, maxBytes);
 
+/** JMAP Comparators for a /query, described with the tool's default. */
+const comparators = (fallback: string) =>
+  z
+    .array(
+      z.object({
+        isAscending: z.boolean().optional(),
+        property: z.string(),
+      })
+    )
+    .optional()
+    .describe(`JMAP Comparators; default ${fallback}`);
+
 const searchShape = {
   accountId: accountIdField,
   collapseThreads: z
@@ -358,45 +370,43 @@ const searchShape = {
   filter: filterSchema,
   limit: z.number().int().min(1).max(MAX_SEARCH_LIMIT).optional(),
   position: z.number().int().min(0).optional(),
-  sort: z
-    .array(
-      z.object({
-        isAscending: z.boolean().optional(),
-        property: z.string(),
-      })
-    )
-    .optional()
-    .describe(
-      'JMAP Comparators; default [{"property":"receivedAt","isAscending":false}]'
-    ),
+  sort: comparators('[{"property":"receivedAt","isAscending":false}]'),
 };
 type SearchArgs = z.infer<z.ZodObject<typeof searchShape>>;
 
-/** Email/query for one page and Email/get of its ids, by back-reference. */
-const searchCalls = (accountId: string, args: SearchArgs): MethodResponse[] => [
+/** `type`/query for one page and `type`/get of its ids with `properties`, by back-reference. */
+const queryCalls = (
+  type: string,
+  accountId: string,
+  query: Record<string, unknown>,
+  properties: readonly string[]
+): MethodResponse[] => [
+  [`${type}/query`, { accountId, calculateTotal: true, ...query }, "q"],
   [
-    "Email/query",
+    `${type}/get`,
     {
+      "#ids": { name: `${type}/query`, path: "/ids", resultOf: "q" },
       accountId,
-      calculateTotal: true,
+      properties,
+    },
+    "g",
+  ],
+];
+
+/** Email/query for one page and Email/get of its ids. */
+const searchCalls = (accountId: string, args: SearchArgs): MethodResponse[] =>
+  queryCalls(
+    "Email",
+    accountId,
+    {
       collapseThreads: args.collapseThreads ?? false,
       filter: args.filter ?? null,
       limit: args.limit ?? DEFAULT_SEARCH_LIMIT,
       position: args.position ?? 0,
       sort: args.sort ?? [{ isAscending: false, property: "receivedAt" }],
     },
-    "q",
-  ],
-  [
-    "Email/get",
-    {
-      "#ids": { name: "Email/query", path: "/ids", resultOf: "q" },
-      accountId,
-      properties: SUMMARY_PROPERTIES,
-    },
-    "g",
-  ],
-];
+    SUMMARY_PROPERTIES
+  );
 
 const queryPageSchema = z.object({
   ids: z.array(z.string()),
@@ -406,21 +416,23 @@ const queryPageSchema = z.object({
 const withId = z.array(z.object({ id: z.string() }).loose());
 
 /**
- * The page `searchCalls` read, as many of its Emails as fit, in Email/query's order;
- * `nextPosition` follows the last id returned while the query has more.
+ * The page `queryCalls` read for `type`, as many of its objects as fit under `key`, in the
+ * query's order; `nextPosition` follows the last id returned while the query has more.
  */
-const searchPage = (
+const queryPage = (
   responses: MethodResponse[],
   accountId: string,
-  asked: number
+  asked: number,
+  type: string,
+  key: string
 ): Result<string, CliProblem> =>
-  responseTo(responses, "q", "Email/query").andThen((query) =>
-    responseTo(responses, "g", "Email/get").andThen((got) => {
+  responseTo(responses, "q", `${type}/query`).andThen((query) =>
+    responseTo(responses, "g", `${type}/get`).andThen((got) => {
       const page = queryPageSchema.safeParse(query);
       if (!page.success) {
         return Result.err({
           code: "invalidResponse",
-          message: "Email/query answered without ids",
+          message: `${type}/query answered without ids`,
           status: 502,
         });
       }
@@ -444,12 +456,40 @@ const searchPage = (
           ...(kept < ids.length
             ? { note: "Cut to fit the result; continue at nextPosition" }
             : {}),
-          emails: ids.slice(0, kept).flatMap((id) => found.get(id) ?? []),
+          [key]: ids.slice(0, kept).flatMap((id) => found.get(id) ?? []),
         };
         /* oxlint-enable sort-keys */
       });
     })
   );
+
+/**
+ * Every entry of a /get's `list` under `key`, as many as fit, after their total; a note says
+ * how many when some were left out.
+ */
+const listPage = (
+  value: Record<string, unknown>,
+  accountId: string,
+  key: string
+): Result<string, CliProblem> => {
+  const list = Array.isArray(value.list) ? value.list : [];
+  return fitted(
+    list.length,
+    (kept) =>
+      /* oxlint-disable sort-keys -- the count leads the JSON */
+      ({
+        total: list.length,
+        accountId,
+        ...(kept < list.length
+          ? {
+              note: `Lists ${kept} of ${list.length} to fit the result; read the rest with jmap_request`,
+            }
+          : {}),
+        [key]: list.slice(0, kept),
+      })
+    /* oxlint-enable sort-keys */
+  );
+};
 
 const readSchema = z
   .object({
@@ -997,7 +1037,7 @@ const grantSet = (
   );
 };
 
-const grantSetSchema = z.object({
+const setSchema = z.object({
   created: z.record(z.string(), z.object({ id: z.string() })).nullish(),
   notCreated: notUpdatedSchema.nullish(),
   notDestroyed: notUpdatedSchema.nullish(),
@@ -1010,7 +1050,7 @@ const grantOutcome = (
   change: GrantChange,
   held: z.infer<typeof grantSchema> | undefined
 ): Result<string | null, CliProblem> => {
-  const parsed = grantSetSchema.safeParse(value).data ?? {};
+  const parsed = setSchema.safeParse(value).data ?? {};
   const [refusal] = Object.values({
     ...parsed.notCreated,
     ...parsed.notUpdated,
@@ -1038,6 +1078,139 @@ const grantOutcome = (
     : Result.ok(id);
 };
 
+const CALENDARS_USING = [CORE, "urn:ietf:params:jmap:calendars"];
+const CONTACTS_USING = [CORE, "urn:ietf:params:jmap:contacts"];
+
+const CALENDAR_PROPERTIES = [
+  "id",
+  "name",
+  "description",
+  "color",
+  "isDefault",
+  "isSubscribed",
+  "isVisible",
+  "timeZone",
+  "myRights",
+];
+const EVENT_SUMMARY_PROPERTIES = [
+  "id",
+  "baseEventId",
+  "recurrenceId",
+  "calendarIds",
+  "title",
+  "start",
+  "duration",
+  "timeZone",
+  "showWithoutTime",
+  "utcStart",
+  "utcEnd",
+  "status",
+  "recurrenceRule",
+];
+const ADDRESS_BOOK_PROPERTIES = [
+  "id",
+  "name",
+  "description",
+  "isDefault",
+  "isSubscribed",
+  "myRights",
+];
+const CONTACT_SUMMARY_PROPERTIES = [
+  "id",
+  "addressBookIds",
+  "kind",
+  "name",
+  "emails",
+  "phones",
+  "organizations",
+];
+
+const pageShape = {
+  limit: z.number().int().min(1).max(MAX_SEARCH_LIMIT).optional(),
+  position: z.number().int().min(0).optional(),
+};
+
+const searchEventsShape = {
+  accountId: accountIdField,
+  expandRecurrences: z
+    .boolean()
+    .optional()
+    .describe(
+      "List each occurrence of a recurring event in the window as an event of its own, with a synthetic id; needs a filter with both after and before, at most 800 days apart"
+    ),
+  filter: z
+    .record(z.string(), z.unknown())
+    .optional()
+    .describe(
+      'A JMAP CalendarEvent/query FilterCondition or FilterOperator, e.g. {"after":"2026-12-01T00:00:00","before":"2027-01-01T00:00:00","inCalendar":"<id>","text":"standup"}; after and before are local date-times read in timeZone'
+    ),
+  ...pageShape,
+  sort: comparators('[{"property":"start","isAscending":true}]'),
+  timeZone: z
+    .string()
+    .min(1)
+    .max(MAX_FIELD_LENGTH)
+    .optional()
+    .describe(
+      "The IANA time zone after and before, and a floating event's utcStart and utcEnd, are read in; default Etc/UTC"
+    ),
+};
+
+const searchContactsShape = {
+  accountId: accountIdField,
+  filter: z
+    .record(z.string(), z.unknown())
+    .optional()
+    .describe(
+      'A JMAP ContactCard/query FilterCondition or FilterOperator (RFC 9610 §3.3.1), e.g. {"text":"ada"} or {"inAddressBook":"<id>","email":"@example.com"}'
+    ),
+  ...pageShape,
+  sort: comparators("none, by id"),
+};
+
+const objectId = (what: string) =>
+  z.string().min(1).max(MAX_FIELD_LENGTH).describe(what);
+
+const readShape = (what: string) => ({
+  accountId: accountIdField,
+  id: objectId(what),
+  maxBytes: z
+    .number()
+    .int()
+    .min(1000)
+    .max(MAX_OUTPUT_BYTES)
+    .optional()
+    .describe(
+      `The most bytes of result JSON to return (default ${DEFAULT_OUTPUT_BYTES})`
+    ),
+});
+
+const patchField = z
+  .record(z.string(), z.unknown())
+  .describe(
+    'A JMAP PatchObject (RFC 8620 §5.3): each property or path to its new value, null to remove it, e.g. {"title":"Review","locations/l1/name":"Room 2"}'
+  );
+
+/** The SetError a /set answering "s" gave `id`'s update or destroy, as a problem. */
+const changedBy = (
+  responses: MethodResponse[],
+  method: string,
+  id: string
+): Result<void, CliProblem> =>
+  responseTo(responses, "s", method).andThen((value) => {
+    const parsed = setSchema.safeParse(value).data ?? {};
+    const refusal = parsed.notUpdated?.[id] ?? parsed.notDestroyed?.[id];
+    return refusal
+      ? Result.err({
+          code: refusal.type,
+          message:
+            refusal.description ??
+            `${method} refused the change, and the server gave no description`,
+          status: 400,
+        })
+      : Result.ok();
+  });
+
 interface ToolNeeds {
   all: readonly Permission[];
   any?: readonly Permission[];
@@ -1051,18 +1224,30 @@ interface ToolNeeds {
  * (`mail:organise`); `jmap_request` is bounded by the server call by call.
  */
 export const TOOL_NEEDS = {
+  create_contact: { all: ["read", "contacts:write"] },
+  create_event: { all: ["read", "calendars:write"] },
+  delete_contact: { all: ["read", "contacts:write"] },
+  delete_event: { all: ["read", "calendars:write"] },
   download_blob: { all: ["read"] },
   jmap_request: { all: [] },
+  list_address_books: { all: ["read"] },
+  list_calendars: { all: ["read"] },
   list_grants: { all: ["read"] },
   list_mailboxes: { all: ["read"] },
+  read_contact: { all: ["read"] },
   read_email: { all: ["read"] },
+  read_event: { all: ["read"] },
+  search_contacts: { all: ["read"] },
   search_emails: { all: ["read"] },
+  search_events: { all: ["read"] },
   send_email: {
     all: ["read", "mail:compose", "mail:send", "mail:organise"],
   },
   session: { all: [] },
   set_grant: { all: ["read", "manage"] },
+  update_contact: { all: ["read", "contacts:write"] },
   update_emails: { all: ["read", "mail:organise"] },
+  update_event: { all: ["read", "calendars:write"] },
   upload_blob: {
     all: [],
     any: ["mail:compose", "contacts:write", "calendars:write"],
@@ -1308,25 +1493,7 @@ export const mcpServer = async (
       return textResult(
         sent
           .andThen((responses) => responseTo(responses, "m", "Mailbox/get"))
-          .andThen((value) => {
-            const list = Array.isArray(value.list) ? value.list : [];
-            return fitted(
-              list.length,
-              (kept) =>
-                /* oxlint-disable sort-keys -- the count leads the JSON */
-                ({
-                  total: list.length,
-                  accountId: id.value,
-                  ...(kept < list.length
-                    ? {
-                        note: `Lists ${kept} of ${list.length} to fit the result; read the rest with jmap_request`,
-                      }
-                    : {}),
-                  mailboxes: list.slice(0, kept),
-                })
-              /* oxlint-enable sort-keys */
-            );
-          })
+          .andThen((value) => listPage(value, id.value, "mailboxes"))
       );
     }
   );
@@ -1346,7 +1513,7 @@ export const mcpServer = async (
       const sent = await client.api(searchCalls(id.value, args));
       return textResult(
         sent.andThen((responses) =>
-          searchPage(responses, id.value, args.position ?? 0)
+          queryPage(responses, id.value, args.position ?? 0, "Email", "emails")
         )
       );
     }
@@ -1731,6 +1898,408 @@ export const mcpServer = async (
           }))
       );
     }
+  );
+
+  /** Every `type` of an Account (`type`/get), as many as fit under `key`. */
+  const listAll = async (
+    given: string | undefined,
+    type: string,
+    using: readonly string[],
+    properties: readonly string[],
+    key: string
+  ): Promise<CallToolResult> => {
+    const id = await account(given);
+    if (id.isErr()) {
+      return failed(id.error);
+    }
+    const method = `${type}/get`;
+    const sent = await client.api(
+      [[method, { accountId: id.value, ids: null, properties }, "l"]],
+      client.timeoutMs,
+      using
+    );
+    return textResult(
+      sent
+        .andThen((responses) => responseTo(responses, "l", method))
+        .andThen((value) => listPage(value, id.value, key))
+    );
+  };
+
+  /** One page of a `type`/query and the summaries of what it found, under `key`. */
+  const search = async (
+    given: string | undefined,
+    type: string,
+    using: readonly string[],
+    query: Record<string, unknown> & { position: number },
+    properties: readonly string[],
+    key: string
+  ): Promise<CallToolResult> => {
+    const id = await account(given);
+    if (id.isErr()) {
+      return failed(id.error);
+    }
+    const sent = await client.api(
+      queryCalls(type, id.value, query, properties),
+      client.timeoutMs,
+      using
+    );
+    return textResult(
+      sent.andThen((responses) =>
+        queryPage(responses, id.value, query.position, type, key)
+      )
+    );
+  };
+
+  /** One `type` whole (`type`/get), under `key`, its text cut at `maxBytes`. */
+  const readOne = async (
+    args: {
+      accountId?: string | undefined;
+      id: string;
+      maxBytes?: number | undefined;
+    },
+    type: string,
+    using: readonly string[],
+    key: string
+  ): Promise<CallToolResult> => {
+    const id = await account(args.accountId);
+    if (id.isErr()) {
+      return failed(id.error);
+    }
+    const method = `${type}/get`;
+    const sent = await client.api(
+      [[method, { accountId: id.value, ids: [args.id] }, "g"]],
+      client.timeoutMs,
+      using
+    );
+    const found = sent
+      .andThen((responses) =>
+        listOf(responses, "g", method, z.record(z.string(), z.unknown()))
+      )
+      .andThen(([entry]) =>
+        entry
+          ? Result.ok({ accountId: id.value, [key]: entry })
+          : Result.err({
+              code: "notFound",
+              message: `${type} ${args.id} was not found in Account ${id.value}`,
+              status: 404,
+            })
+      );
+    return found.isOk() ? ok(found.value, args.maxBytes) : failed(found.error);
+  };
+
+  /**
+   * One `type`/set on the Account `given` with `change`, answered as `{accountId, [key]: id}`:
+   * a create's new id ("new"), or `id` once updated or destroyed.
+   */
+  const setOne = async (
+    given: string | undefined,
+    type: string,
+    using: readonly string[],
+    change: Record<string, unknown>,
+    key: string,
+    id?: string
+  ): Promise<CallToolResult> => {
+    const accountId = await account(given);
+    if (accountId.isErr()) {
+      return failed(accountId.error);
+    }
+    const method = `${type}/set`;
+    const sent = await client.api(
+      [[method, { accountId: accountId.value, ...change }, "s"]],
+      client.timeoutMs,
+      using
+    );
+    const done = sent.andThen((responses) =>
+      id === undefined
+        ? createdBy(responses, "s", method, "new").map((created) => created.id)
+        : changedBy(responses, method, id).map(() => id)
+    );
+    return toolResult(
+      done.map((changed) => ({ accountId: accountId.value, [key]: changed }))
+    );
+  };
+
+  tools.list_calendars = server.registerTool(
+    "list_calendars",
+    {
+      annotations: { openWorldHint: false, readOnlyHint: true },
+      description: `Every Calendar of an Account the credential sees (id, name, description, color, isDefault, isSubscribed, isVisible, timeZone, myRights), with total. Past ${DEFAULT_OUTPUT_BYTES} bytes it lists the first that fit and says so. Calendar ids go in search_events filters (inCalendar) and create_event.`,
+      inputSchema: { accountId: accountIdField },
+    },
+    (args) =>
+      listAll(
+        args.accountId,
+        "Calendar",
+        CALENDARS_USING,
+        CALENDAR_PROPERTIES,
+        "calendars"
+      )
+  );
+
+  tools.search_events = server.registerTool(
+    "search_events",
+    {
+      annotations: { openWorldHint: false, readOnlyHint: true },
+      description: `Search an Account's calendar events (CalendarEvent/query then CalendarEvent/get) and get a summary of each: id, calendarIds, title, start, duration, timeZone, showWithoutTime, utcStart, utcEnd, status and recurrenceRule, with baseEventId and recurrenceId for an occurrence. For what happens in a window, filter on after and before and set expandRecurrences, so a recurring event gives each of its occurrences there. Earliest first unless sort says otherwise. Returns at most limit events (default ${DEFAULT_SEARCH_LIMIT}, at most ${MAX_SEARCH_LIMIT}), fewer when they would pass ${DEFAULT_OUTPUT_BYTES} bytes, after total, position and nextPosition; pass nextPosition as position for the next page. Read one event whole with read_event.`,
+      inputSchema: searchEventsShape,
+    },
+    (args) =>
+      search(
+        args.accountId,
+        "CalendarEvent",
+        CALENDARS_USING,
+        {
+          expandRecurrences: args.expandRecurrences ?? false,
+          filter: args.filter ?? null,
+          limit: args.limit ?? DEFAULT_SEARCH_LIMIT,
+          position: args.position ?? 0,
+          sort: args.sort ?? [{ isAscending: true, property: "start" }],
+          ...(args.timeZone === undefined ? {} : { timeZone: args.timeZone }),
+        },
+        EVENT_SUMMARY_PROPERTIES,
+        "events"
+      )
+  );
+
+  tools.read_event = server.registerTool(
+    "read_event",
+    {
+      annotations: { openWorldHint: false, readOnlyHint: true },
+      description: `Read one calendar event whole: its JSCalendar properties (RFC 8984) as CalendarEvent/get gives them, with participants, locations, alerts, recurrence rules and overrides. A synthetic id from an expanded search_events reads that occurrence. The text is cut at maxBytes (default ${DEFAULT_OUTPUT_BYTES}, at most ${MAX_OUTPUT_BYTES}).`,
+      inputSchema: readShape("The event id, from search_events"),
+    },
+    (args) => readOne(args, "CalendarEvent", CALENDARS_USING, "event")
+  );
+
+  tools.create_event = server.registerTool(
+    "create_event",
+    {
+      annotations: {
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+        readOnlyHint: false,
+      },
+      description:
+        'Create a calendar event in one Calendar (CalendarEvent/set) from its JSCalendar properties (RFC 8984), e.g. {"title":"Review","start":"2026-12-14T10:00:00","timeZone":"Europe/Berlin","duration":"PT1H"}, and get its id. The server fills uid, created and updated. It sends no invitations: participants are stored but not told; to invite them use CalendarEvent/set with sendSchedulingMessages through jmap_request. After a timeout or lost answer, search before creating again; a retry may create it twice.',
+      inputSchema: {
+        accountId: accountIdField,
+        calendarId: objectId("The Calendar to put it in, from list_calendars"),
+        event: z
+          .record(z.string(), z.unknown())
+          .describe(
+            "The event's JSCalendar properties; calendarIds is set from calendarId"
+          ),
+      },
+    },
+    (args) =>
+      setOne(
+        args.accountId,
+        "CalendarEvent",
+        CALENDARS_USING,
+        {
+          create: {
+            new: { ...args.event, calendarIds: { [args.calendarId]: true } },
+          },
+        },
+        "eventId"
+      )
+  );
+
+  tools.update_event = server.registerTool(
+    "update_event",
+    {
+      annotations: {
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      description:
+        "Change one calendar event with a PatchObject of its JSCalendar properties (CalendarEvent/set update). Through a synthetic id from an expanded search_events it changes only that occurrence, as an override; through the event's own id, every occurrence. It sends no scheduling messages. A refusal is an error naming the SetError's type.",
+      inputSchema: {
+        accountId: accountIdField,
+        id: objectId("The event id, or an occurrence's synthetic id"),
+        patch: patchField,
+      },
+    },
+    (args) =>
+      setOne(
+        args.accountId,
+        "CalendarEvent",
+        CALENDARS_USING,
+        { update: { [args.id]: args.patch } },
+        "eventId",
+        args.id
+      )
+  );
+
+  tools.delete_event = server.registerTool(
+    "delete_event",
+    {
+      annotations: {
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      description:
+        "Delete one calendar event (CalendarEvent/set destroy), every occurrence of it; through a synthetic id from an expanded search_events, that occurrence alone. It cannot be undone and sends no cancellations. Confirm with the user first.",
+      inputSchema: {
+        accountId: accountIdField,
+        id: objectId("The event id, or an occurrence's synthetic id"),
+      },
+    },
+    (args) =>
+      setOne(
+        args.accountId,
+        "CalendarEvent",
+        CALENDARS_USING,
+        { destroy: [args.id] },
+        "eventId",
+        args.id
+      )
+  );
+
+  tools.list_address_books = server.registerTool(
+    "list_address_books",
+    {
+      annotations: { openWorldHint: false, readOnlyHint: true },
+      description: `Every Address book of an Account the credential sees (id, name, description, isDefault, isSubscribed, myRights), with total. Past ${DEFAULT_OUTPUT_BYTES} bytes it lists the first that fit and says so. Address book ids go in search_contacts filters (inAddressBook) and create_contact.`,
+      inputSchema: { accountId: accountIdField },
+    },
+    (args) =>
+      listAll(
+        args.accountId,
+        "AddressBook",
+        CONTACTS_USING,
+        ADDRESS_BOOK_PROPERTIES,
+        "addressBooks"
+      )
+  );
+
+  tools.search_contacts = server.registerTool(
+    "search_contacts",
+    {
+      annotations: { openWorldHint: false, readOnlyHint: true },
+      description: `Search an Account's contacts (ContactCard/query then ContactCard/get) and get a summary of each: id, addressBookIds, kind, name, emails, phones and organizations, as JSContact (RFC 9553). text matches the start of any word of a name, email, phone, organization, address or note. Returns at most limit contacts (default ${DEFAULT_SEARCH_LIMIT}, at most ${MAX_SEARCH_LIMIT}), fewer when they would pass ${DEFAULT_OUTPUT_BYTES} bytes, after total, position and nextPosition; pass nextPosition as position for the next page. Read one contact whole with read_contact.`,
+      inputSchema: searchContactsShape,
+    },
+    (args) =>
+      search(
+        args.accountId,
+        "ContactCard",
+        CONTACTS_USING,
+        {
+          filter: args.filter ?? null,
+          limit: args.limit ?? DEFAULT_SEARCH_LIMIT,
+          position: args.position ?? 0,
+          sort: args.sort ?? null,
+        },
+        CONTACT_SUMMARY_PROPERTIES,
+        "contacts"
+      )
+  );
+
+  tools.read_contact = server.registerTool(
+    "read_contact",
+    {
+      annotations: { openWorldHint: false, readOnlyHint: true },
+      description: `Read one contact whole: its JSContact Card (RFC 9553) as ContactCard/get gives it, with addressBookIds. The text is cut at maxBytes (default ${DEFAULT_OUTPUT_BYTES}, at most ${MAX_OUTPUT_BYTES}).`,
+      inputSchema: readShape("The contact id, from search_contacts"),
+    },
+    (args) => readOne(args, "ContactCard", CONTACTS_USING, "contact")
+  );
+
+  tools.create_contact = server.registerTool(
+    "create_contact",
+    {
+      annotations: {
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+        readOnlyHint: false,
+      },
+      description:
+        'Create a contact in one Address book (ContactCard/set) from its JSContact Card properties (RFC 9553), e.g. {"name":{"full":"Ada Lovelace"},"emails":{"e1":{"address":"ada@example.net"}}}, and get its id. The server fills uid, @type, version, created and updated. After a timeout or lost answer, search before creating again; a retry may create it twice.',
+      inputSchema: {
+        accountId: accountIdField,
+        addressBookId: objectId(
+          "The Address book to put it in, from list_address_books"
+        ),
+        contact: z
+          .record(z.string(), z.unknown())
+          .describe(
+            "The Card's JSContact properties; addressBookIds is set from addressBookId"
+          ),
+      },
+    },
+    (args) =>
+      setOne(
+        args.accountId,
+        "ContactCard",
+        CONTACTS_USING,
+        {
+          create: {
+            new: {
+              ...args.contact,
+              addressBookIds: { [args.addressBookId]: true },
+            },
+          },
+        },
+        "contactId"
+      )
+  );
+
+  tools.update_contact = server.registerTool(
+    "update_contact",
+    {
+      annotations: {
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      description:
+        'Change one contact with a PatchObject of its JSContact properties (ContactCard/set update), e.g. {"emails/e2":{"address":"ada@work.example"}} or {"addressBookIds/<id>":true} to add it to another Address book. A refusal is an error naming the SetError\'s type.',
+      inputSchema: {
+        accountId: accountIdField,
+        id: objectId("The contact id"),
+        patch: patchField,
+      },
+    },
+    (args) =>
+      setOne(
+        args.accountId,
+        "ContactCard",
+        CONTACTS_USING,
+        { update: { [args.id]: args.patch } },
+        "contactId",
+        args.id
+      )
+  );
+
+  tools.delete_contact = server.registerTool(
+    "delete_contact",
+    {
+      annotations: {
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      description:
+        "Delete one contact from every Address book it is in (ContactCard/set destroy). It cannot be undone; confirm with the user first.",
+      inputSchema: {
+        accountId: accountIdField,
+        id: objectId("The contact id"),
+      },
+    },
+    (args) =>
+      setOne(
+        args.accountId,
+        "ContactCard",
+        CONTACTS_USING,
+        { destroy: [args.id] },
+        "contactId",
+        args.id
+      )
   );
 
   const started = await session();
