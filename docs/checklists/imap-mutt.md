@@ -74,41 +74,48 @@ lists the behaviour that is expected to differ from other servers.
 - [ ] `touch packages/worker/src/index.ts` so `wrangler dev` reloads: neomutt reconnects at its next command or
       check, keeps the header cache (same UIDVALIDITY) and lists new mail.
 
+## Shared Account
+
+- [ ] With [clients.md](../clients.md)'s muttrc for a Shared Account as a client account of its own (`imap_user` its
+      label, `imap_login` your own address; neomutt with `+sasl` or `+gsasl`), neomutt opens the Shared Account's
+      INBOX and `c` then `?` lists its six folders; a message sent from it is filed once, in the Shared Account's Sent
+      (ADR 0071). The seed's Shared Account has no Address: give it one first (`cubby address create`), which
+      becomes its label.
+
 ## Record
 
 - [ ] neomutt and mutt versions, the sync times with and without the cache, and the new-mail delay.
 
-Run 2026-12-03 with neomutt 20231103 and mutt 2.2.12 (Ubuntu packages) on Ubuntu 24.04.4 LTS, against local wrangler
-dev in a Boat sandbox at commit 45b889a3, driven by `.boat/checklists/imap-mutt`: 11 pass, 2 fail, 2 not run. The
-sync used 1,000 messages, not 10,000 (see the aerc checklist's Record).
+Run 2026-12-11 with neomutt 20231103 and mutt 2.2.12 (Ubuntu packages) on Ubuntu 24.04.4 LTS, against local wrangler
+dev in a Boat sandbox at commit e6c749d with this run's Shared Account step added, driven by
+`.boat/checklists/imap-mutt`: 11 pass, 3 fail, 2 not run. The sync used 1,000 messages, not 10,000 (see the aerc
+checklist's Record).
 
 - pass: Connect: neomutt logs in and opens INBOX; `c` then `?` lists INBOX, Drafts, Sent, Trash, Junk and Archive.
-- fail: Connect: a wrong password is refused ("Login failed"), but neomutt does not ask again: it shows "Unable to
-  open mailbox" and waits, so neither the second prompt nor the third failure happened. The server's refusal is
-  right; asking again is up to the client.
+- fail: Connect: a wrong password is refused, but neomutt does not ask again: it shows "Unable to open mailbox" and
+  waits, as on 2026-12-03. The server's refusal is right; asking again is up to the client.
 - pass: Connect: mutt logs in and lists the six folders.
-- pass: Sync: 1,000 messages delivered; neomutt lists them in 2.5 s with an empty header cache, 2.0 s with it
+- pass: Sync: 1,000 messages delivered; neomutt lists them in 2.0 s with an empty header cache, 1.5 s with it
   filled.
 - pass: Sync: Open a message; its body shows.
 - pass: Flags and moves: `N` (twice: the first marks an old unread message new), `F`, `d` then `$`: JMAP shows
   `$seen`, `$flagged`, then the Email in Trash.
-- pass: Flags and moves: a flag set over JMAP shows after `$`.
+- fail: Flags and moves: a flag set over JMAP did not show after `$` within 60 s; it passed on 2026-12-03. The server
+  is not at fault: in the same sandbox, a NOOP after the same Email/set answers `* FETCH (UID ... FLAGS (\Flagged))`,
+  plain and with CONDSTORE and QRESYNC enabled as neomutt has them.
 - pass: Flags and moves: `s` saves to Archive; `C` copies, the copy the same Email in Archive and Inbox with the
   same keywords (W1).
 - pass: Flags and moves: deleting in Trash removes the Email.
 - not run: Flags and moves: repeating Flags with mutt; the driver runs them with neomutt only.
 - pass: Drafts and new mail: `m`, postpone: the draft is in Drafts (one copy after recalling and postponing again);
   `R` recalls it.
-- pass: Drafts and new mail: with INBOX open, neomutt counted a delivered message 1 s after delivery.
+- pass: Drafts and new mail: with INBOX open, neomutt counted a delivered message 3 s after delivery.
 - not run: Drafts and new mail: `mail_check_recent` at its default (F1); the driver sets it to `no` only.
-- pass: Drafts and new mail: `~B muttavocado` (client side) and `=B muttavocado` (server SEARCH BODY) find the
-  message; `=B avocado` lists only the harness's "Plain hello", which holds the whole word, not the message
-  holding "muttavocado" (S1). Read from the transcript: the driver's own check waited for "No messages matched" and
-  failed on that fixture; it now checks the message is not listed.
-- fail: Reconnect: wrangler dev's reload closed the connection; neomutt closed INBOX ("Mailbox ... closed"),
-  reconnected for its folder checks but did not select INBOX again (its debug log has no SELECT after the reload),
-  and did not list the message delivered after it. After `$` its index counted 2,013 messages while the server held
-  1,007; reopening INBOX showed 1,007. A second run with neomutt's debug log (2026-12-04, 200 messages) puts both
-  on neomutt 20231103: the server's SELECT answered the right EXISTS with UIDVALIDITY unchanged and its FETCH held
-  no duplicate UID, and neomutt fetched "from 1 to 207" on top of the 206 messages it still held.
+- pass: Drafts and new mail: `~B muttavocado` and `=B muttavocado` find the message; `=B avocado` does not (S1).
+- fail: Reconnect: after wrangler dev's reload neomutt did not list the message delivered after it, as on
+  2026-12-03, when its debug log showed it reconnecting without selecting INBOX again (neomutt 20231103).
+- pass: Shared Account: neomutt with `imap_user` the Shared Account's label (GNU SASL, `+gsasl`) logs in acting as
+  it, opens its INBOX and lists its six folders; a message sent from it is one copy, in the Shared Account's Sent,
+  from the label. Each connection begins with one `NO [AUTHENTICATIONFAILED]`: neomutt's own PLAIN sends the label
+  for both identities before GNU SASL's PLAIN logs in.
 - Note: not run against a public mail host.

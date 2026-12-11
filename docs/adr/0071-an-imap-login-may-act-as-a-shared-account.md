@@ -70,10 +70,11 @@ username, and answered any other `BAD`. LOGIN has none.
 ## Consequences
 
 - A client that can send an authzid with AUTHENTICATE PLAIN can be set up as the team's own account: its Sent, Drafts,
-  Trash and Junk are the Shared Account's. Of the target clients, mutt and neomutt built with Cyrus SASL pass
-  `imap_user` as the authzid and `imap_login` as the authentication identity (read from neomutt's SASL callbacks, not
-  yet run in a checklist); their built-in PLAIN sends the username as both, and Thunderbird, Apple Mail, iOS Mail and
-  aerc have no setting for it.
+  Trash and Junk are the Shared Account's. Of the target clients, neomutt built with Cyrus or GNU SASL passes
+  `imap_user` as the authzid and `imap_login` as the authentication identity; its built-in PLAIN, which it tries
+  first, sends `imap_user` as both, so each connection begins with one refused login (run in the mutt checklist,
+  2026-12-11, neomutt 20231103 with GNU SASL). mutt as Ubuntu packages it has no SASL library, and Thunderbird, Apple
+  Mail, iOS Mail and aerc have no setting for it.
 - SMTP files a copy of a send as the Shared Account's Identity in its Sent (ADR 0068), and such a client also APPENDs
   its own copy to the Sent it now finds by special use: two copies. A client set up this way must keep no Sent copy of
   its own (mutt: `record=""`), as `docs/clients.md` says.

@@ -11,6 +11,8 @@
 //   bun cubby.ts sent <subject>                the files the send stub wrote with that subject
 //   bun cubby.ts check-sent <subject>          the harness's Sent copy, stub and delivery check
 //   bun cubby.ts read-only-password <user>     a new read-only app password for the User (ADR 0056)
+//   bun cubby.ts shared-label                  gives the seed's Shared Account its label Address, once
+//   bun cubby.ts shared-email <subject>        as `email`, in the Shared Account, read by primary's Grant
 //
 // <user> is `primary` or `secondary`.
 /* oxlint-disable no-await-in-loop -- local delivery and the bulk import run one request at a time: wrangler dev drops parallel ones */
@@ -189,6 +191,40 @@ const bulkImport = async (who: SeededUser, count: number, prefix: string) => {
   }
 };
 
+/** The admin API with the Operator's app password, as the `cubby` CLI calls it. */
+const admin = (pathname: string, body?: unknown) =>
+  request(pathname, {
+    ...(body === undefined
+      ? {}
+      : { body: JSON.stringify(body), method: "POST" }),
+    headers: {
+      authorization: `Bearer ${env("CUBBY_OPERATOR_PASSWORD")}`,
+      "content-type": "application/json",
+    },
+  }).then(async (response) => {
+    if (!response.ok) {
+      throw new Error(
+        `${pathname}: HTTP ${response.status} ${await response.text()}`
+      );
+    }
+    return response.json();
+  });
+
+/** The seed's Shared Account (`name: "shared"`), on which primary holds a member Grant. */
+const sharedAccount = async () => {
+  const accounts = (await admin("/admin/accounts")) as {
+    id: string;
+    name: string;
+  }[];
+  const shared = accounts.find((account) => account.name === "shared");
+  if (!shared) {
+    throw new Error("no Shared Account named shared");
+  }
+  return shared.id;
+};
+
+const SHARED_LABEL = `shared@${env("CUBBY_PRIMARY").split("@")[1]}`;
+
 const [command, ...args] = Bun.argv.slice(2);
 const print = (value: unknown) => console.log(JSON.stringify(value, null, 2));
 
@@ -292,23 +328,6 @@ switch (command) {
     // Through the admin API with the Operator's app password, as `cubby app-password create
     // <label> --read-only` does.
     const address = env(`CUBBY_${(args[0] ?? "").toUpperCase()}`);
-    const admin = (pathname: string, body?: unknown) =>
-      request(pathname, {
-        ...(body === undefined
-          ? {}
-          : { body: JSON.stringify(body), method: "POST" }),
-        headers: {
-          authorization: `Bearer ${env("CUBBY_OPERATOR_PASSWORD")}`,
-          "content-type": "application/json",
-        },
-      }).then(async (response) => {
-        if (!response.ok) {
-          throw new Error(
-            `${pathname}: HTTP ${response.status} ${await response.text()}`
-          );
-        }
-        return response.json();
-      });
     const users = (await admin("/admin/users")) as {
       id: string;
       primaryAddress: string;
@@ -323,6 +342,31 @@ switch (command) {
       userId: owner.id,
     })) as { secret: string };
     console.log(created.secret);
+    break;
+  }
+  case "shared-label": {
+    // The seed makes the Shared Account with no Address; its first, `shared@`, becomes its label,
+    // the authzid a login acting as it sends (ADR 0071).
+    const addresses = (await admin("/admin/addresses")) as {
+      address: string;
+    }[];
+    if (!addresses.some((row) => row.address === SHARED_LABEL)) {
+      await admin("/admin/addresses", {
+        accountId: await sharedAccount(),
+        address: SHARED_LABEL,
+      });
+    }
+    console.log(SHARED_LABEL);
+    break;
+  }
+  case "shared-email": {
+    const primary = await user("primary");
+    print(
+      await emails(
+        { ...primary, accountId: await sharedAccount() },
+        args[0] ?? ""
+      )
+    );
     break;
   }
   default: {
