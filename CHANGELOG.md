@@ -17,9 +17,9 @@ Before 1.0, a minor version may break compatibility.
   Account's label, its oldest Address, as the authzid, the User's own address and app password as the credentials.
   The session then has that Account alone as its Personal namespace, so its Sent, Drafts, Trash and Junk carry their
   special use and a client files there. Rights are the User's Role. Any other authzid, with the right password, is
-  `NO [AUTHORIZATIONFAILED]` where it was `BAD`. LOGIN is unchanged, so only clients that can send an authzid (mutt
-  and neomutt with Cyrus SASL) can use it; such a client must keep no Sent copy of its own, as the server files one.
-  The `imapSession` log line now carries the User's id and the session's Account id.
+  `NO [AUTHORIZATIONFAILED]` where it was `BAD`. LOGIN is unchanged, so only clients that can send an authzid (neomutt
+  built with Cyrus or GNU SASL, run in the mutt checklist) can use it; such a client must keep no Sent copy of its
+  own, as the server files one. The `imapSession` log line now carries the User's id and the session's Account id.
 
 ## [0.5.0] - 2026-12-11
 

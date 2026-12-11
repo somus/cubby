@@ -136,8 +136,13 @@ account`: you hold no Grant there, or the authzid is not its label.
 The server files a copy of every message sent as the Shared Account's address in its Sent, so set such a client to
 keep no Sent copy of its own, or there are two.
 
-- **mutt and neomutt built with Cyrus SASL** (`neomutt -v` lists `+sasl`). Leave `imap_authenticators` unset so the
-  SASL library does the PLAIN exchange; mutt's own PLAIN sends no authzid. Not yet run in a checklist.
+- **neomutt built with a SASL library**: `neomutt -v` lists `+sasl` (Cyrus) or `+gsasl` (GNU SASL, as Ubuntu's
+  package is built). The library sends `imap_user` as the authzid and `imap_login` as who logs in. neomutt tries its
+  own PLAIN first, which sends `imap_user` for both, so each connection begins with one `NO [AUTHENTICATIONFAILED]`
+  before the library's PLAIN logs in; failures are counted per client address and username, here the label, so the
+  login that follows is never held back. neomutt finds Drafts and Trash by `postponed` and `trash`, not by special
+  use; set as below, they are the Shared Account's. mutt as Ubuntu packages it has no SASL library and cannot send
+  an authzid. Run in the mutt checklist ([checklists/imap-mutt.md](checklists/imap-mutt.md), Shared Account).
 
   ```
   set folder = "imaps://imap.example.com:993/"
@@ -146,6 +151,8 @@ keep no Sent copy of its own, or there are two.
   set from = "team@example.com"
   set smtp_url = "smtps://you@example.com@imap.example.com:465/"
   set record = ""                      # the server files the Sent copy
+  set postponed = "+Drafts"
+  set trash = "+Trash"
   set mail_check_recent = no
   ```
 

@@ -349,9 +349,10 @@ gives further Grants through JMAP's `Grant/set`, MCP's `set_grant` or the CLI; e
 3. **Most IMAP clients cannot find a Shared Account's Sent, Drafts, Trash or Junk.** Special use is shown in the
    Personal namespace only (`imap` N8). A login acting as the Shared Account, by an AUTHENTICATE PLAIN authzid, has it
    as the Personal namespace with its role Mailboxes marked (`imap` X3, N1), but only a client that can send an
-   authzid can log in so: mutt and neomutt built with Cyrus SASL, not Thunderbird, Apple Mail, iOS Mail or aerc. The
-   others keep their drafts, their own Sent copy and their deletions in the User's own Account. A reply sent from the
-   shared address is in the shared Sent all the same: SMTP files a copy there (`smtp` E5), as JMAP and MCP do.
+   authzid can log in so: neomutt built with Cyrus or GNU SASL, not mutt as Ubuntu packages it, Thunderbird, Apple
+   Mail, iOS Mail or aerc. The others keep their drafts, their own Sent copy and their deletions in the User's own
+   Account. A reply sent from the shared address is in the shared Sent all the same: SMTP files a copy there (`smtp`
+   E5), as JMAP and MCP do.
 4. **Apple Calendar and Contacts see nothing shared.** A team's Calendar and Address book, and anything shared with a
    User, are reachable over JMAP only (`caldav` D3, `carddav` D5).
 5. **A Shared Account is no Principal.** It cannot be offered free/busy (`jmap` FB2), and nothing can be shared with a

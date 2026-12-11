@@ -292,3 +292,42 @@ mutt_connect() {
 }
 check Connect "mutt logs in and lists the six folders" mutt_connect
 not_run "Flags and moves" "Repeat Flags with mutt" "not automated: the Flags checks run with neomutt only"
+
+# docs/clients.md's muttrc for a Shared Account as a client account of its own (ADR 0071): the
+# Account's label as imap_user, PLAIN's authzid, sent by neomutt's SASL library (GNU SASL in the
+# Ubuntu package), primary's own address as imap_login, and no Sent copy kept by the client.
+shared_account() {
+  local session=shared label subject="mutt as the Shared Account"
+  label=$(cubby shared-label)
+  cat >"$home/shared.rc" <<RC
+set folder = "imaps://127.0.0.1:$CUBBY_IMAP_PORT/"
+set spoolfile = "+INBOX"
+set imap_user = "$label"
+set imap_login = "$CUBBY_PRIMARY"
+set imap_pass = "$CUBBY_PRIMARY_PASSWORD"
+set from = "$label"
+set smtp_url = "smtps://$CUBBY_PRIMARY@127.0.0.1:$CUBBY_SMTP_PORT/"
+set smtp_pass = "$CUBBY_PRIMARY_PASSWORD"
+set record = ""
+set postponed = "+Drafts"
+set trash = "+Trash"
+set imap_check_subscribed = yes
+set mail_check_recent = no
+set ssl_ca_certificates_file = "$CUBBY_CA"
+set wait_key = no
+set status_format = "STATUS %f msgs=%m"
+RC
+  chmod 600 "$home/shared.rc"
+  tui_start shared "HOME=$home neomutt -n -F $home/shared.rc"
+  wait_screen 'STATUS [=+]INBOX' 60
+  folders_listed
+  tui_stop
+  printf 'Sent by the checklist as the Shared Account.\n' |
+    HOME=$home neomutt -n -F "$home/shared.rc" -s "$subject" "$CUBBY_SECONDARY"
+  until_true 30 sh -c "[ \"\$(bun '$here/cubby.ts' shared-email '$subject' | jq -r '[.[] | .from + \" \" + (.mailboxes | join(\",\"))] | join(\";\")')\" = '$label Sent' ]" || {
+    echo "the Shared Account holds $(cubby shared-email "$subject" | jq -c '[.[] | {from, mailboxes}]'), not one copy in Sent from $label"
+    return 1
+  }
+  echo "logged in as $label by authzid; its six folders listed; the send is one copy in its Sent, from $label"
+}
+check "Shared Account" "neomutt with imap_user the Shared Account's label: opens its INBOX, lists its six folders; a send is filed once, in its Sent" shared_account
