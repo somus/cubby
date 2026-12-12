@@ -357,7 +357,8 @@ test("a profile reads its token from an environment variable or a command's trim
         },
         variable: { tokenEnv: "STAGING_TOKEN", url: profile.url },
       },
-    })
+    }),
+    { mode: 0o600 }
   );
   expect(
     (
@@ -399,7 +400,8 @@ test("a failing or empty token source is a clear problem that echoes no output",
         },
         unset: { tokenEnv: "MISSING_TOKEN", url: profile.url },
       },
-    })
+    }),
+    { mode: 0o600 }
   );
   const problem = async (name: string) =>
     (await resolveProfile({ env: {}, path: file, profile: name })).match({
@@ -437,7 +439,8 @@ test.skipIf(process.platform === "win32")(
             url: profile.url,
           },
         },
-      })
+      }),
+      { mode: 0o600 }
     );
     const resolved = await resolveProfile({
       env: {},
