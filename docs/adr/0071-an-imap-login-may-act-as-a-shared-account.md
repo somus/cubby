@@ -82,5 +82,6 @@ username, and answered any other `BAD`. LOGIN has none.
   its own (mutt: `record=""`), as `docs/clients.md` says.
 - SMTP submission still refuses an authzid other than the username (`docs/smtp-conformance.md`). It needs none: a
   User sends as the Shared Account's Identity with their own login (E1). Accepting the same authzid there is a small,
-  separate follow-up if a client insists on sending one.
+  separate follow-up if a client insists on sending one. Kept refused on 2026-12-13: no target client sends a
+  differing authzid to SMTP, and a password scoped to the Shared Account alone (ADR 0072) sends as it already.
 - N8 holds unchanged, and so do ADR 0038's names for every session that logs in as before.

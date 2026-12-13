@@ -162,7 +162,10 @@ The 220 greeting and EHLO's first line name `mail.host`, the host clients dial, 
 - Cubby: MAIL before AUTH is `530 5.7.0`, `MAIL FROM:<>` included, with no postmaster exception. AUTH is advertised
   and accepted only when the connection is TLS (always, on the production listener); otherwise it is `538 5.7.11`.
   PLAIN (with or without an initial response) and LOGIN take an app password ([ADR 0006](adr/0006-human-login-through-cloudflare-access.md))
-  and one of the User's Personal Account Addresses as the username; an authzid other than the username is `535 5.7.8`.
+  and one of the User's Personal Account Addresses as the username; an authzid other than the username is `535 5.7.8`,
+  a Shared Account's label included, though IMAP accepts it
+  ([ADR 0071](adr/0071-an-imap-login-may-act-as-a-shared-account.md)): SMTP needs none, as the address sent from picks
+  the Account (A3, E1).
   No CRAM-MD5 or SCRAM (app passwords are stored hashed), no OAUTHBEARER.
 - Why: no open relay by construction (ADR 0036).
 
@@ -176,7 +179,10 @@ The 220 greeting and EHLO's first line name `mail.host`, the host clients dial, 
 - Cubby: AUTH accepts any app password, scoped or not ([ADR 0056](adr/0056-app-passwords-carry-a-fixed-scope.md)).
   MAIL FROM and each RCPT's sending check take the Account of the address and need a member or admin Role there as
   the scope leaves it, the owner's implicit admin Grant included: a password whose Accounts do not include the
-  sender's is `550 5.7.1 Not authorised to send as this address`, as a reader Grant is. A read-only password, or one
+  sender's is `550 5.7.1 Not authorised to send as this address`, as a reader Grant is. So a password scoped to one
+  Shared Account alone, the one an IMAP client uses to log in as that Account
+  ([ADR 0072](adr/0072-an-app-password-scoped-to-one-shared-account-logs-in-as-it.md)), sends as its addresses and no
+  other, the Sent copy filed there (E5). A read-only password, or one
   restricted to named Permissions ([ADR 0065](adr/0065-app-passwords-may-be-restricted-to-named-permissions.md))
   without `mail:send`, is `550 5.7.1 This app password may not send mail` at every MAIL, `<>` included, before its
   address is resolved, so the answer tells nothing of which addresses exist; the Account checks it again. With

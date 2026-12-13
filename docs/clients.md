@@ -141,6 +141,10 @@ there decides what you may do ([imap-conformance.md](imap-conformance.md), X3, N
   that reaches the Account ([ADR 0071](adr/0071-an-imap-login-may-act-as-a-shared-account.md)). A refusal says `Not
   authorized to act as that account`: you hold no Grant there, or the authzid is not its label.
 
+For SMTP submission the username is again your own address. A password for the Shared Account alone sends as its
+addresses and no other; SMTP takes no authzid, so with that route log in to SMTP with an app password that reaches
+the Account, as the neomutt setup below does.
+
 The server files a copy of every message sent as the Shared Account's address in its Sent, so set such a client to
 keep no Sent copy of its own, or there are two.
 

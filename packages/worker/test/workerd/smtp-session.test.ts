@@ -601,3 +601,55 @@ describe("a Shared Account's Sent copy (ADR 0068)", () => {
     expect(await sentCopies(accountId)).toEqual([]);
   });
 });
+
+describe("a password scoped to one Shared Account (ADR 0072)", () => {
+  test("logs in, sends as that Account with the copy in its Sent, and as nothing else", async () => {
+    await settings({ "smtp.enabled": true });
+    const made = await fetchWorker(
+      "/admin/accounts",
+      authorized({ name: "desk" })
+    );
+    expect(made.status).toBe(201);
+    const desk = ((await made.json()) as { id: string }).id;
+    for (const [path, body] of [
+      ["/admin/addresses", { accountId: desk, address: "desk@example.test" }],
+      ["/admin/grants", { accountId: desk, role: "member", userId }],
+    ] as const) {
+      const response = await fetchWorker(path, authorized(body));
+      expect(response.status).toBe(201);
+    }
+    const created = await fetchWorker(
+      "/admin/app-passwords",
+      authorized({ accountIds: [desk], label: "desk", userId })
+    );
+    expect(created.status).toBe(201);
+    const { secret } = (await created.json()) as { secret: string };
+    const client = connect();
+    expect(await client.reply()).toBe("220 localhost:8787 ESMTP");
+    expect(await client.send("EHLO client.example")).toMatch(/^250-/u);
+    expect(await client.send(`AUTH PLAIN ${plain(OPERATOR, secret)}`)).toBe(
+      "235 2.7.0 Authentication successful"
+    );
+    expect(await client.send("MAIL FROM:<operator@example.test>")).toBe(
+      "550 5.7.1 Not authorised to send as this address"
+    );
+    expect(await client.send("MAIL FROM:<desk@example.test>")).toBe(
+      "250 2.1.0 Sender OK"
+    );
+    expect(await client.send("RCPT TO:<a@example.net>")).toBe(
+      "250 2.1.5 Recipient OK"
+    );
+    expect(
+      await data(
+        client,
+        message(
+          "From: desk@example.test\nTo: a@example.net\nSubject: from the desk\nMessage-ID: <scoped-desk@example.test>"
+        )
+      )
+    ).toMatch(/^250 2\.0\.0 Ok: queued as \d+$/u);
+    await client.close();
+    expect(await sentCopies(desk)).toEqual([
+      { keywords: "$seen", subject: "from the desk" },
+    ]);
+  });
+});

@@ -89,7 +89,8 @@ too awkward for the people using it.
   copy: Thunderbird's "Place a copy in" off; whether Apple Mail and iOS Mail can be set so is to be checked in their
   checklists before `docs/clients.md` recommends them.
 - SMTP needs no change: such a password already authenticates, and sends as the Shared Account's Identity where the
-  User's Role there allows it. The SMTP authzid follow-up of ADR 0071 stays separate.
+  User's Role there allows it, and as no other Account (`docs/smtp-conformance.md` A3, tested in the SMTP session
+  suite). The SMTP authzid follow-up of ADR 0071 stays separate.
 - JMAP and MCP are unchanged: their Session already lists only the scope's Accounts.
 - Tests: a password scoped to one Shared Account logs in by LOGIN and by PLAIN and holds that Account alone; one scoped
   to a Shared Account without a Grant, to another User's Personal Account, or to two Accounts without the Personal
