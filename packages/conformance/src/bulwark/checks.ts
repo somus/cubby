@@ -621,6 +621,7 @@ const expectedAllMail = async (run: BulwarkRun) => {
     Object.keys(email.mailboxIds).some((id) => included.has(id))
   );
   return {
+    accountId: primary.accountId,
     emails,
     subjects: emails.map((email) => email.subject).toSorted(),
     unread: emails.filter((email) => !email.keywords.$seen).length,
@@ -629,8 +630,9 @@ const expectedAllMail = async (run: BulwarkRun) => {
 
 /**
  * What Bulwark asked for and got back since `since`: each Email/query by Mailbox, with when its
- * answer arrived (ms after `since`; the All mail click at `clicked`), its filter, its other
- * arguments (position, anchor, sort, collapseThreads and the rest) and the ids, position and total
+ * answer arrived (ms after `since`; the All mail click at `clicked`), its Account (`own` for the
+ * User's, as Mailbox ids are per Account), its filter, its other arguments (position, anchor, sort,
+ * collapseThreads and the rest) and the ids, position and total
  * it got, then the server's id and Mailboxes for each message All mail should list. A missing row
  * then shows whether Bulwark's filter left its Mailbox out, the server's answer left the message
  * out, or a later answer for another Mailbox replaced the list.
@@ -646,16 +648,13 @@ const allMailTrace = async (
       JSON.stringify(call.args.filter)?.includes('"inMailbox":')
     )
     .map((call) => {
-      const { filter, ...rest } = call.args;
-      const others = Object.fromEntries(
-        Object.entries(rest).filter(([name]) => name !== "accountId")
-      );
+      const { accountId, filter, ...others } = call.args;
       const { ids, position, total, type } = call.result;
       const got =
         call.answer === "Email/query"
           ? `ids ${JSON.stringify(ids)} position ${position} total ${total ?? "none"}`
           : `${call.answer} ${JSON.stringify(type)}`;
-      return `+${call.at - since}ms ${JSON.stringify(filter)} ${JSON.stringify(others)} gave ${got}`;
+      return `+${call.at - since}ms ${accountId === want.accountId ? "own" : `Account ${String(accountId)}`} ${JSON.stringify(filter)} ${JSON.stringify(others)} gave ${got}`;
     });
   const server = want.emails.map(
     (email) =>
@@ -784,7 +783,8 @@ const settingsChecks = (run: BulwarkRun): ClientCheck[] => {
         const listed = await page
           .waitForRows(
             (subjects) =>
-              subjects.toSorted().join("\n") === `${want.subjects.join("\n")}FORCED`,
+              subjects.toSorted().join("\n") ===
+              `${want.subjects.join("\n")}FORCED`,
             `All mail does not list exactly ${want.subjects.map(quoted).join(", ")}`
           )
           .catch(async (error: Error) => {
