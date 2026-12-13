@@ -1,6 +1,6 @@
 # An app password may carry a fixed scope that only takes rights away
 
-Status: Accepted, amended by ADR 0065 (decided 2026-11-03)
+Status: Accepted, amended by ADR 0065 and ADR 0072 (decided 2026-11-03)
 
 Decided 2026-11-03 by the owner, from ADR 0055's open consequence.
 
@@ -45,8 +45,10 @@ and cannot read the person's own Personal Account read only, since no Grant is e
   and may still be made.
 - **Each protocol keeps its home.** The JMAP Session lists only the scope's Accounts, all `isReadOnly` when read
   only; a call to another Account is `accountNotFound`. IMAP's names are rooted at the Personal Account, so a scope
-  without it cannot log in: `NO [AUTHORIZATIONFAILED]`, which is not a failed login. SMTP authenticates any scope
-  and sends only as an Account where the scope leaves a member or admin Role.
+  without it cannot log in: `NO [AUTHORIZATIONFAILED]`, which is not a failed login. Amended by
+  [ADR 0072](0072-an-app-password-scoped-to-one-shared-account-logs-in-as-it.md) (2026-12-13):
+  a scope of exactly one Shared Account logs in acting as it. SMTP authenticates any scope and sends only as an Account
+  where the scope leaves a member or admin Role.
 - **Push is cut per connection.** A User's Push hub registers with every Account of the User and keeps one
   User-wide caller; a scoped password's caller is kept for its credential alone and never becomes it. An
   EventSource or WebSocket of a scoped password is sent only its Accounts' changes, the scope stored with the

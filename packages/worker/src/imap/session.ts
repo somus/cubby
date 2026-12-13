@@ -641,25 +641,36 @@ interface CopyRun {
  * The Account a verified login's session holds, or why it has none. A send-only app password
  * reaches SMTP alone (ADR 0065); an authzid names a Shared Account the User holds a Grant on
  * (`sharedId`), refused alike whatever else it names (ADR 0071); without one the session is the
- * Personal Account's, which a scope may leave out (ADR 0056).
+ * Personal Account's, or, for a password scoped to that alone, the one Shared Account it reaches by
+ * Grant (ADR 0072).
  */
 const sessionAccount = (
   caller: VerifiedCaller,
   authzid: string,
   sharedId: string | null
-): { accountId: string } | { refusal: string } => {
+): { accountId: string; shared: boolean } | { refusal: string } => {
   if (sendOnly(caller.scope?.allow)) {
     return { refusal: SEND_ONLY };
   }
   if (authzid !== "") {
     return sharedId === null
       ? { refusal: "Not authorized to act as that account" }
-      : { accountId: sharedId };
+      : { accountId: sharedId, shared: true };
   }
   const accountId = personalAccount(caller).personalAccountId;
-  return accountId === undefined
-    ? { refusal: "This app password does not reach the Personal Account" }
-    : { accountId };
+  if (accountId !== undefined) {
+    return { accountId, shared: false };
+  }
+  const [only, ...more] = caller.scope?.accountIds ?? [];
+  return only !== undefined &&
+    more.length === 0 &&
+    caller.accounts[only]?.isShared === true &&
+    caller.roles[only] !== undefined
+    ? { accountId: only, shared: true }
+    : {
+        refusal:
+          "This app password reaches neither the Personal Account nor exactly one Shared Account",
+      };
 };
 
 export class ImapSession implements FetchHost {
@@ -1505,7 +1516,7 @@ export class ImapSession implements FetchHost {
       );
       return true;
     }
-    this.#actsAsShared = authzid !== "";
+    this.#actsAsShared = target.shared;
     this.#loggedIn(tag, outcome.caller, target.accountId, {
       password,
       username,

@@ -1,9 +1,10 @@
 # An app password scoped to one Shared Account logs in as it
 
-Status: Proposed (2026-12-13), awaiting the owner's choice of option
+Status: Accepted (decided 2026-12-13)
 
-Would amend [ADR 0071](0071-an-imap-login-may-act-as-a-shared-account.md), whose route needs an authzid, and
-[ADR 0056](0056-app-passwords-carry-a-fixed-scope.md), whose IMAP login refuses a scope without the Personal Account.
+Decided 2026-12-13 by the owner, option A below. Amends
+[ADR 0071](0071-an-imap-login-may-act-as-a-shared-account.md), whose route needs an authzid, and
+[ADR 0056](0056-app-passwords-carry-a-fixed-scope.md), whose IMAP login refused a scope without the Personal Account.
 
 ## Context
 
@@ -26,7 +27,7 @@ Two facts shape them:
 
 ## Options
 
-### A. A password scoped to exactly one Shared Account logs in as it (recommended)
+### A. A password scoped to exactly one Shared Account logs in as it (chosen)
 
 When the verified caller's scope lists exactly one Account, that Account is a Shared Account the User holds a Grant on,
 and no authzid is sent, the session acts as that Account exactly as ADR 0071 sets out: it holds that Account alone,
@@ -73,16 +74,16 @@ Document that LOGIN-only clients use `Shared Folders` with their own Sent, and c
 - No work and no new behaviour.
 - The clients most people use never get a team mailbox's own Sent and Drafts.
 
-## Recommendation
+## Decision
 
 Option A. It reaches every client, adds no grammar and no schema, reuses ADR 0071's session whole, and turns a refusal
-that helps nobody into a working login. Option B would be the choice only if a password per team mailbox proves too
-awkward for the people using it.
+that helps nobody into a working login. Option B would be worth revisiting only if a password per team mailbox proves
+too awkward for the people using it.
 
-## Consequences if A is chosen
+## Consequences
 
-- `docs/imap-conformance.md` (X3, X5, N1) and `docs/parity.md` Part 3 gap 4 record that a scoped password reaches the
-  Shared Account from any client; `docs/clients.md` gives the Thunderbird and Apple Mail setup.
+- `docs/imap-conformance.md` (X3, X5, N1) and `docs/parity.md` (Part 2 item 3; Part 3 gap 4 removed) record that a
+  scoped password reaches the Shared Account from any client; `docs/clients.md` gives the setup.
 - The double Sent copy of ADR 0071 applies to every such client: SMTP files a copy in the Shared Account's Sent (ADR
   0068), and the client APPENDs its own to the Sent it finds by special use. The client must be set to keep no Sent
   copy: Thunderbird's "Place a copy in" off; whether Apple Mail and iOS Mail can be set so is to be checked in their

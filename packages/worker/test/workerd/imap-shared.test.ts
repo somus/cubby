@@ -2649,3 +2649,95 @@ describe("a login acting as a Shared Account (ADR 0071)", () => {
     await again.client.close();
   });
 });
+
+/** The User's login with a new app password scoped to `accountIds` (ADR 0056). */
+const scopedTo = (who: Login, accountIds: string[]): Promise<Login> =>
+  inDirectory(async (store) => {
+    const password = await newAppPassword();
+    store
+      .createAppPassword(who.userId, "Scoped", password.hash, {
+        accountIds,
+        readOnly: false,
+      })
+      .unwrap();
+    return { ...who, secret: password.secret };
+  });
+
+const NEITHER =
+  "l NO [AUTHORIZATIONFAILED] This app password reaches neither the Personal Account nor exactly one Shared Account";
+
+describe("a password scoped to one Shared Account logs in as it (ADR 0072)", () => {
+  test("LOGIN and PLAIN without an authzid hold the Shared Account alone, its Sent filed there", async () => {
+    const teamOnly = await scopedTo(bob, [team]);
+    const client = await login(teamOnly);
+    expect(await client.run("a", "NAMESPACE")).toEqual([
+      '* NAMESPACE (("" "/")) NIL NIL',
+      "a OK NAMESPACE completed",
+    ]);
+    const lines = await list(client, "*");
+    expect(lines).toContain('* LIST (\\HasNoChildren \\Sent) "/" "Sent"');
+    expect(lines.join("\n")).not.toMatch(/Shared Folders|Other Users/u);
+    const raw = "Subject: scoped to the team\r\n\r\nhello\r\n";
+    client.write(`b APPEND Sent {${raw.length}}\r\n`);
+    expect(await client.line()).toMatch(/^\+ /u);
+    client.write(`${raw}\r\n`);
+    expect(tagged(await client.until("b "))).toMatch(/^b OK \[APPENDUID /u);
+    expect(await sentCount(team, "scoped to the team")).toBe(1);
+    expect(await sentCount(bob.accountId, "scoped to the team")).toBe(0);
+    await client.close();
+    const viaPlain = await actAs(teamOnly, "");
+    expect(viaPlain.answer).toMatch(/^l OK \[CAPABILITY /u);
+    expect(await viaPlain.client.run("c", "NAMESPACE")).toContain(
+      '* NAMESPACE (("" "/")) NIL NIL'
+    );
+    await viaPlain.client.close();
+    // The authzid may name the same Account; the scope refuses any other.
+    const same = await actAs(teamOnly, "team@example.com");
+    expect(same.answer).toMatch(/^l OK /u);
+    await same.client.close();
+    const other = await actAs(teamOnly, "olive@example.com");
+    expect(other.answer).toBe(REFUSED);
+    await other.client.close();
+  });
+
+  test("refused for another User's Personal Account or two Accounts", async () => {
+    const yara = await user("yara");
+    const ops = await sharedAccount("ops-yara");
+    await inDirectory((store) => {
+      store.grant(yara.userId, olive.accountId, "admin").unwrap();
+      store.grant(yara.userId, team, "member").unwrap();
+      store.grant(yara.userId, ops, "member").unwrap();
+    });
+    const answers = await Promise.all(
+      [[olive.accountId], [team, ops]].map(async (accountIds) => {
+        const scoped = await scopedTo(yara, accountIds);
+        const client = await connected();
+        const lines = await client.run(
+          "l",
+          `LOGIN ${yara.address} "${scoped.secret}"`
+        );
+        await client.close();
+        return tagged(lines);
+      })
+    );
+    expect(answers).toEqual([NEITHER, NEITHER]);
+  });
+
+  test("the Grant revoked ends the session, and the password logs in no more", async () => {
+    const vera = await user("vera");
+    await inDirectory((store) =>
+      store.grant(vera.userId, team, "member").unwrap()
+    );
+    const teamOnly = await scopedTo(vera, [team]);
+    const client = await login(teamOnly);
+    await client.run("a", "SELECT INBOX");
+    await inDirectory((store) => store.revoke(vera.userId, team).unwrap());
+    forgetCredentials(bindings);
+    expect(await client.run("b", "NOOP")).toEqual(["* BYE Access revoked"]);
+    const again = await connected();
+    expect(
+      tagged(await again.run("l", `LOGIN ${vera.address} "${teamOnly.secret}"`))
+    ).toBe(NEITHER);
+    await again.close();
+  });
+});

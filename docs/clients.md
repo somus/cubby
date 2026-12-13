@@ -125,13 +125,21 @@ release; a result is recorded only where this page says so.
 ### A Shared Account as a client account of its own
 
 A Shared Account appears in every IMAP client under `Shared Folders/<label>/`, its label the Account's oldest Address,
-but its Sent, Drafts and Trash are not marked there, so the client keeps those in your own Account. A client that can
-send a SASL authorization identity (authzid) with AUTHENTICATE PLAIN can log in acting as the Shared Account instead:
-the authzid is its label (`team@example.com`), the username your own address and the password your app password. The
-session then holds that Account alone, as if it were your Personal Account, with its Sent, Drafts, Trash and Junk
-marked; your Role there decides what you may do ([imap-conformance.md](imap-conformance.md), X3, N1;
-[ADR 0071](adr/0071-an-imap-login-may-act-as-a-shared-account.md)). A refusal says `Not authorized to act as that
-account`: you hold no Grant there, or the authzid is not its label.
+but its Sent, Drafts and Trash are not marked there, so the client keeps those in your own Account. To use the team's
+own folders, add the Shared Account to the client as an account of its own, logging in acting as it. The session then
+holds that Account alone, as if it were your Personal Account, with its Sent, Drafts, Trash and Junk marked; your Role
+there decides what you may do ([imap-conformance.md](imap-conformance.md), X3, N1). There are two ways in:
+
+- **An app password for that Account alone**, which works in every client
+  ([ADR 0072](adr/0072-an-app-password-scoped-to-one-shared-account-logs-in-as-it.md)). Create one whose `accountIds`
+  is the Shared Account's id alone, as the JMAP Session lists it: `POST /account/app-passwords`
+  ([admin-api.md](admin-api.md)), or an Operator's `cubby app-password create --user-id <your id> --account <id>`.
+  The username is your own address and the password that app password. A scope of two or more Accounts without your
+  own is refused: `This app password reaches neither the Personal Account nor exactly one Shared Account`.
+- **A SASL authorization identity (authzid)** with AUTHENTICATE PLAIN, for a client that can send one: the authzid is
+  the Shared Account's label (`team@example.com`), the username your own address and the password any app password
+  that reaches the Account ([ADR 0071](adr/0071-an-imap-login-may-act-as-a-shared-account.md)). A refusal says `Not
+  authorized to act as that account`: you hold no Grant there, or the authzid is not its label.
 
 The server files a copy of every message sent as the Shared Account's address in its Sent, so set such a client to
 keep no Sent copy of its own, or there are two.
@@ -156,8 +164,10 @@ keep no Sent copy of its own, or there are two.
   set mail_check_recent = no
   ```
 
-- **Thunderbird, Apple Mail, iOS Mail, Android clients and aerc** have no authzid setting, and LOGIN has no form for
-  it: use the Shared Account through `Shared Folders`, keeping your client's own Sent copy in your own Sent.
+- **Thunderbird, Apple Mail, iOS Mail, Android clients and aerc** have no authzid setting: add the account with an
+  app password for the Shared Account alone, as above. In Thunderbird, turn off the account's Copies & Folders
+  "Place a copy in". Whether Apple Mail and iOS Mail can be kept from saving a Sent copy is not yet checked; if they
+  cannot, each send is in the shared Sent twice.
 
 ### Over HTTPS only
 
