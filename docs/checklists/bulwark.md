@@ -12,8 +12,8 @@ item that failed.
 
 ## Scheduled send
 
-- [ ] The composer offers "Send later"; the Session's Submission capability shows `maxDelayedSend: 2592000` and a
-      `FUTURERELEASE` entry.
+- [ ] The composer's menu beside Send offers "Schedule send" (Bulwark's name for send later); the Session's
+      Submission capability shows `maxDelayedSend: 2592000` and a `FUTURERELEASE` entry.
 - [ ] Schedule a message ten minutes ahead. It appears under scheduled mail with that time, the Sent copy appears at
       once, and EmailSubmission/get shows `undoStatus: "pending"` and the `sendAt` chosen.
 - [ ] It arrives within a minute or two of that time, with `Date:` the scheduled time, not when it was written; the
@@ -24,9 +24,11 @@ item that failed.
       the new one, bulwarkmail/webmail#1308): the scheduled list shows the new time, and the message arrives once,
       at that time.
 - [ ] Pick a time past 30 days: Bulwark refuses it before sending. With `outbound.maxDelayedSendSeconds` set to 3600,
-      a two-hour schedule is refused with "Requested hold time exceeds maximum of 3600 seconds", and Bulwark's picker
-      then stops at an hour.
-- [ ] With `outbound.maxDelayedSendSeconds` set to 0, "Send later" is gone after Bulwark reloads the Session.
+      a two-hour schedule is refused with "Requested hold time exceeds maximum of 3600 seconds" while Bulwark still
+      holds the old Session, and after it reloads the Session Bulwark refuses it itself ("This time is later than the
+      server allows").
+- [ ] With `outbound.maxDelayedSendSeconds` set to 0, "Schedule send" is gone after Bulwark reloads the Session: the
+      composer shows a plain Send, with no menu beside it.
 
 ## Read state per User
 
@@ -87,34 +89,55 @@ nothing outside the Domain.
 
 - [ ] Bulwark version, browser and version.
 
-Run 2026-12-04 with Bulwark Lite 1.17.1 (the release the harness pins) on Ubuntu 24.04.4 LTS, against local wrangler
-dev in a Boat sandbox at commit 8a042a46, driven by `.boat/checklists/bulwark`: 1 pass, 0 fail, 23 not run. The driver
-drives no browser, so no browser version is recorded. Every step it does not drive is not run: the UI flows
-are not scripted yet (the Bulwark conformance suite in `.boat/test` covers `contacts-list`, `contacts-create` and
-`contacts-search`), and the calendar invitations need the test deployment.
+Run 2026-12-13 with Bulwark Lite 1.17.1 (the release the harness pins) in Playwright's headless Chromium on Ubuntu
+24.04.4 LTS, against local wrangler dev in a Boat sandbox at commit 11cb537, driven by `.boat/checklists/bulwark` and
+`bulwark-ui.ts`: 21 pass, 0 fail, 5 not run. Browser A is the primary User, a member of the seed's Shared Account;
+browser B is the secondary User, given a reader Grant on it; a second browser signed in as A stands in for the
+contacts items' second browser. The scheduled messages go three minutes ahead rather than ten, and their arrival is
+the send stub's output, since wrangler dev sends nothing out.
 
-- pass: Scheduled send: the Session's Submission capability has `maxDelayedSend: 2592000` and a `FUTURERELEASE`
-  entry (the server half of the first item; Bulwark's "Send later" was not driven).
-- not run: Scheduled send: The composer offers Send later.
-- not run: Scheduled send: Schedule a message ten minutes ahead; it appears under scheduled mail, Sent at once,
-  undoStatus pending.
-- not run: Scheduled send: It arrives at that time with Date the scheduled time; the submission turns final.
-- not run: Scheduled send: Cancel another scheduled message: it returns to Drafts and never arrives.
-- not run: Scheduled send: Reschedule one (1.17.0 or later): it arrives once, at the new time.
-- not run: Scheduled send: A time past 30 days is refused; with maxDelayedSendSeconds 3600 a two-hour schedule is
-  refused.
-- not run: Scheduled send: With maxDelayedSendSeconds 0, Send later is gone after a reload.
-- not run: Read state per User: A opens a message: read for A, unread for B.
-- not run: Read state per User: B marks another read as a reader; B cannot flag or move it.
-- not run: Read state per User: A flags a message: B sees the flag.
-- not run: Read state per User: A's read changes never refresh B's list; a new message refreshes both.
-- not run: Read state per User: Remove B's Grant and give it again: B's read marks are gone.
-- not run: Contacts: The Contacts view lists the default book and every card, non-ASCII names as typed.
-- not run: Contacts: Create, edit and delete a card, seen from a second browser.
-- not run: Contacts: Upload a photo on a card.
-- not run: Contacts: Search: the view's filter and the Pro search palette (angstrom finds Ångström).
-- not run: Contacts: Import and export a .vcf.
-- not run: Contacts: A Shared Account's book for a member and a reader.
+- pass: Scheduled send: the Session's Submission capability has `maxDelayedSend: 2592000` and `FUTURERELEASE`, and the
+  composer's menu beside Send offers "Schedule send".
+- pass: Scheduled send: a message scheduled three minutes ahead is listed under Scheduled, its Email is in Sent at
+  once, and its submission is `pending` with sendAt 17:32:00.275, the minute picked plus Bulwark's whole-second
+  HOLDFOR.
+- pass: Scheduled send: it was sent 2 s after 17:32:00 with `Date: Sun, 13 Dec 2026 17:32:00 +0000`, and the submission
+  turned `final`.
+- pass: Scheduled send: "Cancel and edit" (Bulwark has no cancel-only action) canceled the submission and returned the
+  Email to Drafts; it left the Scheduled list and was never sent.
+- pass: Scheduled send: Reschedule ended the old submission and created one new pending one at the new minute; the
+  message was sent once, 1 s after it.
+- pass: Scheduled send: 31 days ahead, Bulwark's picker refuses it ("This time is later than the server allows.")
+  and sends nothing. With `outbound.maxDelayedSendSeconds` 3600, a two-hour schedule from a page that still holds the
+  old Session is refused by the server, `invalidProperties` "Requested hold time exceeds maximum of 3600 seconds";
+  after a reload Bulwark's picker refuses it itself.
+- pass: Scheduled send: with `outbound.maxDelayedSendSeconds` 0 and a reload, the composer shows a plain Send with no
+  menu beside it, and the sidebar no Scheduled folder.
+- pass: Read state per User: A opens a message: A's Shared Inbox unread count goes from 4 to 3, B's stays 4, and B's
+  row is still unread after a reload.
+- pass: Read state per User: B marks another read as a reader; A still sees it unread. Bulwark offers B Star, which the
+  server answers `forbidden`, leaving `$flagged` unset. Its Move to lists only B's own folders (it offers only
+  Mailboxes the User may add to); B's move to the Shared Account's Archive over JMAP is `forbidden`, "the reader Role
+  can change only $seen".
+- pass: Read state per User: A stars a message and B's row shows the flag without a reload.
+- pass: Read state per User: B sent no Email request in the 10 s after A marked a message read and unread; a message
+  delivered meanwhile was listed in both.
+- pass: Read state per User: after B's Grant is removed and given again, B's `$seen` is gone on the server and in B's
+  list, and the shared `$flagged` stays.
+- pass: Contacts: the Contacts view lists the books Contacts and Trusted Senders (Primary) and Contacts (Shared), and
+  every card, Zoë Ångström as typed.
+- pass: Contacts: a card created with two emails and a phone, edited to one email and a new phone, then deleted; each
+  state seen in both browsers after a reload.
+- pass: Contacts: a photo uploaded on a card is stored as a 1039-character `data:image/jpeg` URI and shows in the list
+  and on the card in both browsers.
+- pass: Contacts: the view's search box filters in the browser (no ContactCard/query); the Pro interface's palette
+  finds Kenji Watanabe by "Wata" and Zoë Ångström by "angstrom".
+- pass: Contacts: a .vcf of two cards (one with a non-ASCII name and a photo) imports into Contacts with the photo,
+  shows in the second browser, and Settings > Contacts > Export Contacts writes `contacts-2026-12-13.vcf`, whose cards
+  Cubby's vCard reader reads back with their names, emails, phones and the photo.
+- pass: Contacts: the Shared Account's book is listed as Contacts (Shared); a card A creates there shows for B as a
+  member. As a reader, B sees it, Bulwark hides the book menu's New contact, and B's edit and delete are refused
+  `accountReadOnly` (the delete with the toast "Failed to delete contact"); the card is unchanged.
 - not run: Calendar invitations: An invitation from alice reaches bob with a text/calendar REQUEST part; needs the test
   deployment: two Users on a ready Domain with real routing.
 - not run: Calendar invitations: Bob's copy passed DMARC; needs the test deployment: DMARC needs real DNS and Email

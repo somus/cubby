@@ -31,7 +31,7 @@ real client through its checklist against the local bridge and checks each step 
 | `imap-aerc` | aerc | in tmux, commands through its IPC socket (`aerc :<command>`) |
 | `imap-thunderbird`, `smtp-thunderbird` | Thunderbird | Marionette in the chrome context, through Thunderbird's own mail APIs (`checklists/tb/ops.js`); screenshots, and IMAP and SMTP protocol logs |
 | `thunderbird` | Thunderbird over JMAP | records every step not run while the installed build has no JMAP |
-| `bulwark` | Bulwark | the Session half of scheduled send; the UI flows are recorded not run |
+| `bulwark` | Bulwark Lite | Playwright's headless Chromium through the harness's browser driver (`checklists/bulwark-ui.ts`): two Users in two browsers for read state, a second browser as the same User for contacts; scheduled sends checked in the send stub's output |
 
 A step a driver cannot drive reliably is recorded `not run` with its reason, never `pass`. Steps that need a public
 host, real DNS or another provider's mailbox are `not run` too. The Android, Apple and scanner checklists need a
