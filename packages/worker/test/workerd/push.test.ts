@@ -1808,6 +1808,43 @@ describe("IMAP watchers (ADR 0034)", () => {
     socket.close(1000, "done");
   });
 
+  test("a watcher whose caller predates an Account's first use registers with it at once, as the Directory has it placed", async () => {
+    const testHarness = harness();
+    const { stub } = await instance("push-watch-placed", testHarness);
+    // The edge's cached caller can lag a first use by 60 s: an IMAP login just after it.
+    const watcher = await openWatch(stub, {
+      ...pushContext("watch-stale"),
+      objects: { shared: { unplaced: true } },
+    });
+    expect(
+      testHarness.accountCalls.registered
+        .map(({ accountId }) => accountId)
+        .toSorted()
+    ).toEqual(["personal", "shared"]);
+    await runInDurableObject(stub, (_object, state) => {
+      expect(metaValue(state, "registrationRetryAt")).toBe(0);
+    });
+    watcher.close(1000, "done");
+  });
+
+  test("a watcher open before an Account's late registration hears that Account, and its own opening sends it nothing", async () => {
+    const testHarness = harness({ failAccounts: new Set(["shared"]) });
+    const { stub } = await instance("push-watch-late", testHarness);
+    const watcher = await openWatch(stub, pushContext("watch-late"));
+    const frames = inbox(watcher);
+    testHarness.failAccounts = new Set();
+    await runInDurableObject(stub, async (object: PushHub) => {
+      await object.alarm();
+    });
+    // The first frame is the late Account's: the opening registered "personal" and told the
+    // watcher nothing, as it resyncs once open.
+    expect(await frames.next()).toEqual({
+      accountId: "shared",
+      changed: { Email: "e2", Thread: "t2" },
+    });
+    watcher.close(1000, "done");
+  });
+
   test("a state a registration catches up on reaches watchers naming no Mailbox", async () => {
     const testHarness = harness();
     const { stub } = await instance("push-watch-catch-up", testHarness);

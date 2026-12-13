@@ -6,6 +6,10 @@ Before 1.0, a minor version may break compatibility.
 
 ## [Unreleased]
 
+- An IMAP session that logs in within a minute of its Account's first use now hears changes in IDLE at once. Before,
+  the User's Push hub left that Account unregistered for up to 60 s, and a change made over JMAP or by another
+  client meanwhile reached the session only with the next change or the client's next NOOP.
+
 ## [0.6.0] - 2026-12-13
 
 - MCP has typed tools for calendars and contacts: `list_calendars`, `search_events` (a window with recurrences

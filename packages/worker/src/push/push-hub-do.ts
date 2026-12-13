@@ -970,7 +970,7 @@ export class PushHub extends DurableObject<Env> implements PushMethodsRpc {
         ...(this.store.meta<string[]>("registered") ?? []),
       ]),
     ]);
-    await this.reconcileForConnect(ctx.requestId);
+    await this.reconcileForConnect(ctx.requestId, server);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -1298,7 +1298,8 @@ export class PushHub extends DurableObject<Env> implements PushMethodsRpc {
     }
   }
 
-  private reconcile(): Promise<void> {
+  /** `opening`: the IMAP watcher this reconcile opens for, which resyncs on its own (catchUp). */
+  private reconcile(opening?: WebSocket): Promise<void> {
     const previous = this.registrationRun;
     const run = async (): Promise<void> => {
       try {
@@ -1306,16 +1307,19 @@ export class PushHub extends DurableObject<Env> implements PushMethodsRpc {
       } catch {
         /* A failed attempt must not poison later registration changes. */
       }
-      await this.reconcileNow();
+      await this.reconcileNow(opening);
     };
     this.registrationRun = run();
     return this.registrationRun;
   }
 
   /** Connection paths never fail because registration failed; the alarm retries it. */
-  private async reconcileForConnect(requestId: string): Promise<void> {
+  private async reconcileForConnect(
+    requestId: string,
+    opening?: WebSocket
+  ): Promise<void> {
     try {
-      await this.reconcile();
+      await this.reconcile(opening);
     } catch {
       this.metrics.count({
         metric: "hubRegistrationFailures",
@@ -1334,7 +1338,7 @@ export class PushHub extends DurableObject<Env> implements PushMethodsRpc {
    * alarm with backoff, and never blocks the others. Registered Accounts are re-registered daily or
    * after a deploy or schema change (`registeredAt` reset to 0 on wake).
    */
-  private async reconcileNow(): Promise<void> {
+  private async reconcileNow(opening?: WebSocket): Promise<void> {
     this.reconciledGeneration = this.rolesGeneration;
     if (!this.userId || !this.ready) {
       return;
@@ -1344,7 +1348,13 @@ export class PushHub extends DurableObject<Env> implements PushMethodsRpc {
     const live =
       this.streams.size + this.sockets().length + this.watchers().length > 0 ||
       this.store.list().some((sub) => sub.verified);
-    const caller = live ? await this.resolveCaller(this.context()) : null;
+    let caller = live ? await this.resolveCaller(this.context()) : null;
+    // A caller the edge forwarded can predate an Account's first use by up to 60 s, as an IMAP
+    // watch's does when the client logs in just after it: the Directory is asked before the
+    // Account is left to wait for the cache to turn, or its changes reach no watcher meanwhile.
+    if (caller !== null && awaitsPlacement(caller)) {
+      caller = await this.resolveCaller(this.context(), true);
+    }
     const { desired, unplaced } = registrable(caller);
     const registered = new Set(this.store.meta<string[]>("registered"));
     const retry = new Set(this.store.meta<string[]>("registrationRetry"));
@@ -1417,7 +1427,7 @@ export class PushHub extends DurableObject<Env> implements PushMethodsRpc {
             },
             userId
           );
-          this.catchUp(id, state.changed);
+          this.catchUp(id, state.changed, !registered.has(id), opening);
           registered.add(id);
           retry.delete(id);
           this.store.setMeta("registered", [...registered]);
@@ -1456,12 +1466,19 @@ export class PushHub extends DurableObject<Env> implements PushMethodsRpc {
    * its clients; a state they already have moves nothing. An Account the hub has sent nothing for
    * since waking is skipped, so a daily re-registration does not wake every client. After an
    * eviction `latest` is empty, so a client can keep an old-epoch state until that type moves again
-   * or the client reconnects.
+   * or the client reconnects. An Account registered anew (`added`) is told to the IMAP watchers
+   * whatever was sent: one that opened before a late registration heard nothing meanwhile. The
+   * watcher being opened is left out, as it resyncs once open.
    */
   private catchUp(
     accountId: string,
-    changed: AccountStateChange["changed"]
+    changed: AccountStateChange["changed"],
+    added: boolean,
+    opening?: WebSocket
   ): void {
+    if (added) {
+      this.sendWatchers(accountId, changed, undefined, opening);
+    }
     const sent = this.latest[accountId] ?? {};
     const known = Object.fromEntries(
       Object.entries(changed).filter(([type]) => Object.hasOwn(sent, type))
@@ -1473,7 +1490,9 @@ export class PushHub extends DurableObject<Env> implements PushMethodsRpc {
     mergeLatest(pending, { [accountId]: known });
     this.store.setMeta("pendingChanges", pending);
     // A state that moved unheard may be any Mailbox's.
-    this.sendWatchers(accountId, known);
+    if (!added) {
+      this.sendWatchers(accountId, known);
+    }
     this.background(this.deliverChanges());
   }
 
@@ -1800,12 +1819,13 @@ export class PushHub extends DurableObject<Env> implements PushMethodsRpc {
   /**
    * Tells each IMAP watcher an Account the User reaches moved its Emails or Mailboxes, with the
    * Mailboxes touched when known: a session whose selected Mailbox is not among them skips its
-   * delta (ADR 0034). One text for every watcher.
+   * delta (ADR 0034). One text for every watcher but `except`.
    */
   private sendWatchers(
     accountId: string,
     moved: AccountStateChange["changed"],
-    mailboxIds?: readonly string[]
+    mailboxIds?: readonly string[],
+    except?: WebSocket
   ): void {
     if (
       (moved.Email === undefined && moved.Mailbox === undefined) ||
@@ -1814,7 +1834,7 @@ export class PushHub extends DurableObject<Env> implements PushMethodsRpc {
     ) {
       return;
     }
-    const watchers = this.watchers();
+    const watchers = this.watchers().filter((watcher) => watcher !== except);
     if (watchers.length === 0) {
       return;
     }
