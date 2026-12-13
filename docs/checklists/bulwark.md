@@ -12,8 +12,8 @@ item that failed.
 
 ## Scheduled send
 
-- [ ] The composer offers "Send later"; the Session's Submission capability shows `maxDelayedSend: 2592000` and a
-      `FUTURERELEASE` entry.
+- [ ] The composer's menu beside Send offers "Schedule send" (Bulwark's name for send later); the Session's
+      Submission capability shows `maxDelayedSend: 2592000` and a `FUTURERELEASE` entry.
 - [ ] Schedule a message ten minutes ahead. It appears under scheduled mail with that time, the Sent copy appears at
       once, and EmailSubmission/get shows `undoStatus: "pending"` and the `sendAt` chosen.
 - [ ] It arrives within a minute or two of that time, with `Date:` the scheduled time, not when it was written; the
@@ -24,9 +24,11 @@ item that failed.
       the new one, bulwarkmail/webmail#1308): the scheduled list shows the new time, and the message arrives once,
       at that time.
 - [ ] Pick a time past 30 days: Bulwark refuses it before sending. With `outbound.maxDelayedSendSeconds` set to 3600,
-      a two-hour schedule is refused with "Requested hold time exceeds maximum of 3600 seconds", and Bulwark's picker
-      then stops at an hour.
-- [ ] With `outbound.maxDelayedSendSeconds` set to 0, "Send later" is gone after Bulwark reloads the Session.
+      a two-hour schedule is refused with "Requested hold time exceeds maximum of 3600 seconds" while Bulwark still
+      holds the old Session, and after it reloads the Session Bulwark refuses it itself ("This time is later than the
+      server allows").
+- [ ] With `outbound.maxDelayedSendSeconds` set to 0, "Schedule send" is gone after Bulwark reloads the Session: the
+      composer shows a plain Send, with no menu beside it.
 
 ## Read state per User
 

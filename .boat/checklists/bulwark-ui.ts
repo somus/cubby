@@ -449,13 +449,15 @@ const offersSchedule = async ({ page }: Client) => {
   return (await page.count(SCHEDULE_ITEM)) > 0;
 };
 
-/** Closes the schedule dialog if it is still up (Escape does not), then the composer. */
+/**
+ * Closes the schedule dialog if it is still up (Escape does not), then the composer, discarding
+ * the draft (an Escape here would open Bulwark's save-or-discard dialog over the composer).
+ */
 const leaveComposer = async ({ page }: Client) => {
   const cancel = `${SCHEDULE_DIALOG} button:text-is("Cancel")`;
   if ((await page.count(cancel)) > 0) {
     await page.call("click", { selector: cancel });
   }
-  await page.call("press", { key: "Escape" });
   await page.closeComposer();
 };
 
