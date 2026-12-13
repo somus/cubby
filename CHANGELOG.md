@@ -6,6 +6,8 @@ Before 1.0, a minor version may break compatibility.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-13
+
 - MCP has typed tools for calendars and contacts: `list_calendars`, `search_events` (a window with recurrences
   expanded, so each occurrence is listed), `read_event`, `create_event`, `update_event` and `delete_event`, and
   `list_address_books`, `search_contacts`, `read_contact`, `create_contact`, `update_contact` and `delete_contact`.
@@ -25,6 +27,8 @@ Before 1.0, a minor version may break compatibility.
   the username is the User's own address, the password one made for that Account alone. Such a password was refused
   at login before. A scope of several Accounts without the Personal Account is still refused, now with `This app
   password reaches neither the Personal Account nor exactly one Shared Account`.
+- `bun run deploy` no longer fails its test step on a host whose umask is 0002, as Ubuntu's default for a user with
+  their own group is: three CLI tests wrote a group-writable `profiles.json`, which the CLI rightly refused.
 
 ## [0.5.0] - 2026-12-11
 
@@ -196,6 +200,7 @@ messages live in R2; mail arrives through Email Routing and leaves through Email
 - Release artifacts: `cubby` binaries for macOS and Linux (arm64 and x64), the relay as `relay.js` with its
   `compose.yaml`, and `SHA256SUMS`.
 
+[0.6.0]: https://github.com/somus/cubby/releases/tag/v0.6.0
 [0.5.0]: https://github.com/somus/cubby/releases/tag/v0.5.0
 [0.4.1]: https://github.com/somus/cubby/releases/tag/v0.4.1
 [0.4.0]: https://github.com/somus/cubby/releases/tag/v0.4.0
