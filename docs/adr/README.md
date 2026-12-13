@@ -68,6 +68,7 @@ each title names both.
 | [0045](0045-mail-client-discovery-follows-the-switches.md) | Mail clients find IMAP and SMTP only once the Operator names a public mail host | Accepted, amended by ADR 0062 |
 | [0068](0068-a-send-as-a-shared-accounts-identity-files-a-sent-copy-there.md) | A send over SMTP as a Shared Account's Identity files a Sent copy there, at acceptance | Accepted |
 | [0071](0071-an-imap-login-may-act-as-a-shared-account.md) | An IMAP login may act as a Shared Account it holds a Grant on, named by its label as the AUTHENTICATE PLAIN authzid | Accepted |
+| [0072](0072-an-app-password-scoped-to-one-shared-account-logs-in-as-it.md) | An app password scoped to one Shared Account logs in to IMAP as it, for clients that send no authzid | Proposed |
 
 ## Calendars and contacts
 
