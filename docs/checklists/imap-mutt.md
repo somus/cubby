@@ -89,7 +89,8 @@ lists the behaviour that is expected to differ from other servers.
 Run 2026-12-11 with neomutt 20231103 and mutt 2.2.12 (Ubuntu packages) on Ubuntu 24.04.4 LTS, against local wrangler
 dev in a Boat sandbox at commit e6c749d with this run's Shared Account step added, driven by
 `.boat/checklists/imap-mutt`: 11 pass, 3 fail, 2 not run. The sync used 1,000 messages, not 10,000 (see the aerc
-checklist's Record).
+checklist's Record). Run again twice on 2026-12-13 at commit 5c7a1a5 with 200 messages: 12 pass, 2 fail, 2 not run,
+the JMAP flag step now passing and every other result as below.
 
 - pass: Connect: neomutt logs in and opens INBOX; `c` then `?` lists INBOX, Drafts, Sent, Trash, Junk and Archive.
 - fail: Connect: a wrong password is refused, but neomutt does not ask again: it shows "Unable to open mailbox" and
@@ -100,9 +101,9 @@ checklist's Record).
 - pass: Sync: Open a message; its body shows.
 - pass: Flags and moves: `N` (twice: the first marks an old unread message new), `F`, `d` then `$`: JMAP shows
   `$seen`, `$flagged`, then the Email in Trash.
-- fail: Flags and moves: a flag set over JMAP did not show after `$` within 60 s; it passed on 2026-12-03. The server
-  is not at fault: in the same sandbox, a NOOP after the same Email/set answers `* FETCH (UID ... FLAGS (\Flagged))`,
-  plain and with CONDSTORE and QRESYNC enabled as neomutt has them.
+- pass (2026-12-13): Flags and moves: a flag set over JMAP shows after `$`. On 2026-12-11 it did not within 60 s: the
+  login's cached caller predated the Accounts' first use, so the Push hub registered with them only 60 s later and
+  told the watch nothing then; fixed in 5c7a1a5 (`docs/imap-conformance.md` D1).
 - pass: Flags and moves: `s` saves to Archive; `C` copies, the copy the same Email in Archive and Inbox with the
   same keywords (W1).
 - pass: Flags and moves: deleting in Trash removes the Email.
