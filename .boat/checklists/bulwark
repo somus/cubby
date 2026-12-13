@@ -16,7 +16,7 @@ session_capability() {
   echo "$submission"
   [ "$(jq .maxDelayedSend <<<"$submission")" = 2592000 ]
   jq -e '.submissionExtensions.FUTURERELEASE' <<<"$submission" >/dev/null
-  echo "the Session's Submission capability has maxDelayedSend 2592000 and FUTURERELEASE; Bulwark's Send later was not driven"
+  echo "the Session's Submission capability has maxDelayedSend 2592000 and FUTURERELEASE"
 }
 check "Scheduled send" "The Session's Submission capability shows maxDelayedSend: 2592000 and a FUTURERELEASE entry (server half)" session_capability
 

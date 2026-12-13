@@ -782,7 +782,10 @@ const scheduledSend = async (a: Client) => {
           (call) => call.result
         )
       );
-      if (!answered.includes("3600")) {
+      const description = /"description":"(?<text>[^"]*3600[^"]*)"/u.exec(
+        answered
+      )?.groups?.text;
+      if (description === undefined) {
         throw new Error(
           `the refusal does not name 3600 seconds: ${answered.slice(0, 300)}`
         );
@@ -806,7 +809,7 @@ const scheduledSend = async (a: Client) => {
       }
       await leaveComposer(a);
       say(
-        `31 days: "${shown}"; 3600 before a reload: ${serverRefusal}; after: "${picker}"`
+        `31 days: "${shown}"; 3600 before a reload: ${serverRefusal}, "${description}"; after: "${picker}"`
       );
     }
   );
