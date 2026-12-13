@@ -92,9 +92,12 @@ page.on("console", (message) => {
 page.on("pageerror", (error) => {
   wire({ kind: "pageerror", text: error.message });
 });
+/** What the next `window.prompt` is answered (the `promptAnswer` operation); the default otherwise. */
+let promptAnswer;
 page.on("dialog", async (dialog) => {
   wire({ kind: "dialog", text: dialog.message() });
-  await dialog.accept();
+  await dialog.accept(dialog.type() === "prompt" ? promptAnswer : undefined);
+  promptAnswer = undefined;
 });
 // Bulwark's toasts (components/ui/toast.tsx) come and go; record each one as it appears, with its
 // kind read from its icon's colour (only errors and warnings carry one).
@@ -164,6 +167,9 @@ const ops = {
     await page.goto(url);
   },
   hover: ({ selector }) => page.locator(selector).first().hover(),
+  promptAnswer: ({ value }) => {
+    promptAnswer = value;
+  },
   press: ({ selector, key }) =>
     selector
       ? page.locator(selector).first().press(key)
