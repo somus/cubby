@@ -96,6 +96,11 @@ browser B is the secondary User, given a reader Grant on it; a second browser si
 contacts items' second browser. The scheduled messages go three minutes ahead rather than ten, and their arrival is
 the send stub's output, since wrangler dev sends nothing out.
 
+The calendar invitation steps ran on 2026-12-13 against the test deployment (staging) from macOS, with the same
+Bulwark in Playwright's headless Chromium, driven by `.boat/checklists/bulwark-invitations` at commit b786692 plus
+the driver: 4 pass, 0 fail. The driver signs in alice and bob with app passwords it creates for the run and revokes
+after. The outside-mailbox step is still not run.
+
 - pass: Scheduled send: the Session's Submission capability has `maxDelayedSend: 2592000` and `FUTURERELEASE`, and the
   composer's menu beside Send offers "Schedule send".
 - pass: Scheduled send: a message scheduled three minutes ahead is listed under Scheduled, its Email is in Sent at
@@ -138,12 +143,16 @@ the send stub's output, since wrangler dev sends nothing out.
 - pass: Contacts: the Shared Account's book is listed as Contacts (Shared); a card A creates there shows for B as a
   member. As a reader, B sees it, Bulwark hides the book menu's New contact, and B's edit and delete are refused
   `accountReadOnly` (the delete with the toast "Failed to delete contact"); the card is unchanged.
-- not run: Calendar invitations: An invitation from alice reaches bob with a text/calendar REQUEST part; needs the test
-  deployment: two Users on a ready Domain with real routing.
-- not run: Calendar invitations: Bob's copy passed DMARC; needs the test deployment: DMARC needs real DNS and Email
-  Routing.
-- not run: Calendar invitations: Bob accepts: alice gets the REPLY; needs the test deployment.
-- not run: Calendar invitations: Move and delete the event: bob gets the update and the cancel; needs the test
-  deployment.
+- pass: Calendar invitations (the staging run above): "Invitation: <title>" reached bob with a text part and a
+  `method=REQUEST` part, SEQUENCE 0; alice's Sent stayed at 0.
+- pass: Calendar invitations: bob's copy has `dmarc=pass header.from=staging.pipr.run`, with DKIM passing for the
+  Domain and for `cloudflare-email.net`.
+- pass: Calendar invitations: Cubby had already filed the invitation in bob's calendar, so Bulwark's banner says
+  "Already in your calendar"; Accept set his `participationStatus` on that copy, and alice got "Accepted: <title>",
+  `method=REPLY` with the one ATTENDEE `mailto:bob@staging.pipr.run`, PARTSTAT=ACCEPTED. Alice's own copy shows bob
+  accepted. Clicked before the banner has found bob's copy, Accept takes Bulwark's import path instead and fails with
+  "Could not complete that calendar action." without a request; the driver waits for the banner.
+- pass: Calendar invitations: moving the event an hour sent bob a REQUEST with SEQUENCE 0 -> 1 and the new DTSTART;
+  deleting it sent "Cancelled: <title>", `method=CANCEL`, SEQUENCE 2.
 - not run: Calendar invitations: Gmail, Outlook.com and iCloud invitees; needs a deployment with the outbound sandbox
   off and outside mailboxes.

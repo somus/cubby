@@ -2,7 +2,7 @@
 # docs/checklists/bulwark.md: checks the server half of the scheduled-send item, then drives the UI
 # flows (scheduled send, read state per User across two browsers, contacts) in Bulwark Lite with
 # bulwark-ui.ts, which appends its steps to the same result file. The calendar invitations need the
-# test deployment and are recorded not run, with why.
+# test deployment and are recorded not run here; bulwark-invitations runs them there.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 
@@ -25,9 +25,9 @@ bun "$here/bulwark-ui.ts"
 while IFS='|' read -r section title reason; do
   not_run "$section" "$title" "$reason"
 done <<EOF
-Calendar invitations|An invitation from alice reaches bob with a text/calendar REQUEST part|needs the test deployment: two Users on a ready Domain with real routing
-Calendar invitations|Bob's copy passed DMARC|needs the test deployment: DMARC needs real DNS and Email Routing
-Calendar invitations|Bob accepts: alice gets the REPLY|needs the test deployment
-Calendar invitations|Move and delete the event: bob gets the update and the cancel|needs the test deployment
+Calendar invitations|An invitation from alice reaches bob with a text/calendar REQUEST part|needs the test deployment: run checklists/bulwark-invitations there
+Calendar invitations|Bob's copy passed DMARC|needs the test deployment: run checklists/bulwark-invitations there
+Calendar invitations|Bob accepts: alice gets the REPLY|needs the test deployment: run checklists/bulwark-invitations there
+Calendar invitations|Move and delete the event: bob gets the update and the cancel|needs the test deployment: run checklists/bulwark-invitations there
 Calendar invitations|Gmail, Outlook.com and iCloud invitees|needs a deployment with the outbound sandbox off and outside mailboxes
 EOF
