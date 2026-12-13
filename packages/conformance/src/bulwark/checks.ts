@@ -621,6 +621,7 @@ const expectedAllMail = async (run: BulwarkRun) => {
     Object.keys(email.mailboxIds).some((id) => included.has(id))
   );
   return {
+    accountId: primary.accountId,
     emails,
     subjects: emails.map((email) => email.subject).toSorted(),
     unread: emails.filter((email) => !email.keywords.$seen).length,
@@ -628,27 +629,38 @@ const expectedAllMail = async (run: BulwarkRun) => {
 };
 
 /**
- * What Bulwark asked for and got back since `since`: each Email/query by Mailbox, its filter and
- * ids, then the server's id and Mailboxes for each message All mail should list. A missing row then
- * shows whether Bulwark's filter left its Mailbox out or the server's answer left the message out.
+ * What Bulwark asked for and got back since `since`: each Email/query by Mailbox, with when its
+ * answer arrived (ms after `since`; the All mail click at `clicked`), its Account (`own` for the
+ * User's, as Mailbox ids are per Account), its filter, its other arguments (position, anchor, sort,
+ * collapseThreads and the rest) and the ids, position and total
+ * it got, then the server's id and Mailboxes for each message All mail should list. A missing row
+ * then shows whether Bulwark's filter left its Mailbox out, the server's answer left the message
+ * out, or a later answer for another Mailbox replaced the list.
  */
 const allMailTrace = async (
   run: BulwarkRun,
   since: number,
+  clicked: number,
   want: Awaited<ReturnType<typeof expectedAllMail>>
 ) => {
   const queries = callsSince(await run.wire(), "Email/query", since)
-    .map((call) => ({ call, filter: JSON.stringify(call.args.filter) }))
-    .filter(({ filter }) => filter?.includes('"inMailbox":'))
-    .map(
-      ({ call, filter }) =>
-        `${filter} gave ${call.answer} ${JSON.stringify(call.result.ids ?? call.result.type)}`
-    );
+    .filter((call) =>
+      JSON.stringify(call.args.filter)?.includes('"inMailbox":')
+    )
+    .map((call) => {
+      const { accountId, filter, ...others } = call.args;
+      const { ids, position, total, type } = call.result;
+      const got =
+        call.answer === "Email/query"
+          ? `ids ${JSON.stringify(ids)} position ${position} total ${total ?? "none"}`
+          : `${call.answer} ${JSON.stringify(type)}`;
+      return `+${call.at - since}ms ${accountId === want.accountId ? "own" : `Account ${String(accountId)}`} ${JSON.stringify(filter)} ${JSON.stringify(others)} gave ${got}`;
+    });
   const server = want.emails.map(
     (email) =>
       `${quoted(email.subject)} ${email.id} in ${Object.keys(email.mailboxIds).join(",")}`
   );
-  return `Bulwark's Email/query calls by Mailbox: ${queries.join("; ") || "none"}. The server has ${server.join("; ")}`;
+  return `Bulwark's Email/query calls by Mailbox, All mail clicked at +${clicked - since}ms: ${queries.join("; ") || "none"}. The server has ${server.join("; ")}`;
 };
 
 /** Lays `settings` over Bulwark's stored settings and reloads the page. */
@@ -666,12 +678,17 @@ const storeSettings = async (
   await page.call("reload");
 };
 
-/** Switches Bulwark's All mail view on in its stored settings, reloads, and opens the view. */
-const openAllMail = async ({ page }: BulwarkRun) => {
+/**
+ * Switches Bulwark's All mail view on in its stored settings, reloads, and opens the view; when it
+ * clicked the view, in ms since the epoch.
+ */
+const openAllMail = async ({ page }: BulwarkRun): Promise<number> => {
   await storeSettings(page, ALL_MAIL_SETTINGS);
   await page.toInbox();
   await page.call("waitFor", { selector: ALL_MAIL_VIEW, timeout: 30_000 });
+  const clicked = Date.now();
   await page.call("click", { selector: ALL_MAIL_VIEW });
+  return clicked;
 };
 
 /** The unread count on the All mail view's badge (no badge is 0). */
@@ -761,7 +778,7 @@ const settingsChecks = (run: BulwarkRun): ClientCheck[] => {
       needs: ["list-messages"],
       run: async () => {
         const since = Date.now();
-        await openAllMail(run);
+        const clicked = await openAllMail(run);
         const want = await expectedAllMail(run);
         const listed = await page
           .waitForRows(
@@ -771,7 +788,7 @@ const settingsChecks = (run: BulwarkRun): ClientCheck[] => {
           )
           .catch(async (error: Error) => {
             throw new Error(
-              `${error.message}. ${await allMailTrace(run, since, want)}`
+              `${error.message}. ${await allMailTrace(run, since, clicked, want)}`
             );
           });
         const ids = listed.map((entry) => entry["data-email-id"]);
