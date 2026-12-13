@@ -623,7 +623,7 @@ describe("IMAP", () => {
     await client.run("o", "LOGOUT");
   });
 
-  test("an Account-limited password lists only its Accounts, and none without the Personal Account", async () => {
+  test("an Account-limited password lists only its Accounts, and logs in without the Personal Account only to one Shared Account", async () => {
     await inDirectory((store) => {
       store.addAddress("team@example.com", team).unwrap();
     });
@@ -638,12 +638,13 @@ describe("IMAP", () => {
     expect(names).not.toContain("ops");
     await client.run("o", "LOGOUT");
 
-    const away = await scoped(alice, { accountIds: [team] });
+    // One Shared Account alone is a login acting as it (ADR 0072, imap-shared.test.ts); two are none.
+    const away = await scoped(alice, { accountIds: [team, ops] });
     const other = await imap();
     expect(
       tagged(await other.run("l", `LOGIN ${alice.address} "${away.secret}"`))
     ).toBe(
-      "l NO [AUTHORIZATIONFAILED] This app password does not reach the Personal Account"
+      "l NO [AUTHORIZATIONFAILED] This app password reaches neither the Personal Account nor exactly one Shared Account"
     );
   });
 

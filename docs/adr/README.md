@@ -17,7 +17,7 @@ each title names both.
 | [0007](0007-state-strings-carry-an-epoch.md) | State strings carry a restore epoch in front of the change id | Accepted |
 | [0013](0013-durable-object-placement.md) | Account objects are placed by their first use and moved by copy, never pre-created | Accepted |
 | [0014](0014-cross-site-writes-without-cookies.md) | Cross-site writes are refused by body type, Origin and Fetch Metadata, although no credential is a cookie | Accepted |
-| [0056](0056-app-passwords-carry-a-fixed-scope.md) | An app password may carry a fixed scope that only takes rights away | Accepted, amended by ADR 0065 |
+| [0056](0056-app-passwords-carry-a-fixed-scope.md) | An app password may carry a fixed scope that only takes rights away | Accepted, amended by ADR 0065 and ADR 0072 |
 | [0065](0065-app-passwords-may-be-restricted-to-named-permissions.md) | An app password may be restricted to named Permissions, enforced route by route | Accepted, amended by ADR 0066 |
 | [0066](0066-a-send-only-password-may-submit-a-raw-message-over-http.md) | A send-only app password may submit a raw message over HTTP, through SMTP submission's path | Accepted, amended by ADR 0068 |
 | [0059](0059-a-personal-account-starts-with-its-owners-identity.md) | A Personal Account starts with its owner's Identity, made at its first use | Accepted, amended by ADR 0067 |
@@ -67,7 +67,8 @@ each title names both.
 | [0040](0040-imap-copy-and-move-across-accounts.md) | IMAP COPY and MOVE across Accounts: a new Email that keeps the source's EMAILID and THREADID | Accepted |
 | [0045](0045-mail-client-discovery-follows-the-switches.md) | Mail clients find IMAP and SMTP only once the Operator names a public mail host | Accepted, amended by ADR 0062 |
 | [0068](0068-a-send-as-a-shared-accounts-identity-files-a-sent-copy-there.md) | A send over SMTP as a Shared Account's Identity files a Sent copy there, at acceptance | Accepted |
-| [0071](0071-an-imap-login-may-act-as-a-shared-account.md) | An IMAP login may act as a Shared Account it holds a Grant on, named by its label as the AUTHENTICATE PLAIN authzid | Accepted |
+| [0071](0071-an-imap-login-may-act-as-a-shared-account.md) | An IMAP login may act as a Shared Account it holds a Grant on, named by its label as the AUTHENTICATE PLAIN authzid | Accepted, amended by ADR 0072 |
+| [0072](0072-an-app-password-scoped-to-one-shared-account-logs-in-as-it.md) | An app password scoped to one Shared Account logs in to IMAP as it, for clients that send no authzid | Accepted |
 
 ## Calendars and contacts
 

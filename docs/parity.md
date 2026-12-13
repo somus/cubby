@@ -317,9 +317,10 @@ In IMAP another User's Personal Account appears under `Other Users/<their Primar
 `Shared Folders/<label>/`, the label its oldest Address. A sharee sees only the shared Mailboxes, each whose parent they
 cannot read at the top of the Account's level. MYRIGHTS, GETACL, LISTRIGHTS and SETACL are views and writes of the
 same letters as `shareWith`. COPY and MOVE work across Accounts (`imap` N1, A1 to A3, W8). A login whose AUTHENTICATE
-PLAIN authzid is a Shared Account's label acts as that Account: it is the session's Personal namespace, with special
-use on its role Mailboxes, and its only Account (`imap` X3, N1;
-[ADR 0071](adr/0071-an-imap-login-may-act-as-a-shared-account.md)).
+PLAIN authzid is a Shared Account's label, or whose app password is scoped to that Account alone, acts as that
+Account: it is the session's Personal namespace, with special use on its role Mailboxes, and its only Account (`imap`
+X3, N1; [ADR 0071](adr/0071-an-imap-login-may-act-as-a-shared-account.md),
+[ADR 0072](adr/0072-an-app-password-scoped-to-one-shared-account-logs-in-as-it.md)).
 
 Sending. A member or admin of a Shared Account sends as its Identities over JMAP, SMTP (`smtp` E1) and MCP. From and
 Sender must both be that Identity, so there is no "on behalf of" (`jmap` S6). A sharee never sends or schedules as the
@@ -346,13 +347,13 @@ gives further Grants through JMAP's `Grant/set`, MCP's `set_grant` or the CLI; e
    changes them with `Grant/set` (`jmap` GR1 to GR3; MCP `list_grants`, `set_grant`), but only a client that speaks
    `urn:cubby:ext:grants` shows them: Bulwark's sharing dialog reads `shareWith`, which lists no Grants (`jmap` SH9).
    Over IMAP, GETACL lists the Grant holders to an admin alone, and SETACL cannot change a Grant (`imap` A1, A3).
-3. **Most IMAP clients cannot find a Shared Account's Sent, Drafts, Trash or Junk.** Special use is shown in the
-   Personal namespace only (`imap` N8). A login acting as the Shared Account, by an AUTHENTICATE PLAIN authzid, has it
-   as the Personal namespace with its role Mailboxes marked (`imap` X3, N1), but only a client that can send an
-   authzid can log in so: neomutt built with Cyrus or GNU SASL, not mutt as Ubuntu packages it, Thunderbird, Apple
-   Mail, iOS Mail or aerc. The others keep their drafts, their own Sent copy and their deletions in the User's own
-   Account. A reply sent from the shared address is in the shared Sent all the same: SMTP files a copy there (`smtp`
-   E5), as JMAP and MCP do.
+3. **An IMAP client finds a Shared Account's Sent, Drafts, Trash and Junk only as a client account of its own.**
+   Special use is shown in the Personal namespace only (`imap` N8). A login acting as the Shared Account has it as the
+   Personal namespace with its role Mailboxes marked (`imap` X3, N1): by an AUTHENTICATE PLAIN authzid, which neomutt
+   with Cyrus or GNU SASL sends, or, from any client, with an app password scoped to that Account alone (ADR 0072).
+   Used through `Shared Folders` beside the User's own mail, a client keeps its drafts, its own Sent copy and its
+   deletions in the User's own Account. A reply sent from the shared address is in the shared Sent all the same: SMTP
+   files a copy there (`smtp` E5), as JMAP and MCP do.
 4. **Apple Calendar and Contacts see nothing shared.** A team's Calendar and Address book, and anything shared with a
    User, are reachable over JMAP only (`caldav` D3, `carddav` D5).
 5. **A Shared Account is no Principal.** It cannot be offered free/busy (`jmap` FB2), and nothing can be shared with a
@@ -383,23 +384,19 @@ ADR first).
    so its first Identity, only there too (CLI, admin API, JMAP, MCP; M).
 3. CalDAV and CardDAV serve no shared Calendar or Address book and no Grant Account (DAV; L, ADR 0061 asks for its own
    ADR).
-4. IMAP clients that cannot send a SASL authzid (Thunderbird, Apple Mail, iOS Mail, aerc) cannot log in acting as a
-   Shared Account, so they keep its drafts, their own Sent copy and deletions in the User's own Account; LOGIN has no
-   username form for it ([ADR 0071](adr/0071-an-imap-login-may-act-as-a-shared-account.md); IMAP; S, a decision on
-   the username form first).
-5. App passwords: non-Operators manage their own only with an Access session token; not through the CLI, JMAP or MCP
+4. App passwords: non-Operators manage their own only with an Access session token; not through the CLI, JMAP or MCP
    (CLI, JMAP, MCP; M, since ADR 0001 deliberately keeps app passwords from minting others).
-6. Sieve and vacation unreachable from IMAP clients (no ManageSieve) and from the CLI (IMAP, CLI; L for ManageSieve
+5. Sieve and vacation unreachable from IMAP clients (no ManageSieve) and from the CLI (IMAP, CLI; L for ManageSieve
    behind the relay, S for CLI commands over JMAP).
-7. Held send and undo absent over SMTP: no FUTURERELEASE, no undo window (SMTP; M).
-8. MCP has no typed tools for Sieve, vacation, Object shares, drafts, deletes of mail, invitations, or Calendars and
+6. Held send and undo absent over SMTP: no FUTURERELEASE, no undo window (SMTP; M).
+7. MCP has no typed tools for Sieve, vacation, Object shares, drafts, deletes of mail, invitations, or Calendars and
    Address books themselves (create, rename, share, delete): they go through raw `jmap_request`, and blobs stop at
    144,000 bytes (MCP; M). Events and contacts have typed tools.
-9. Calendars cannot be exported as iCalendar over JMAP or handled by the CLI at all (JMAP, CLI; M).
-10. Calendars and Address books cannot be created over DAV: MKCALENDAR stops at Cloudflare's edge, MKCOL is 403
-    (DAV; M).
-11. Push: IMAP has no NOTIFY, MCP has no notifications, the CLI none (IMAP, MCP, CLI; M).
-12. Shared Accounts are not Principals: no team free/busy, no sharing with a team (JMAP, DAV; L).
-13. Sharee limits beyond the design: no Email Delivery Push, no Email/copy or import into a shared Mailbox, no IMAP COPY
+8. Calendars cannot be exported as iCalendar over JMAP or handled by the CLI at all (JMAP, CLI; M).
+9. Calendars and Address books cannot be created over DAV: MKCALENDAR stops at Cloudflare's edge, MKCOL is 403
+   (DAV; M).
+10. Push: IMAP has no NOTIFY, MCP has no notifications, the CLI none (IMAP, MCP, CLI; M).
+11. Shared Accounts are not Principals: no team free/busy, no sharing with a team (JMAP, DAV; L).
+12. Sharee limits beyond the design: no Email Delivery Push, no Email/copy or import into a shared Mailbox, no IMAP COPY
     into one across Accounts (JMAP, IMAP; M).
-14. No send on behalf with a Sender field (JMAP, SMTP; M, needs a decision on DKIM and DMARC alignment).
+13. No send on behalf with a Sender field (JMAP, SMTP; M, needs a decision on DKIM and DMARC alignment).

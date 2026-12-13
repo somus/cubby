@@ -1,6 +1,6 @@
 # An IMAP login may act as a Shared Account
 
-Status: Accepted (decided 2026-12-11)
+Status: Accepted, amended by ADR 0072 (decided 2026-12-11)
 
 Decided 2026-12-11 by the owner. Amends [ADR 0038](0038-imap-names-namespaces-labels-flattened-shares-and-slashes.md),
 whose Personal namespace was always the login's Personal Account.
@@ -44,7 +44,9 @@ username, and answered any other `BAD`. LOGIN has none.
   authorized to act as that account` (RFC 5530: the authentication identity may not act as the authorization
   identity), not counted as a failed login, as the scope refusals of ADR 0056 and 0065 are not.
 - **LOGIN is unchanged.** It has no authzid, and no username form (`team@example.com*you@example.com` and the like)
-  is added.
+  is added. Amended by
+  [ADR 0072](0072-an-app-password-scoped-to-one-shared-account-logs-in-as-it.md) (2026-12-13):
+  a password scoped to exactly one Shared Account acts as it by LOGIN too.
 - **The session's log names both.** The `imapSession` log line carries the User's id and the session's Account id;
   the `imapLogins` metric counts the login under the session's Account, the Shared Account here.
 
