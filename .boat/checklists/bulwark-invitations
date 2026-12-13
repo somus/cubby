@@ -1,0 +1,45 @@
+#!/bin/bash
+# docs/checklists/bulwark.md's calendar invitations against the test deployment
+# (docs/ops/test-deployment.md), run from a maintainer's machine with Bulwark Lite fetched
+# (`bun run conformance --fetch-bulwark`), not in a sandbox: it needs the deployment's Operator
+# profile. Makes an app password for each of the two test Users, runs bulwark-invitations.ts with
+# them in its environment only, and revokes both however it ends. Nothing it prints holds a secret.
+#
+#   .boat/checklists/bulwark-invitations <profile> <JMAP origin> <alice address> <bob address>
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+if [ $# -ne 4 ]; then
+  sed -n '8p' "$0"
+  exit 2
+fi
+profile=$1
+origin=$2
+cubby() { bun run packages/cli/src/index.ts --profile "$profile" --timeout 90 "$@"; }
+
+users=$(cubby user list --json)
+user_id() { jq -er --arg address "$1" '.[] | select(.primaryAddress == $address) | .id' <<<"$users"; }
+alice_id=$(user_id "$3")
+bob_id=$(user_id "$4")
+
+made=()
+revoke() {
+  local id
+  # ${made[@]+...}: macOS's bash 3.2 calls an empty array unbound under set -u.
+  for id in ${made[@]+"${made[@]}"}; do
+    cubby app-password delete "$id" >/dev/null && echo "revoked the run's app password $id"
+  done
+}
+trap revoke EXIT
+
+password() { # <user id> <variable>: a new app password's secret into <variable>, its id into made
+  local created
+  created=$(cubby app-password create "bulwark-invitations $(date -u +%FT%TZ)" --user-id "$1" --json)
+  made+=("$(jq -r .id <<<"$created")")
+  printf -v "$2" '%s' "$(jq -r .secret <<<"$created")"
+}
+password "$alice_id" alice_password
+password "$bob_id" bob_password
+
+CUBBY_ORIGIN=$origin CUBBY_ALICE=$3 CUBBY_ALICE_PASSWORD=$alice_password CUBBY_BOB=$4 \
+  CUBBY_BOB_PASSWORD=$bob_password bun .boat/checklists/bulwark-invitations.ts
