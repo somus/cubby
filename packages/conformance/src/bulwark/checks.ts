@@ -784,7 +784,7 @@ const settingsChecks = (run: BulwarkRun): ClientCheck[] => {
         const listed = await page
           .waitForRows(
             (subjects) =>
-              subjects.toSorted().join("\n") === want.subjects.join("\n"),
+              subjects.toSorted().join("\n") === `${want.subjects.join("\n")}FORCED`,
             `All mail does not list exactly ${want.subjects.map(quoted).join(", ")}`
           )
           .catch(async (error: Error) => {
