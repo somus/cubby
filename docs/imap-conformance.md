@@ -423,7 +423,7 @@ SORT, UID SORT, THREAD and UID THREAD (RFC 5256), with SORT=DISPLAY (RFC 5957) a
 
 ### D1. IDLE
 
-- Cubby: IDLE answers `+ idling`. Changes come from the User's Push hub as they happen (ADR 0034); while the hub watch is down, a delta runs every 60 s. While idle the session checks the credential and `imap.enabled` every 60 s, writes `* OK Still here` every 120 s, and ends with `* BYE` after 30 minutes without a byte from the client; clients renew IDLE every 29 minutes.
+- Cubby: IDLE answers `+ idling`. Changes come from the User's Push hub as they happen (ADR 0034); while the hub watch is down, a delta runs every 60 s. A session that logs in within a minute of its Account's first use is heard too: the hub asks the Directory for the Account rather than waiting out the login's cached view of it, and an Account the hub registers only after a watch opened is announced to that watch, so its next delta finds what moved meanwhile. While idle the session checks the credential and `imap.enabled` every 60 s, writes `* OK Still here` every 120 s, and ends with `* BYE` after 30 minutes without a byte from the client; clients renew IDLE every 29 minutes.
 - Code: `packages/worker/src/imap/session.ts` (`#idle`, `IDLE_TIMERS`).
 
 ### D2. iOS Mail and push
