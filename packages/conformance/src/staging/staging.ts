@@ -11,6 +11,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { USING } from "../seed";
 import type { Fixtures, SeededUser } from "../seed";
 import type { DevServer } from "../server";
+import { ACCOUNT_BUDGETS } from "../smtp/smtp";
 import { log } from "../suite";
 import type { Mode } from "../suite";
 import type { TlsFiles } from "../tls";
@@ -515,7 +516,11 @@ const syncRouting = async (staging: Staging): Promise<void> => {
 
 /**
  * The staging counterpart of `seedFixtures`: a primary and a secondary User and a Shared Account
- * the primary User holds a `member` Grant on, all named for this run and mode.
+ * the primary User holds a `member` Grant on, all named for this run and mode. The Users' send
+ * budgets are raised before any suite uses them, so their Accounts read them when first placed.
+ * Raised later, by the smtp suite's own PATCH after jmapio and fastmail had used the Accounts, the
+ * Directory's outbox pushed them 9 to 13 s into the suite on 2026-12-18 to 20, and the
+ * recipient-cap transcript met the default burst of 20 a minute.
  */
 const provisionMode = async (
   staging: Staging,
@@ -523,6 +528,14 @@ const provisionMode = async (
 ): Promise<Fixtures> => {
   const primary = await createUser(staging, `${mode}-a`, "Primary");
   const secondary = await createUser(staging, `${mode}-b`, "Secondary");
+  for (const user of [primary, secondary]) {
+    await admin(
+      staging,
+      "PATCH",
+      `/admin/accounts/${user.accountId}`,
+      ACCOUNT_BUDGETS
+    );
+  }
   const shared = await admin<{ id: string }>(
     staging,
     "POST",
