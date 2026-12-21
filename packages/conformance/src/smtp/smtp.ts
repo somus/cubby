@@ -36,9 +36,11 @@ const OUTSIDE = "nobody@example.com";
 /**
  * Each run User's recipient budgets, raised past what one run submits, so the recipient cap and not
  * a budget answers the 51st RCPT (`newAccountBudgetPerDay` is 100 and the burst 20 a minute). They
- * are Account settings, so on staging they end with the run's Users.
+ * are Account settings, so on staging they end with the run's Users. Staging sets them as it makes
+ * the Users (`provisionMode`), since a PATCH reaches an Account already in use only by the
+ * Directory's outbox, seconds later.
  */
-const ACCOUNT_BUDGETS = {
+export const ACCOUNT_BUDGETS = {
   burstPerMinute: 10_000,
   outboundBudgetPerDay: 10_000,
 };
