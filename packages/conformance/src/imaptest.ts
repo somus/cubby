@@ -9,7 +9,7 @@
 // and `ENABLE QRESYNC` after each login.
 /* oxlint-disable no-await-in-loop -- the tests share one test Mailbox and run one at a time */
 import { realpathSync } from "node:fs";
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { runEnv } from "./env";
@@ -27,6 +27,29 @@ const STRESS = ["clients=5", "secs=30", "seed=1"];
 
 /** A scripted test that runs past this has hung; ImapTest's own command timeout is longer. */
 const TEST_TIMEOUT_MS = 120_000;
+/**
+ * Each connection's raw log of a failed scripted test, ImapTest's `rawlog.<n>` files, with the app
+ * password in its LOGIN (or PLAIN's base64) replaced; any other test's are deleted. A failure on
+ * staging that the next run does not repeat (rev2 `list`, 2026-12-18 to 20) is read from these.
+ */
+const keepRawlogs = async (
+  dir: string,
+  user: string,
+  password: string
+): Promise<void> => {
+  const plain = Buffer.from(`\0${user}\0${password}`).toString("base64");
+  for (const name of await readdir(dir)) {
+    const file = path.join(dir, name);
+    const text = await readFile(file, "utf-8");
+    await writeFile(
+      file,
+      text
+        .replaceAll(password, "<app password>")
+        .replaceAll(plain, "<PLAIN credentials>")
+    );
+  }
+};
+
 /** The stress run's 30 s and its connections' logouts, with room to spare. */
 const STRESS_TIMEOUT_MS = 300_000;
 
@@ -199,8 +222,25 @@ const runTests = async (
   };
   context.track(remove);
   // Host networking, so 127.0.0.1 in the container is the host's loopback, where the relay listens.
-  const imaptest = async (args: string[], timeoutMs: number) => {
+  // `rawlog` writes each connection's log to the working directory: a writable mount, written as
+  // this user so the run can delete it.
+  const imaptest = async (
+    args: string[],
+    timeoutMs: number,
+    rawlogDir?: string
+  ) => {
     const timer = setTimeout(remove, timeoutMs);
+    const rawlog =
+      rawlogDir === undefined
+        ? []
+        : [
+            "-v",
+            `${rawlogDir}:/rawlog`,
+            "-w",
+            "/rawlog",
+            "--user",
+            `${process.getuid?.() ?? 0}:${process.getgid?.() ?? 0}`,
+          ];
     const result = await run([
       "docker",
       "run",
@@ -211,6 +251,7 @@ const runTests = async (
       "host",
       "-v",
       `${context.suiteDir}:/tests:ro`,
+      ...rawlog,
       ...dockerArgs,
       IMAGE,
       `host=${host}`,
@@ -219,6 +260,7 @@ const runTests = async (
       `user=${fixtures.primary.address}`,
       `pass=${fixtures.primary.appPassword}`,
       ...(mode === "rev2" ? ["imap4rev2"] : []),
+      ...(rawlogDir === undefined ? [] : ["rawlog"]),
       ...args,
     ]);
     clearTimeout(timer);
@@ -233,9 +275,23 @@ const runTests = async (
       continue;
     }
     const header = await readFile(path.join(context.suiteDir, name), "utf-8");
-    const { output } = await imaptest([`test=/tests/${name}`], TEST_TIMEOUT_MS);
+    const rawlogDir = path.join(context.dir, `${name}.rawlog`);
+    await rm(rawlogDir, { force: true, recursive: true });
+    await mkdir(rawlogDir, { recursive: true });
+    const { output } = await imaptest(
+      [`test=/tests/${name}`],
+      TEST_TIMEOUT_MS,
+      rawlogDir
+    );
     await writeFile(path.join(context.dir, `${name}.log`), output);
     const result = scriptedResult(output, !/^capabilities:/imu.test(header));
+    await (result.status === "fail"
+      ? keepRawlogs(
+          rawlogDir,
+          fixtures.primary.address,
+          fixtures.primary.appPassword
+        )
+      : rm(rawlogDir, { force: true, recursive: true }));
     results.set(name, result);
     log(`[imaptest ${mode}] ${name}: ${result.status}`);
   }
