@@ -6,6 +6,8 @@ Before 1.0, a minor version may break compatibility.
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-21
+
 - An IMAP session that logs in within a minute of its Account's first use now hears changes in IDLE at once. Before,
   the User's Push hub left that Account unregistered for up to 60 s, and a change made over JMAP or by another
   client meanwhile reached the session only with the next change or the client's next NOOP.
@@ -204,6 +206,7 @@ messages live in R2; mail arrives through Email Routing and leaves through Email
 - Release artifacts: `cubby` binaries for macOS and Linux (arm64 and x64), the relay as `relay.js` with its
   `compose.yaml`, and `SHA256SUMS`.
 
+[0.6.1]: https://github.com/somus/cubby/releases/tag/v0.6.1
 [0.6.0]: https://github.com/somus/cubby/releases/tag/v0.6.0
 [0.5.0]: https://github.com/somus/cubby/releases/tag/v0.5.0
 [0.4.1]: https://github.com/somus/cubby/releases/tag/v0.4.1
