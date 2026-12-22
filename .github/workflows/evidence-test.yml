@@ -1,0 +1,21 @@
+name: evidence-test
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - run: gh extension install github/gh-pr-artifact
+      - run: |
+          gh pr-artifact list "$PR" --repo "$GITHUB_REPOSITORY" --commit all --json name,commitOid,body --jq '.[] | "\(.name) \(.commitOid) \(.body | length)"'
+      - run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '{author: .user.login, type: .user.type, association: .author_association}'
+      - run: |
+          gh api "repos/$GITHUB_REPOSITORY/compare/${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}" --jq '[.files[].filename]'
