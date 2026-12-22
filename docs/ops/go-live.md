@@ -3,7 +3,7 @@
 IMAP on 993 and SMTP submission on 465, both implicit TLS, reach the Worker's `connect()` by one of two transports
 ([ADR 0064](../adr/0064-public-imap-and-smtp-may-reach-the-worker-through-spectrum-enterprise.md)):
 
-- **A TLS relay on a VPS**, the default and the one this runbook covers: the relay ends TLS and forwards each
+- **A TLS relay on a VPS**, the default and the one this runbook covers. The relay ends TLS and forwards each
   connection to the bridge Worker, which hands it to `connect()` with the preamble
   ([ADR 0058](../adr/0058-public-imap-and-smtp-reach-the-worker-through-a-tls-relay.md)).
 - **Cloudflare Spectrum Enterprise**, with TLS ended at Cloudflare's edge and no host to run:
@@ -22,15 +22,21 @@ behind one relay on a VPS the Operator already ran ([test-deployment.md](test-de
 ## Before
 
 1. **The VPS**: a public IPv4, Docker with Compose, and inbound TCP 993 and 465 allowed by every firewall in front of
-   it. [relay-hosting.md](relay-hosting.md) compares where it can run, with costs and catches. The relay uses the host's network so it sees each client's address, so a host firewall such as `ufw` applies
-   to its ports (unlike Docker-published ports): `sudo ufw allow 993/tcp; sudo ufw allow 465/tcp`. A Fail2Ban jail
-   that bans addresses probing closed ports bans anyone who tries 993 or 465 before they are open, the Operator
-   included; check before probing, and `fail2ban-client set <jail> unbanip <address>` lifts a ban. Such a jail also
-   bans a client that tries 25, 143 or 587 before 993 or 465, as auto-detection does, and, counting any blocked
-   packet, a client's own device for UDP to a closed port (NAT traversal) or a TCP leftover of a finished
-   connection. Have it count only a bare SYN to a port other than those three, with these lines in its filter (for
-   example `/etc/fail2ban/filter.d/ufw-probes.conf`; added 2026-11-28 after a client was banned for UDP to a closed
-   port), then `fail2ban-client reload <jail>`:
+   it. See [relay-hosting.md](relay-hosting.md) for a comparison of where it can run, with costs and catches.
+
+   The relay uses the host's network so it sees each client's address. A host firewall such as `ufw` therefore applies
+   to its ports, unlike Docker-published ports: `sudo ufw allow 993/tcp; sudo ufw allow 465/tcp`.
+
+   A Fail2Ban jail that bans addresses probing closed ports bans anyone who tries 993 or 465 before they are open, the
+   Operator included. Check before probing; `fail2ban-client set <jail> unbanip <address>` lifts a ban.
+
+   Such a jail also bans a client that tries 25, 143 or 587 before 993 or 465, as auto-detection does. Counting any
+   blocked packet, it also bans a client's own device for UDP to a closed port (NAT traversal) or a TCP leftover of a
+   finished connection.
+
+   Have it count only a bare SYN to a port other than those three, with the lines below in its filter, then
+   `fail2ban-client reload <jail>`. The filter is, for example, `/etc/fail2ban/filter.d/ufw-probes.conf`. The lines
+   were added 2026-11-28 after a client was banned for UDP to a closed port.
 
    ```ini
    ignoreregex = \[UFW BLOCK\] .*PROTO=TCP .*DPT=(?:25|143|587)\b
@@ -70,22 +76,33 @@ behind one relay on a VPS the Operator already ran ([test-deployment.md](test-de
      --dns-token-command '<command that prints the DNS token>'
    ```
 
-   It builds `relay.js`, adds the route to the host's `routes.json` (keeping the others), writes `certbot.env`,
-   `compose.yaml` and an `.env` naming the directory into `~/cubby-relay` (`--dir`; the secret files mode 600, never
-   echoed), runs `docker compose up -d`, waits for each mail host's certificate (certbot takes about a minute each),
-   and probes 993 and 465 on each mail host by name. Its report has one row per mail host; any `missing`
-   certificate or `failed` probe exits 1 with the checks to make. A host without Docker and the Compose plugin, or a
-   login outside the `docker` group, is named and left untouched.
-4. **To add another deployment's mail host or update the relay**, run the command again with that host's route (or
-   none, to ship a new `relay.js`); `certbot.env` is kept unless a DNS token flag is given. It recreates the
-   containers only when a file changed, which closes open IMAP and SMTP sessions, so run it at a quiet hour; the
-   certificates are kept in the Compose volume. certbot retries every 12 hours and signals the relay to reload a
-   renewed certificate.
-   A relay already run by another tool, such as a deployment tool's compose app, stays with that tool: the command
-   would start a second Compose project on the same ports. Update such a relay by hand: copy the new files into its
-   directory (`routes.json` and `certbot.env` mode 600), then restart the relay container and then certbot's (it
-   shares the relay's process namespace and reads the hosts when it starts). A redeploy with an unchanged compose
-   file keeps the running containers, and they keep the old files.
+   The command:
+
+   - builds `relay.js`;
+   - adds the route to the host's `routes.json`, keeping the others;
+   - writes `certbot.env`, `compose.yaml` and an `.env` naming the directory into `~/cubby-relay` (`--dir`), the
+     secret files mode 600 and never echoed;
+   - runs `docker compose up -d`;
+   - waits for each mail host's certificate (certbot takes about a minute each);
+   - probes 993 and 465 on each mail host by name.
+
+   Its report has one row per mail host. Any `missing` certificate or `failed` probe exits 1 with the checks to make.
+   A host without Docker and the Compose plugin, or a login outside the `docker` group, is named and left untouched.
+4. **To add another deployment's mail host or update the relay**, run the command again with that host's route, or
+   with none to ship a new `relay.js`. `certbot.env` is kept unless a DNS token flag is given.
+
+   The command recreates the containers only when a file changed. That closes open IMAP and SMTP sessions, so run it
+   at a quiet hour. The certificates are kept in the Compose volume. certbot retries every 12 hours and signals the
+   relay to reload a renewed certificate.
+
+   A relay already run by another tool, such as a deployment tool's compose app, stays with that tool. The command
+   would start a second Compose project on the same ports. Update such a relay by hand:
+
+   1. Copy the new files into its directory (`routes.json` and `certbot.env` mode 600).
+   2. Restart the relay container.
+   3. Restart certbot's. It shares the relay's process namespace and reads the hosts when it starts.
+
+   A redeploy with an unchanged compose file keeps the running containers, and they keep the old files.
 5. **Turn the services on**, if the bridge has not already (each isolate reads the settings within 60 s). Clients
    are not told about them yet:
 
@@ -102,11 +119,15 @@ behind one relay on a VPS the Operator already ran ([test-deployment.md](test-de
    ```
 
 7. **Publish the SRV records** for every Domain. A rerun of `domain add` on a ready Domain creates only what it
-   lacks: `_imaps._tcp.<domain>` (`0 1 993 <mail host>`) while IMAP is on, `_submissions._tcp.<domain>`
-   (`0 1 465 <mail host>`) while SMTP is on, and the `<domain>/.well-known/autoconfig/*` Worker route if the Domain
-   was set up before it existed. An SRV record already at one of those names with another target or port, or an
-   autoconfig route bound to another Worker, is left alone, nothing is created beside it, and the plan's warnings
-   name it; resolve it by hand and rerun.
+   lacks:
+
+   - `_imaps._tcp.<domain>` (`0 1 993 <mail host>`) while IMAP is on;
+   - `_submissions._tcp.<domain>` (`0 1 465 <mail host>`) while SMTP is on;
+   - the `<domain>/.well-known/autoconfig/*` Worker route, if the Domain was set up before it existed.
+
+   An SRV record already at one of those names with another target or port is left alone. So is an autoconfig route
+   bound to another Worker. Nothing is created beside it, and the plan's warnings name it. Resolve it by hand and
+   rerun.
 
    ```sh
    cubby domain add <domain> --apply
@@ -135,25 +156,34 @@ curl -s 'https://example.com/.well-known/autoconfig/mail/config-v1.1.xml?emailad
 #   expect: incomingServer imap 993 SSL and outgoingServer smtp 465 SSL at imap.example.com
 ```
 
+### Client checklists
+
 Then the client checklists against the public host: [Thunderbird](../checklists/imap-thunderbird.md) and
 [its SMTP](../checklists/smtp-thunderbird.md), [Apple Mail](../checklists/imap-apple-mail.md) and
 [its SMTP](../checklists/smtp-apple-mail.md), [iOS Mail](../checklists/imap-ios-mail.md) and
-[Android](../checklists/imap-android.md). Apple Mail on a Mac, iPhone or iPad finds nothing by itself: its
-automatic setup asks only Apple's own lookup, never autoconfig, the SRV records or a guessed host (measured
-2026-11-28, macOS 27.2, Mail 16.0), so its User either types `mail.host` for both servers or installs the profile
-that `cubby address mobileconfig <address> --out <file>` writes. The profile is unsigned: AirDrop or mail it to
-the device, or on a Mac add it in System Settings > General > Device Management; the device shows it as "Not
-Signed" and asks for the app password while installing it unless `--password-stdin` embedded one.
+[Android](../checklists/imap-android.md).
+
+Apple Mail on a Mac, iPhone or iPad finds nothing by itself. Its automatic setup asks only Apple's own lookup, never
+autoconfig, the SRV records or a guessed host (measured 2026-11-28, macOS 27.2, Mail 16.0). Its User therefore either
+types `mail.host` for both servers or installs the profile that `cubby address mobileconfig <address> --out <file>`
+writes.
+
+The profile is unsigned. AirDrop or mail it to the device, or on a Mac add it in System Settings > General > Device
+Management. The device shows it as "Not Signed" and asks for the app password while installing it, unless
+`--password-stdin` embedded one.
+
+### Monitoring
 
 Watch for a day: `cubby doctor`, the IMAP and SMTP session metrics, and Workers Logs for `connect()` errors.
 
 From now on the Directory's 5-minute alert job probes `mail.host` on 993 (while `imap.enabled`) and 465 (while
 `smtp.enabled`) over TLS and expects `* OK` and `220`. A port that fails two probes in a row raises
-`mailHostUnreachable:<port>:<reason>` on the webhook, in Operator mail and in `doctor`; Workers Logs carry each
-failure's error as `mailHostProbeFailed`. It catches a down relay and an expired or invalid certificate. The warning
-before expiry comes from the relay: each connection, the probe's among them, reports its certificate's expiry, and
-`certExpiringSoon` is raised while the latest in the hour is under 21 days away: certbot renews at 30 days, so its
-renewal or the relay's reload has failed.
+`mailHostUnreachable:<port>:<reason>` on the webhook, in Operator mail and in `doctor`. Workers Logs carry each
+failure's error as `mailHostProbeFailed`. The probe catches a down relay and an expired or invalid certificate.
+
+The warning before expiry comes from the relay. Each connection, the probe's among them, reports its certificate's
+expiry. `certExpiringSoon` is raised while the latest in the hour is under 21 days away. That alert means certbot's
+renewal or the relay's reload has failed, since certbot renews at 30 days.
 
 ## Rollback
 
@@ -170,9 +200,12 @@ renewal or the relay's reload has failed.
 
 ## Changing the mail host later
 
-Set the new `mail.host`, then for each Domain delete its `_imaps._tcp` and `_submissions._tcp` records in the
-dashboard and rerun `cubby domain add <domain> --apply`, which makes them again at the new host. (Editing a
-record's target in place also works and keeps its entry, but the plan then reports it as not Cubby's, since its
-target no longer matches what Cubby wrote.) `domain add --apply` never rewrites a record itself; the Domain check
-warns while a target differs from the setting. Clients set up by hand, and Apple profiles, keep the old host until
-they are changed or the profile is reinstalled.
+1. Set the new `mail.host`.
+2. For each Domain, delete its `_imaps._tcp` and `_submissions._tcp` records in the dashboard, then rerun
+   `cubby domain add <domain> --apply`, which makes them again at the new host.
+
+Editing a record's target in place also works and keeps its entry. The plan then reports it as not Cubby's, since its
+target no longer matches what Cubby wrote.
+
+`domain add --apply` never rewrites a record itself. The Domain check warns while a target differs from the setting.
+Clients set up by hand, and Apple profiles, keep the old host until they are changed or the profile is reinstalled.

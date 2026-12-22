@@ -1,29 +1,46 @@
 # Admin HTTP API
 
-The HTTP routes under `/admin/*` and `/account/*` that administer a deployment: Users, Accounts, Addresses, Domains,
-Grants, app passwords, settings, the audit log, backups, restores and moves. The `cubby` CLI is their main client,
-and this page describes what it sends and gets back, for builders who want to call them directly. It describes the
-code of 0.6.1 as read on 2026-12-07. Every `GET` under `/admin` and the writes marked **run** below were called
-with curl as the Operator against a local deployment (`bun run conformance --serve`, see
-[building.md](building.md#a-local-deployment)) on 2026-12-06, with the common errors; the answers changed since then
-(the error shape, 405, and the routes the CHANGELOG lists for 0.3.0) are covered by tests and were not called by
-hand again; the rest is written from the code. Nothing here was run against a deployed Worker. The Domain writes, the metrics views, the Directory restore
-and switch, `/auth/login` with a real Access JWT and `/account/*` with a session token need Cloudflare or Access, or
-would end the local run, so they are written from the code. `packages/worker/test/admin/admin-api-doc.test.ts` reads
-this file and fails when the route table, or the required fields of a body or query table, stop matching what the
-Worker answers (see [How this page is checked](#how-this-page-is-checked)).
+The admin HTTP API is the routes under `/admin/*` and `/account/*` that administer a deployment: Users, Accounts,
+Addresses, Domains, Grants, app passwords, settings, the audit log, backups, restores and moves. The `cubby` CLI is
+their main client. This page describes what it sends and gets back, for builders who want to call them directly.
+
+## How this page was verified
+
+The page describes the code of 0.6.1 as read on 2026-12-07. Nothing here was run against a deployed Worker.
+
+- **Run by hand.** Every `GET` under `/admin` and the writes marked **run** below were called with curl as the
+  Operator, with the common errors. That was on 2026-12-06 against a local deployment
+  (`bun run conformance --serve`, see [building.md](building.md#a-local-deployment)).
+- **Covered by tests.** The answers changed since then are covered by tests and were not called by hand again. They
+  are the error shape, 405, and the routes the CHANGELOG lists for 0.3.0.
+- **Written from the code.** The rest, including what needs Cloudflare or Access or would end the local run:
+  - the Domain writes;
+  - the metrics views;
+  - the Directory restore and switch;
+  - `/auth/login` with a real Access JWT;
+  - `/account/*` with a session token.
+
+`packages/worker/test/admin/admin-api-doc.test.ts` reads this file. It fails when the route table, or the required
+fields of a body or query table, stop matching what the Worker answers (see
+[How this page is checked](#how-this-page-is-checked)).
 
 ## What you can depend on
 
-Nothing on this page is in the contract yet. [building.md section 8](building.md#8-stability) lists the admin API
-(`/admin/*`, `/account/*`) among what is not covered: its routes, fields, response shapes and error codes may change
-during 0.x. This page describes the API as it is; it does not promise it. Build on it the way the CLI does: read a
-response by the fields you need, ignore fields you do not know, and match an error on its `code`, never on its
-`message`.
+Nothing on this page is in the contract yet. The admin API (`/admin/*`, `/account/*`) is among what
+[building.md section 8](building.md#8-stability) lists as not covered: its routes, fields, response shapes and error
+codes may change during 0.x. This page describes the API as it is; it does not promise it.
 
-Most likely to change, from the [roadmap](../README.md#roadmap): the audit log (it gains sends, moves and destroys,
-and has no paging over HTTP today), app password scopes (`allow`, enforced on every route), and Shared Account
-management (planned from JMAP and MCP as well).
+Build on it the way the CLI does:
+
+- read a response by the fields you need;
+- ignore fields you do not know;
+- match an error on its `code`, never on its `message`.
+
+Most likely to change, from the [roadmap](../README.md#roadmap):
+
+- the audit log, which gains sends, moves and destroys, and has no paging over HTTP today;
+- app password scopes (`allow`, enforced on every route);
+- Shared Account management, planned from JMAP and MCP as well.
 
 ## Calling it
 
@@ -47,29 +64,41 @@ What a credential may do then depends on its User:
 
 - **An Operator** (`isOperator: true`) may call every `/admin/*` route.
 - **An admin of an Account** (a Grant with the `admin` Role, or the owner of a Personal Account) may call a few routes
-  on that Account only: `GET /admin/accounts/:id`, `PATCH /admin/accounts/:id` with the keys listed under
-  [Accounts](#accounts), the Grant routes, the Address routes, and the Share link routes. The Account is the one the
-  path names, or the record the path names (a Grant, an Address), or else the `accountId` of the body or the query; a
-  list route without `accountId` is refused. An Address move needs an admin of both Accounts, the one that holds it
-  and the body's, and only the owner moves or deletes a Personal Account's Primary Address
-  ([ADR 0070](adr/0070-an-accounts-admins-manage-its-addresses.md)). Everything else is 403 `forbidden` ("This operation requires
-  an Operator", or "Operator or Account admin permission is required").
+  on that Account only:
+
+  - `GET /admin/accounts/:id`;
+  - `PATCH /admin/accounts/:id` with the keys listed under [Accounts](#accounts);
+  - the Grant routes;
+  - the Address routes;
+  - the Share link routes.
+
+  The Account is the one the path names, or the record the path names (a Grant, an Address), or else the `accountId`
+  of the body or the query. A list route without `accountId` is refused.
+
+  An Address move needs an admin of both Accounts, the one that holds it and the body's. Only the owner moves or
+  deletes a Personal Account's Primary Address ([ADR 0070](adr/0070-an-accounts-admins-manage-its-addresses.md)).
+
+  Everything else is 403 `forbidden` ("This operation requires an Operator", or "Operator or Account admin permission
+  is required").
 - **Any User** with a session token may manage their own app passwords under `/account/app-passwords` and read
   their own external identity.
+
+A revoked app password may still be accepted for up to 60 s by an isolate that cached it. A session token lapses
+after 30 days unused; each use extends it.
+
+### Cloudflare Access and the local deployment
 
 The admin API does not sit behind Cloudflare Access ([ADR 0006](adr/0006-human-login-through-cloudflare-access.md)):
 programs cannot complete an Access flow, so they use app passwords. Access is involved only in `POST /auth/login`,
 which turns an Access JWT into a session token. The CLI uses an app password, so a broken Access setup does not lock
 the Operator out.
 
-On a local deployment (`bun run conformance --serve`) there is no Access: `POST /auth/login` answers 401, so no
-session token can be made and `/account/*` cannot be used. The Operator's app password it prints works on every
-`/admin/*` route; the two Users' app passwords are not Operators and get 403. Trust its CA with `curl --cacert <ca
-path>`. Its bootstrap token is random and never printed, and setup has already run, so `POST /admin/setup` is never
-needed there.
+On a local deployment (`bun run conformance --serve`) there is no Access. `POST /auth/login` answers 401, so no
+session token can be made and `/account/*` cannot be used.
 
-A revoked app password may still be accepted for up to 60 s by an isolate that cached it. A session token lapses
-after 30 days unused; each use extends it.
+The Operator's app password it prints works on every `/admin/*` route; the two Users' app passwords are not Operators
+and get 403. Trust its CA with `curl --cacert <ca path>`. Its bootstrap token is random and never printed, and setup
+has already run, so `POST /admin/setup` is never needed there.
 
 ### Requests
 
@@ -80,8 +109,8 @@ after 30 days unused; each use extends it.
 - A `GET` takes its arguments from the query string. A `DELETE` may carry a body (`eraseAfterMs`, the Grant check).
 - A path segment is URL-decoded once: an Address in a path is the address itself
   (`/admin/addresses/team@example.com`).
-- A write from a browser on another origin is 403 `forbidden` ("Cross-origin writes are refused"): a request whose
-  `Origin` is another origin's, or whose `Sec-Fetch-Site` is neither `same-origin` nor `none`. The CLI and other
+- A write from a browser on another origin is 403 `forbidden` ("Cross-origin writes are refused"). That is a request
+  whose `Origin` is another origin's, or whose `Sec-Fetch-Site` is neither `same-origin` nor `none`. The CLI and other
   non-browser clients send neither header and pass. There is no CORS on these routes.
 - Unknown body fields are ignored, except by the settings routes, which validate every key.
 
@@ -92,8 +121,8 @@ alarm continues. Every response carries an `X-Request-Id`, which the audit log r
 
 ### Errors
 
-An error is JSON with an HTTP status, a `code` and a one-line `message`, and `details` only when there is something
-in it (the conflicts of a Domain plan, the properties an Import refused):
+An error is JSON with an HTTP status, a `code` and a one-line `message`. It has `details` only when there is
+something in it (the conflicts of a Domain plan, the properties an Import refused):
 
 ```json
 {"code": "notFound", "message": "unknown User x1"}
@@ -103,6 +132,7 @@ in it (the conflicts of a Domain plan, the properties an Import refused):
 The admin dispatch inside the Directory and the Worker's edge before it answer the same shape. The edge answers 401
 `unauthorized`, 429 `rateLimit`, 400 `notJSON`, 400 `invalidArguments` ("Invalid JSON"), 403 `forbidden`
 (cross-origin, scoped password, session token required), and 503 `unavailable`.
+
 A refusal of the Durable Object itself (a frozen Directory during a switch, a migration) is an
 `application/problem+json` body (`{"detail", "status", "type": "about:blank"}`), 503 with `Retry-After: 2`.
 
@@ -123,23 +153,33 @@ Common codes:
 ### Idempotency
 
 A `POST` or `PATCH` may carry `Idempotency-Key: <any string>`. The first answer is stored for 24 hours per User and
-key; the same request again (same method, path and body) gets the stored status and body back without running
-again, and a different request with the same key is 409 `idempotencyMismatch`. The app password routes refuse a key
-with 400 `idempotencyNotSupported`, because their answer holds a secret. `DELETE` ignores the key. **run**
+key. The same request again (same method, path and body) gets the stored status and body back without running again.
+A different request with the same key is 409 `idempotencyMismatch`.
+
+The app password routes refuse a key with 400 `idempotencyNotSupported`, because their answer holds a secret. `DELETE`
+ignores the key. **run**
 
 Without a key nothing is deduplicated: two `POST /admin/accounts` with the same `name` make two Shared Accounts.
 
 ### Side effects
 
-Every write that succeeds appends an audit row in the same transaction ([Audit](#audit)). Writes that change what an
-Account or a Push hub must know (a Grant, an Address, a setting, a deletion) are written to an outbox in that
-transaction and pushed to them right after the answer; the alarm retries what fails. A credential, Grant or setting
-change is seen at once by the isolate that answered and by others within 60 s.
+Every write that succeeds appends an audit row in the same transaction ([Audit](#audit)).
+
+Some writes change what an Account or a Push hub must know: a Grant, an Address, a setting, a deletion. They are
+written to an outbox in that transaction and pushed to them right after the answer. The alarm retries what fails.
+
+A credential, Grant or setting change is seen at once by the isolate that answered and by others within 60 s.
 
 ## Routes
 
-Who: **Op** is an Operator; **Admin** also allows an admin of the Account concerned; **Self** is any User with a
-session token; **Boot** is the bootstrap token. The CLI column names the `cubby` command that calls the route.
+The Who column:
+
+- **Op** is an Operator;
+- **Admin** also allows an admin of the Account concerned;
+- **Self** is any User with a session token;
+- **Boot** is the bootstrap token.
+
+The CLI column names the `cubby` command that calls the route.
 
 | Method | Path | Who | CLI | Answers |
 |---|---|---|---|---|
@@ -225,40 +265,71 @@ session token; **Boot** is the bootstrap token. The CLI column names the `cubby`
 
 The shapes the routes answer with. Times are epoch milliseconds; ids are opaque strings.
 
-**User**: `id`, `kind` (`human` or `agent`), `isOperator`, `displayName`, `primaryAddress`, `personalAccountId`,
-`externalIdentity` (the email an Access login maps to), `disabled`, `createdAt`.
+**User**: `id`, `kind`, `isOperator`, `displayName`, `primaryAddress`, `personalAccountId`, `externalIdentity`,
+`disabled`, `createdAt`.
 
-**Account**: `id`, `kind` (`personal` or `shared`), `name` (a Personal Account's is its owner's address; a Shared
-Account's is not unique), `displayName`, `ownerUserId` (null for a Shared Account), `disabled`, `eraseAfter` (when a
-deleted Account is erased, else null), `erasing`, `hold`, `traceUntil`, `settings` (the Account's own settings; keys
-not set take the server's), `usageBytes`, `usageUpdatedAt`, `generation` (bumped by each move or restore),
-`locationHint`, `placement` (null until the Account's object is first used, then `{at, colo, continent, via}`),
-`createdAt`.
+| Field | Notes |
+|---|---|
+| `kind` | `human` or `agent` |
+| `externalIdentity` | The email an Access login maps to |
+
+**Account**: `id`, `kind`, `name`, `displayName`, `ownerUserId`, `disabled`, `eraseAfter`, `erasing`, `hold`,
+`traceUntil`, `settings`, `usageBytes`, `usageUpdatedAt`, `generation`, `locationHint`, `placement`, `createdAt`.
+
+| Field | Notes |
+|---|---|
+| `kind` | `personal` or `shared` |
+| `name` | A Personal Account's is its owner's address; a Shared Account's is not unique |
+| `ownerUserId` | Null for a Shared Account |
+| `eraseAfter` | When a deleted Account is erased, else null |
+| `settings` | The Account's own settings; keys not set take the server's |
+| `generation` | Bumped by each move or restore |
+| `placement` | Null until the Account's object is first used, then `{at, colo, continent, via}` |
 
 **Address**: `address`, `localPart`, `domainId`, `accountId`, `createdAt`.
 
-**Domain**: `id`, `name`, `zoneId`, `status` (`planned`, `routing`, `routed`, `sending`, `ready`, `degraded`,
-`removing`), `statusBeforeDegraded`, `stepResults` (each setup step's `{at, ok, detail}` or error), `createdRecords`,
+**Domain**: `id`, `name`, `zoneId`, `status`, `statusBeforeDegraded`, `stepResults`, `createdRecords`,
 `catchAllAccountId`, `dkimSelector`, `returnPathDomain`, `sendingSubdomainId`, `eventSubscriptionId`,
 `lastCheckedAt`, `lastError`, `createdAt`.
 
-**Grant**: `id` (null for an owner's implicit Grant), `userId`, `accountId`, `role` (`reader`, `member` or `admin`),
-`implicit` (true for the owner of a Personal Account, who holds `admin` without a Grant row).
+| Field | Notes |
+|---|---|
+| `status` | `planned`, `routing`, `routed`, `sending`, `ready`, `degraded` or `removing` |
+| `stepResults` | Each setup step's `{at, ok, detail}` or error |
 
-**AppPassword**: `id`, `userId`, `label`, `readOnly`, `accountIds` (null for every Account the User reaches),
-`allow` (null when unrestricted, else the sorted Permissions), `createdAt`, `lastUsedAt`. The create answer adds `secret`, shown only then.
+**Grant**: `id`, `userId`, `accountId`, `role`, `implicit`.
 
-**AuditRow**: `id`, `time`, `actorUserId`, `action` (the method in lower case, `post`, `patch`, `delete`, or the
-action name, `hold`, `move`, `restore`, `seed`, ...), `resourceType` (the path's resource, `users`, `accounts`,
-...), `resourceId`, `before`, `after` (the record before and after; secrets are redacted), `requestId`, `clientIp`.
+| Field | Notes |
+|---|---|
+| `id` | Null for an owner's implicit Grant |
+| `role` | `reader`, `member` or `admin` |
+| `implicit` | True for the owner of a Personal Account, who holds `admin` without a Grant row |
+
+**AppPassword**: `id`, `userId`, `label`, `readOnly`, `accountIds`, `allow`, `createdAt`, `lastUsedAt`. The create
+answer adds `secret`, shown only then.
+
+| Field | Notes |
+|---|---|
+| `accountIds` | Null for every Account the User reaches |
+| `allow` | Null when unrestricted, else the sorted Permissions |
+
+**AuditRow**: `id`, `time`, `actorUserId`, `action`, `resourceType`, `resourceId`, `before`, `after`, `requestId`,
+`clientIp`.
+
+| Field | Notes |
+|---|---|
+| `action` | The method in lower case (`post`, `patch`, `delete`) or the action name (`hold`, `move`, `restore`, `seed`, ...) |
+| `resourceType` | The path's resource (`users`, `accounts`, ...) |
+| `before`, `after` | The record before and after; secrets are redacted |
 
 ## Setup and sessions
 
 `POST /admin/setup` creates the first Operator, their Personal Account and Address, the first Domain, the VAPID key
-pair and the server settings in one transaction, then plans the Domain when Cloudflare is configured. Only the
-bootstrap token may call it; once any User exists it is 409 `alreadySetup`. It answers 201 with `user`, `account`,
-`appPassword` (the Operator's first secret), `domain` and `domainPlan` (`{deferred: true, reason}` when the plan could
-not run).
+pair and the server settings in one transaction. It then plans the Domain when Cloudflare is configured. Only the
+bootstrap token may call it; once any User exists it is 409 `alreadySetup`.
+
+It answers 201 with `user`, `account`, `appPassword` (the Operator's first secret), `domain` and `domainPlan`
+(`{deferred: true, reason}` when the plan could not run).
 
 #### `POST /admin/setup` body
 
@@ -276,8 +347,8 @@ not run).
 | `workerName` | string | no | Stored as `cloudflare.workerName` |
 | `sendEventsQueueId` | string | no | Stored as `cloudflare.sendEventsQueueId` |
 
-`POST /admin/dev/seed` is the local fixture loader: it is 403 unless the Worker's `ENVIRONMENT` is `dev`, takes the
-bootstrap token, and does setup, a `ready` Domain with no Cloudflare call, Users and one Shared Account in one
+`POST /admin/dev/seed` is the local fixture loader. It is 403 unless the Worker's `ENVIRONMENT` is `dev`, and takes
+the bootstrap token. It does setup, a `ready` Domain with no Cloudflare call, Users and one Shared Account in one
 transaction. `bun run conformance --serve` calls it.
 
 #### `POST /admin/dev/seed` body
@@ -288,17 +359,23 @@ transaction. `bun run conformance --serve` calls it.
 | `users` | array | no | At most 10 bodies of `POST /admin/users` |
 | `account` | object | no | A body of `POST /admin/accounts` |
 
-`POST /auth/login` takes the Access JWT in `Cf-Access-Jwt-Assertion` (Access adds it), checks it against the
-`accessAudience` and `accessCertsUrl` settings, and answers `{token, userId, recentShares}` for the User whose
-`externalIdentity` is the JWT's email. No JWT or a bad one is 401; Access not configured is 503
-`accessNotConfigured`; an email no User has is 403 `notLinked`. `POST /auth/logout` revokes the session token it is
-called with and answers 204; any other credential is 403. **run** (the 401 and 403 cases only)
+`POST /auth/login` takes the Access JWT in `Cf-Access-Jwt-Assertion` (Access adds it) and checks it against the
+`accessAudience` and `accessCertsUrl` settings. It answers `{token, userId, recentShares}` for the User whose
+`externalIdentity` is the JWT's email. Its refusals:
+
+- no JWT or a bad one is 401;
+- Access not configured is 503 `accessNotConfigured`;
+- an email no User has is 403 `notLinked`.
+
+`POST /auth/logout` revokes the session token it is called with and answers 204; any other credential is 403. **run**
+(the 401 and 403 cases only)
 
 `/account/app-passwords` is a User's own list: `GET` lists, `POST` creates (the `POST /admin/app-passwords` body
-without `userId`), `DELETE /account/app-passwords/:id` revokes one of the caller's own. `GET
-/account/external-identity` answers `{externalIdentity}`. Only a session token is accepted, so no shipped client
-calls these; in practice the Operator issues app passwords through `/admin/app-passwords`. **run** (the 401 and 403
-cases only)
+without `userId`), `DELETE /account/app-passwords/:id` revokes one of the caller's own.
+`GET /account/external-identity` answers `{externalIdentity}`.
+
+Only a session token is accepted, so no shipped client calls these; in practice the Operator issues app passwords
+through `/admin/app-passwords`. **run** (the 401 and 403 cases only)
 
 #### `POST /account/app-passwords` body
 
@@ -315,9 +392,12 @@ A User is a person or an Agent with a Personal Account. **run**: every route.
 
 `POST /admin/users` creates the User, their Personal Account and its first Address in one transaction, and answers
 201 with `{user, account}`. Its Account's object is created where it is first used, unless `locationHint` (or the
-`placement.defaultLocationHint` setting) names a region. An address that exists is 409 `duplicateAddress`; one on a
-Domain the deployment does not serve is 404 `notFound`; on a Domain routed by Address rules, an address longer than
-a rule can match is 422 `routingAddressTooLong` and one past the zone's rule cap 409 `routingRuleLimit`.
+`placement.defaultLocationHint` setting) names a region. Its refusals:
+
+- an address that exists is 409 `duplicateAddress`;
+- one on a Domain the deployment does not serve is 404 `notFound`;
+- on a Domain routed by Address rules, an address longer than a rule can match is 422 `routingAddressTooLong`;
+- on such a Domain, one past the zone's rule cap is 409 `routingRuleLimit`.
 
 #### `POST /admin/users` body
 
@@ -341,13 +421,19 @@ a rule can match is 422 `routingAddressTooLong` and one past the zone's rule cap
 | `kind` | string | no | `human` or `agent` |
 | `isOperator` | boolean | no | |
 
-`DELETE /admin/users/:id` is a soft delete, and destructive after its window: it disables the User's Personal
-Account, removes the Grants on it and those the User holds (remembered for an undelete), revokes their session
-tokens and drops their Object shares. It answers the Personal Account, now `disabled` with `eraseAfter` set: the
-Account, its mail and its Addresses are erased at that time, `retention.erasureDays` (30 by default) after the
-delete unless `eraseAfterMs` says otherwise. `eraseAfterMs: 0` erases within a second. Until then, `POST
-/admin/accounts/:id/undelete` on the Personal Account brings the User and their Grants back. A hold on the Account
-delays the erasure. The User record stays readable with `disabled: true`.
+`DELETE /admin/users/:id` is a soft delete, and destructive after its window. It:
+
+- disables the User's Personal Account;
+- removes the Grants on it and those the User holds (remembered for an undelete);
+- revokes their session tokens;
+- drops their Object shares.
+
+It answers the Personal Account, now `disabled` with `eraseAfter` set. The Account, its mail and its Addresses are
+erased at that time: `retention.erasureDays` (30 by default) after the delete, unless `eraseAfterMs` says otherwise.
+`eraseAfterMs: 0` erases within a second.
+
+Until then, `POST /admin/accounts/:id/undelete` on the Personal Account brings the User and their Grants back. A hold
+on the Account delays the erasure. The User record stays readable with `disabled: true`.
 
 #### `DELETE /admin/users/:id` body
 
@@ -357,9 +443,13 @@ delays the erasure. The User record stays readable with `disabled: true`.
 
 ## Accounts
 
-**run**: list, get, create, patch, delete, undelete, hold, unhold, trace on and off, unsuspend, import status, the
-refusals of import start, move (an Account never used), restore and backup (an Account never used, 409), backups,
-and the trace download.
+**run**:
+
+- list, get, create, patch, delete, undelete, hold, unhold, trace on and off, unsuspend;
+- import status, and the refusals of import start;
+- move (an Account never used);
+- restore and backup (an Account never used, 409);
+- backups, and the trace download.
 
 `POST /admin/accounts` creates a Shared Account and answers it, 201. It gets no Address, no Identity and no Grants:
 add them with `POST /admin/addresses` (whose first Address becomes its Identity) and `POST /admin/grants`.
@@ -374,10 +464,12 @@ add them with `POST /admin/addresses` (whose first Address becomes its Identity)
 
 `PATCH /admin/accounts/:id` sets `displayName` and the Account's own settings, merged into `settings`. The keys and
 their bounds are `ACCOUNT_NUMBER_SETTINGS` and the typed Account settings in
-`packages/worker/src/directory/settings-schema.ts`; a key that is not an Account setting is 400 `unknownSetting`, a
-value out of bounds 400 `invalidArguments`. An admin of the Account may set only these keys, and only within the
-server's limits (`shareLimit` may only go down, `undoWindowSeconds` up to `outbound.undoWindowMaximumSeconds`,
-spam thresholds within `spam.thresholdMinimum` and `spam.thresholdMaximum`); anything else is 403:
+`packages/worker/src/directory/settings-schema.ts`. A key that is not an Account setting is 400 `unknownSetting`, a
+value out of bounds 400 `invalidArguments`.
+
+An admin of the Account may set only the keys below, and only within the server's limits; anything else is 403. The
+limits: `shareLimit` may only go down, `undoWindowSeconds` up to `outbound.undoWindowMaximumSeconds`, spam thresholds
+within `spam.thresholdMinimum` and `spam.thresholdMaximum`. The keys:
 
 <!-- account admin patch keys -->
 - `displayName`
@@ -421,8 +513,8 @@ by default) as `application/x-ndjson` with `Content-Disposition: attachment`; an
 |---|---|---|---|
 | `date` | string | no | `YYYY-MM-DD`, UTC; today by default |
 
-`POST /admin/accounts/:id/suspend` suspends the Account's sending by hand, as a send budget trigger does: it sets
-`sendingSuspended`, `suspendedAt` and `suspensionReason: "operator"`, and the settings push makes the Account refuse new
+`POST /admin/accounts/:id/suspend` suspends the Account's sending by hand, as a send budget trigger does. It sets
+`sendingSuspended`, `suspendedAt` and `suspensionReason: "operator"`. The settings push makes the Account refuse new
 sends and cancel the queued ones. An Account already suspended is answered unchanged, keeping its time and reason. It
 takes no body; only `unsuspend` lifts it.
 
@@ -438,15 +530,18 @@ also revokes the app passwords of every User with a Grant on the Account.
 
 ### Import
 
-The pull import from another IMAP server, run as the Account's `Import/set` with the Operator as `admin`; all three
-routes are `POST`. `import/start` answers 201 with the Import object (without the password). Its fields, port, host
-and provider are checked before the Account is reached, so a refused start never creates the object of an Account
-never used; the Account checks them again, and whether another Import is running. A refusal is that SetError, for
-example 400 `invalidProperties` with `details.properties` and the message `Invalid import: host, username`, followed by
-the reason in parentheses when there is a one-line one.
-`import/status` answers `{imports: [...]}`, each with its status, per-folder progress and last error.
-`import/cancel` answers `{importId, status: "canceled"}` and deletes the stored password. An Account member can start
-the same import through JMAP; see [parity.md](parity.md) note 18.
+These routes are the pull import from another IMAP server, run as the Account's `Import/set` with the Operator as
+`admin`. All three routes are `POST`. An Account member can start the same import through JMAP; see
+[parity.md](parity.md) note 18.
+
+- **`import/start`** answers 201 with the Import object (without the password). Its fields, port, host and provider
+  are checked before the Account is reached, so a refused start never creates the object of an Account never used.
+  The Account checks them again, and whether another Import is running.
+
+  A refusal is that SetError, for example 400 `invalidProperties` with `details.properties` and the message
+  `Invalid import: host, username`. The reason follows in parentheses when there is a one-line one.
+- **`import/status`** answers `{imports: [...]}`, each with its status, per-folder progress and last error.
+- **`import/cancel`** answers `{importId, status: "canceled"}` and deletes the stored password.
 
 #### `POST /admin/accounts/:id/import/start` body
 
@@ -468,15 +563,20 @@ the same import through JMAP; see [parity.md](parity.md) note 18.
 ### Moves, restores and backups
 
 Each is described in its runbook: [ops/account-move.md](ops/account-move.md) and
-[ops/account-restore.md](ops/account-restore.md). They are Operator only. A move or restore answers 202 once
-recorded; the Directory's alarm drives it, and its `GET` route answers its progress (`phase`, `progress`,
-`attempts`, `error`, `committedAt`, `wipeAt`). `DELETE` gives it up before its commit (409 `moveCommitted` or
-`restoreCommitted` after).
+[ops/account-restore.md](ops/account-restore.md). They are Operator only.
 
-`POST /admin/accounts/:id/move` with `region` (a location hint, or `auto` for where most of the Account's requests
-enter). An Account never used only records the hint and answers 200 with `state: "unplaced"`; one already in the
-region answers 200 with `state: "inRegion"`; the same move asked again answers it again. Another move under way is
-409 `moveInProgress`; a deleted Account 409 `accountDisabled`.
+A move or restore answers 202 once recorded. The Directory's alarm drives it, and its `GET` route answers its
+progress (`phase`, `progress`, `attempts`, `error`, `committedAt`, `wipeAt`). `DELETE` gives it up before its commit
+(409 `moveCommitted` or `restoreCommitted` after).
+
+`POST /admin/accounts/:id/move` takes `region`: a location hint, or `auto` for where most of the Account's requests
+enter. Its other answers:
+
+- an Account never used only records the hint and answers 200 with `state: "unplaced"`;
+- one already in the region answers 200 with `state: "inRegion"`;
+- the same move asked again answers it again;
+- another move under way is 409 `moveInProgress`;
+- a deleted Account is 409 `accountDisabled`.
 
 #### `POST /admin/accounts/:id/move` body
 
@@ -512,9 +612,10 @@ enter over 7 days, with `drift` when they are far apart. Without Analytics Engin
 
 The rest are the Directory restore rehearsal and the switch to a new Directory object, in
 [ops/directory-restore.md](ops/directory-restore.md) and [ops/directory-switch.md](ops/directory-switch.md). They
-are written from the code; `freeze` stops every admin write with 503 until the switch is activated or rolled back.
-`restore` and `switch` run one step a request and answer 202 with `pending: true` until done, so the client repeats
-them.
+are written from the code.
+
+`freeze` stops every admin write with 503 until the switch is activated or rolled back. `restore` and `switch` run one
+step a request and answer 202 with `pending: true` until done, so the client repeats them.
 
 #### `POST /admin/directory/restore` body
 
@@ -547,15 +648,16 @@ and `POST /admin/directory/activate` take `into` alone; `POST /admin/directory/f
 | `domainId` | string | no | |
 
 An admin of an Account may add, move and delete its Addresses as the Operator does, on the Domains the Operator set
-up; a move needs an admin of both Accounts, and a Personal Account's Primary Address, its owner's sign-in name, is
-moved or deleted only by its owner or the Operator (403 `forbidden` for another admin;
+up. A move needs an admin of both Accounts. A Personal Account's Primary Address, its owner's sign-in name, is moved
+or deleted only by its owner or the Operator (403 `forbidden` for another admin;
 [ADR 0070](adr/0070-an-accounts-admins-manage-its-addresses.md)). Every write is audited with the caller as actor.
 
 `POST /admin/addresses` adds an Address to an Account, 201. The same refusals as a User's address apply
-(`duplicateAddress`, `routingAddressTooLong`, `routingRuleLimit`, an unknown Domain). On a Shared Account that has no
-Identity, the Address also becomes one, named with the Account's `displayName`, when the Account next applies the
-change, or at its first use if it was never used ([ADR 0067](adr/0067-a-shared-accounts-first-address-makes-its-first-identity.md)).
-An Address moved into such an Account does the same.
+(`duplicateAddress`, `routingAddressTooLong`, `routingRuleLimit`, an unknown Domain).
+
+On a Shared Account that has no Identity, the Address also becomes one, named with the Account's `displayName`
+([ADR 0067](adr/0067-a-shared-accounts-first-address-makes-its-first-identity.md)). That happens when the Account next
+applies the change, or at its first use if it was never used. An Address moved into such an Account does the same.
 
 #### `POST /admin/addresses` body
 
@@ -565,7 +667,7 @@ An Address moved into such an Account does the same.
 | `accountId` | string | yes | |
 
 `POST /admin/addresses/:address/move` moves it to another Account and answers `{address, fromAccountId}`.
-`DELETE /admin/addresses/:address` removes it at once and answers the Address as it was; mail to it is then treated as
+`DELETE /admin/addresses/:address` removes it at once and answers the Address as it was. Mail to it is then treated as
 mail to any unknown address of its Domain.
 
 #### `POST /admin/addresses/:address/move` body
@@ -576,15 +678,20 @@ mail to any unknown address of its Domain.
 
 ## Domains
 
-Written from the code: every route but the list, the read and `catch-all` needs the `CLOUDFLARE_API_TOKEN` secret
-and the `cloudflare.accountId` and `cloudflare.workerName` settings, and answers 400 (`cloudflareConfiguration` or
-`cloudflareError`) without them, as the local deployment does. **run**: `GET /admin/domains` and that refusal.
+These routes are written from the code. Every route but the list, the read and `catch-all` needs the
+`CLOUDFLARE_API_TOKEN` secret and the `cloudflare.accountId` and `cloudflare.workerName` settings. Without them it
+answers 400 (`cloudflareConfiguration` or `cloudflareError`), as the local deployment does. **run**:
+`GET /admin/domains` and that refusal.
 
-`POST /admin/domains` plans a Domain: it reads the zone, records the Domain as `planned` and answers `{domain, plan}`
-(201 the first time, 200 after), changing nothing at Cloudflare. With `apply: true` it also applies the plan: the DNS
-records and Email Routing it needs, then Email Sending, answering 202 while it waits for routing (the alarm keeps
-going for 10 minutes) and the Domain once it is `ready`. A plan with conflicts is 422 `domainConflicts` with the
-conflicts in `details`. Cubby edits only records it created ([ADR 0017](adr/0017-subdomain-domains-route-by-address-rules.md)).
+`POST /admin/domains` plans a Domain. It reads the zone, records the Domain as `planned` and answers `{domain, plan}`
+(201 the first time, 200 after), changing nothing at Cloudflare.
+
+With `apply: true` it also applies the plan: the DNS records and Email Routing it needs, then Email Sending. It
+answers 202 while it waits for routing (the alarm keeps going for 10 minutes), and the Domain once it is `ready`.
+
+A plan with conflicts is 422 `domainConflicts` with the conflicts in `details`. Cubby edits only records it created
+([ADR 0017](adr/0017-subdomain-domains-route-by-address-rules.md)).
+
 `POST /admin/domains/:id/add` applies a stored Domain's plan again, as `apply: true` does.
 
 #### `POST /admin/domains` body
@@ -595,9 +702,12 @@ conflicts in `details`. Cubby edits only records it created ([ADR 0017](adr/0017
 | `apply` | boolean | no | Default false: plan only |
 
 `POST /admin/domains/:id/check` compares the Domain with Cloudflare, records any drift (a drifted Domain becomes
-`degraded`) and answers the Domain with `warnings`. `check-token` (on a Domain, or `POST /admin/check-token` without
-one) reports the API token's missing permissions; Email Sending off is 409 `emailSendingDisabled`.
-`POST /admin/domains/:id/remove` removes what Cubby created at Cloudflare and the Domain row, and answers `null`; a
+`degraded`) and answers the Domain with `warnings`.
+
+`check-token` (on a Domain, or `POST /admin/check-token` without one) reports the API token's missing permissions.
+Email Sending off is 409 `emailSendingDisabled`.
+
+`POST /admin/domains/:id/remove` removes what Cubby created at Cloudflare and the Domain row, and answers `null`. A
 Domain with Addresses is 409 `domainInUse`. `DELETE /admin/domains/:id` does the same.
 
 `POST /admin/domains/:id/catch-all` sets or clears the Account that receives mail for unknown local parts. A Domain
@@ -625,8 +735,8 @@ else the User's, the owner's implicit Grant included.
 | `userId` | string | no | |
 
 `POST /admin/grants` creates the Grant and answers 201, or changes the Role of the one the pair already has and
-answers 200. A Grant to an Account's owner is 409 `ownerGrant`. A new Grant starts subscribed to the Account's Mailboxes,
-Calendars and Address books by default (a Shared Account's all, another User's Personal Account none).
+answers 200. A Grant to an Account's owner is 409 `ownerGrant`. A new Grant starts subscribed to the Account's
+Mailboxes, Calendars and Address books by default (a Shared Account's all, another User's Personal Account none).
 
 #### `POST /admin/grants` body
 
@@ -636,9 +746,9 @@ Calendars and Address books by default (a Shared Account's all, another User's P
 | `accountId` | string | yes | |
 | `role` | string | yes | `reader`, `member` or `admin` |
 
-`PATCH /admin/grants/:id` changes the Role. `DELETE /admin/grants/:id` revokes the Grant and answers `null`. Either may name
-`userId` and `accountId`, which must match the Grant's (409 `grantTargetMismatch` otherwise); the CLI sends them as a
-check.
+`PATCH /admin/grants/:id` changes the Role. `DELETE /admin/grants/:id` revokes the Grant and answers `null`. Either
+may name `userId` and `accountId`, which must match the Grant's (409 `grantTargetMismatch` otherwise); the CLI sends
+them as a check.
 
 #### `PATCH /admin/grants/:id` body
 
@@ -650,11 +760,11 @@ check.
 
 ## App passwords
 
-**run**: every route. `POST /admin/app-passwords` issues an app password to any User and answers it with its
-`secret`, 201; the secret is not stored and cannot be read again. The scope is fixed for the password's life: a
-different scope is a new password and a revoke. `GET /admin/app-passwords?userId=` lists a User's, without secrets
-(400 without `userId`). `DELETE /admin/app-passwords/:id` revokes one and answers `null`. Idempotency keys are
-refused on the create.
+**run**: every route.
+
+`POST /admin/app-passwords` issues an app password to any User and answers it with its `secret`, 201. The secret is
+not stored and cannot be read again. The scope is fixed for the password's life: a different scope is a new password
+and a revoke. Idempotency keys are refused on the create.
 
 #### `POST /admin/app-passwords` body
 
@@ -666,6 +776,9 @@ refused on the create.
 | `accountIds` | array of string | no | 1 to 100 Accounts the User reaches; absent or null for all |
 | `allow` | array of string | no | The only Permissions it holds: `read` (required in the list, unless it is `["mail:send"]` alone), `mail:organise`, `mail:compose`, `mail:destroy`, `mail:send`, `contacts:write`, `calendars:write`, `manage`. Absent or null for every right; with `readOnly: true`, an unknown name or without `read` in any other list, 400 `invalidArguments`. JMAP, IMAP, SMTP, CalDAV and CardDAV enforce them. `["mail:send"]` sends over SMTP submission only, over SMTP or `POST /submit` ([smtp-conformance.md](smtp-conformance.md) H1): every other route refuses it at login, HTTP with 403 `forbidden` ("This app password may only send mail") |
 
+`GET /admin/app-passwords?userId=` lists a User's, without secrets (400 without `userId`).
+`DELETE /admin/app-passwords/:id` revokes one and answers `null`.
+
 #### `GET /admin/app-passwords` query
 
 | Field | Type | Required | Notes |
@@ -676,10 +789,12 @@ refused on the create.
 
 Two kinds, with separate routes.
 
-**Share links** (`/admin/shares`) are the download links of an Account's `Share` objects. Every route takes
-`accountId` in the query and answer the Account's JMAP response as it is: `GET` a `Share/get` (`{methodResponses:
-[["Share/get", {list, notFound, state, ...}, "admin"]]}`), `DELETE /admin/shares/:id` a `Share/set` destroy. A
-delete of an unknown id is 404 `notFound` and writes no audit row. **run**
+### Share links
+
+Share links (`/admin/shares`) are the download links of an Account's `Share` objects. Every route takes `accountId` in
+the query and answers the Account's JMAP response as it is. `GET` answers a `Share/get`
+(`{methodResponses: [["Share/get", {list, notFound, state, ...}, "admin"]]}`), and `DELETE /admin/shares/:id` a
+`Share/set` destroy. A delete of an unknown id is 404 `notFound` and writes no audit row. **run**
 
 #### `GET /admin/shares` query
 
@@ -699,11 +814,15 @@ delete of an unknown id is 404 `notFound` and writes no audit row. **run**
 |---|---|---|---|
 | `accountId` | string | yes | |
 
-**Object shares** (`/admin/object-shares`, [ADR 0031](adr/0031-objects-are-shared-per-collection-on-top-of-account-grants.md))
-are a Mailbox, Calendar or Address book shared with another User. `GET /admin/object-shares?accountId=` answers
-`{shares: [...]}` (an Account never used has none). `DELETE /admin/object-shares/:accountId` with `kind`, `objectId`
-and `principalId` in the query revokes one and tells the sharee, `{revoked: true}`; an unknown one is 404. `cubby
-object-share list` and `delete` call them. **run** (the list, and the 404)
+### Object shares
+
+Object shares (`/admin/object-shares`,
+[ADR 0031](adr/0031-objects-are-shared-per-collection-on-top-of-account-grants.md)) are a Mailbox, Calendar or Address
+book shared with another User. `cubby object-share list` and `delete` call these routes.
+
+`GET /admin/object-shares?accountId=` answers `{shares: [...]}` (an Account never used has none).
+`DELETE /admin/object-shares/:accountId` with `kind`, `objectId` and `principalId` in the query revokes one and tells
+the sharee, `{revoked: true}`; an unknown one is 404. **run** (the list, and the 404)
 
 #### `DELETE /admin/object-shares/:accountId` query
 
@@ -715,14 +834,21 @@ object-share list` and `delete` call them. **run** (the list, and the 404)
 
 ## Settings
 
-`GET /admin/settings` answers every server setting that is not a secret, keyed by dotted name, plus read-only
-`deployment.*` keys the Worker adds (`deployment.environment`, `deployment.directoryLocationHint` and, while the
-outbound sandbox is on, `deployment.outboundRecipientScope` and two allowlist flags). `PATCH /admin/settings` sets
-the keys it is given and answers the settings. A typed key is validated by
-`packages/worker/src/directory/settings-schema.ts` (400 `invalidArguments` with the reason); a `deployment.*` key is
-400 `readOnlySetting`. An unknown key in a namespace the schema owns (`retention.`, `outbound.`, `spam.` and the
-like) is 400 `unknownSetting`; any other key is stored as given. A change reaches every Account through the
-outbox. Server settings are not in the contract either; the CLI README describes the ones an Operator sets. **run**
+`GET /admin/settings` answers every server setting that is not a secret, keyed by dotted name. The answer also has
+read-only `deployment.*` keys the Worker adds: `deployment.environment`, `deployment.directoryLocationHint` and, while
+the outbound sandbox is on, `deployment.outboundRecipientScope` and two allowlist flags.
+
+`PATCH /admin/settings` sets the keys it is given and answers the settings. A change reaches every Account through the
+outbox. It handles each key by its name:
+
+- a typed key is validated by `packages/worker/src/directory/settings-schema.ts` (400 `invalidArguments` with the
+  reason);
+- a `deployment.*` key is 400 `readOnlySetting`;
+- an unknown key in a namespace the schema owns (`retention.`, `outbound.`, `spam.` and the like) is 400
+  `unknownSetting`;
+- any other key is stored as given.
+
+Server settings are not in the contract either; the CLI README describes the ones an Operator sets. **run**
 
 ## Audit
 
@@ -742,10 +868,12 @@ or destroys over JMAP. A `since` or `until` that is not an integer is 400 `inval
 
 ## Metrics and versions
 
-Written from the code, except what is marked **run**. `GET /admin/metrics` reads a view from Analytics Engine. It
-needs the `CLOUDFLARE_API_TOKEN` secret (Account Analytics Read) and `cloudflare.accountId`: without them it is 501
-`metricsNotConfigured`, except `view=alerts`, which always answers the Directory's own alert conditions and
-`analytics: "notConfigured"`. **run** (the 501, `view=alerts` and an unknown view's 400)
+These routes are written from the code, except what is marked **run**.
+
+`GET /admin/metrics` reads a view from Analytics Engine. It needs the `CLOUDFLARE_API_TOKEN` secret (Account Analytics
+Read) and `cloudflare.accountId`. Without them it is 501 `metricsNotConfigured`, except `view=alerts`, which always
+answers the Directory's own alert conditions and `analytics: "notConfigured"`. **run** (the 501, `view=alerts` and an
+unknown view's 400)
 
 #### `GET /admin/metrics` query
 
@@ -763,7 +891,7 @@ versions and answers the record; recording it again answers the stored one. Its 
 
 Create an Agent, give it a read-only app password limited to its own Account, read the password back, and check
 what it reaches. This was run against the local deployment on 2026-12-06, with `conformance.test` for `example.com`
-and `--cacert <ca path>` added to each curl; the ids are from that run.
+and `--cacert <ca path>` added to each curl. The ids are from that run.
 
 ```sh
 H="Authorization: Bearer $CUBBY_TOKEN"
@@ -793,9 +921,9 @@ curl -s -H "Authorization: Bearer $AGENT_TOKEN" "$CUBBY_URL/admin/users"
 # {"code":"forbidden","message":"A scoped app password cannot use the admin API"}
 ```
 
-To let it file or send, give it a Grant instead of `readOnly` (`POST /admin/grants` with `role: "member"`), and to
-take it away, `DELETE /admin/app-passwords/<id>`. [building.md section 5](building.md#5-agents-through-mcp) hands such
-a password to `cubby mcp`.
+To let it file or send, give it a Grant instead of `readOnly` (`POST /admin/grants` with `role: "member"`). To take
+it away, `DELETE /admin/app-passwords/<id>`. Such a password is handed to `cubby mcp` in
+[building.md section 5](building.md#5-agents-through-mcp).
 
 ## How this page is checked
 
@@ -807,16 +935,19 @@ and fails when:
 - a route in the table no longer reaches a handler of the admin dispatch (it answers as a route of a made-up name
   does);
 - a body or query field the table marks required is no longer refused when it is left out, or the required fields
-  alone are refused (400); setup, the dev seed and the Grant list's query (one of two fields) are left out of this
+  alone are refused (400). Setup, the dev seed and the Grant list's query (one of two fields) are left out of this
   check;
 - the Account admin keys or the `import/start` fields stop matching `ACCOUNT_ADMIN_PATCHES` and `IMPORT_START_KEYS`.
 
 It cannot find a route the dispatch answers that no table or HTTP route names, since the dispatch in
-`packages/worker/src/admin/service.ts` is code, not a route table; and it does not check optional fields, response
-shapes or error codes. Those were checked by hand against the local deployment on the date above.
+`packages/worker/src/admin/service.ts` is code, not a route table. It does not check optional fields, response shapes
+or error codes either. Those were checked by hand against the local deployment on the date above.
 
-Source: `packages/worker/src/http/app.ts` (the HTTP layer: authentication, the cross-origin check, the scoped
-password check, `/account/*`, the trace download), `packages/worker/src/admin/service.ts` (`authorize`,
-`handleAdmin` and the dispatch), `restore.ts`, `placement.ts`, `object-shares.ts`, `metrics.ts`, `domains.ts`,
-`http.ts` (the error shape); `packages/directory/src/directory.ts` (the records, erasure, idempotency);
-`packages/cli/src/commands.ts`.
+Source:
+
+- `packages/worker/src/http/app.ts`, the HTTP layer: authentication, the cross-origin check, the scoped password
+  check, `/account/*`, the trace download;
+- `packages/worker/src/admin/service.ts` (`authorize`, `handleAdmin` and the dispatch), `restore.ts`, `placement.ts`,
+  `object-shares.ts`, `metrics.ts`, `domains.ts`, `http.ts` (the error shape);
+- `packages/directory/src/directory.ts` (the records, erasure, idempotency);
+- `packages/cli/src/commands.ts`.
