@@ -266,9 +266,15 @@ and `ENABLE IMAP4rev2` after its login; the scripted tests' expected responses a
 
 A scripted test passes when ImapTest reports no failed command and its state tracking no error, and is skipped when
 ImapTest skips it for a capability the server does not advertise. A failure pins `failing`: each failed command as
-`line <n>: <ImapTest's first line about it>`, and each state-tracking error. The stress run's pins are its errors,
+`line <n>: <ImapTest's first line about it>`, less its count of mismatches, which varies with timing, and each
+state-tracking error. The stress run's pins are its errors,
 with numbers written as N. `required` (the summary's count) is a test whose header names no capability, ImapTest's
 "base protocol".
+
+ImapTest can start a test before its last connection has logged in: under `imap4rev2` it may count one connection's
+late ENABLE reply as another's login, so `list` (3 connections) fails with `BAD ... is not valid in this state` when a
+greeting comes late, as on staging. A failed test whose raw logs show a connection that sent a command before any
+login is run again, up to 5 times in all, and the log says so; any other failure stands the first time.
 
 ## caldav-server-tester
 

@@ -27,6 +27,10 @@ const STRESS = ["clients=5", "secs=30", "seed=1"];
 
 /** A scripted test that runs past this has hung; ImapTest's own command timeout is longer. */
 const TEST_TIMEOUT_MS = 120_000;
+
+/** How often a scripted test runs when ImapTest starts it too early (`startedBeforeLogin`). */
+const START_ATTEMPTS = 5;
+
 /**
  * Each connection's raw log of a failed scripted test, ImapTest's `rawlog.<n>` files, with the app
  * password in its LOGIN (or PLAIN's base64) replaced; any other test's are deleted. A failure on
@@ -48,6 +52,13 @@ const keepRawlogs = async (
         .replaceAll(plain, "<PLAIN credentials>")
     );
   }
+};
+
+const readRawlogs = async (dir: string): Promise<string[]> => {
+  const names = await readdir(dir);
+  return await Promise.all(
+    names.map((name) => readFile(path.join(dir, name), "utf-8"))
+  );
 };
 
 /** The stress run's 30 s and its connections' logouts, with room to spare. */
@@ -99,6 +110,11 @@ const SUMMARY =
   /^\d+ test groups: (?<failed>\d+) failed, (?<skipped>\d+) skipped/mu;
 const FAILED =
   /^\*\*\* Test \S+ (?:command \d+\/\d+ \(line (?<line>\d+)\)\n - failed: (?<text>[^\n]*)|initialization failed: (?<init>[^\n]*))/gmu;
+/**
+ * How many untagged replies matched nothing: it varies with timing, since ImapTest starts a test
+ * without waiting for the ENABLE replies of its login and counts a late one here.
+ */
+const MISMATCHES = / \(\d+ mismatches\)$/u;
 /** ImapTest's state-tracking errors, less the `user[connection]: ` they start with. */
 const ERROR = /^Error: [^:\s]+\[\d+\]: (?<text>[^\n]*)/gmu;
 
@@ -108,7 +124,7 @@ const trackingErrors = (output: string): string[] =>
 /**
  * One scripted test's outcome: skip when ImapTest skipped it for a capability the server lacks,
  * fail when a command failed or ImapTest's state tracking reported an error, else pass. `failing`
- * names each failed command by its line and ImapTest's first line about it.
+ * names each failed command by its line and ImapTest's first line about it, less its mismatch count.
  */
 export const scriptedResult = (
   output: string,
@@ -131,7 +147,7 @@ export const scriptedResult = (
     ...[...output.matchAll(FAILED)].map(({ groups }) =>
       groups?.line === undefined
         ? `initialization: ${groups?.init}`
-        : `line ${groups.line}: ${groups.text}`
+        : `line ${groups.line}: ${groups.text?.replace(MISMATCHES, "")}`
     ),
     ...trackingErrors(output),
   ];
@@ -144,6 +160,25 @@ export const scriptedResult = (
         status: "fail",
       };
 };
+
+/** A raw log's first command: `<time> O: <tag> <command>`. */
+const FIRST_COMMAND = /^\S+ O: \S+ (?<command>\S+)/mu;
+
+/**
+ * Whether ImapTest ran the test's commands on a connection it had not logged in, from each
+ * connection's raw log. It starts a test once it has counted every connection ready, but counts one
+ * again for each reply that arrives while the others are awaited (`clients_waiting` in
+ * `test-exec.c`). Under `imap4rev2` a late ENABLE reply can so stand in for a third connection
+ * still waiting for its greeting. Such a run says nothing about the server.
+ */
+export const startedBeforeLogin = (rawlogs: string[]): boolean =>
+  rawlogs.some((rawlog) => {
+    const command = FIRST_COMMAND.exec(rawlog)?.groups?.command?.toUpperCase();
+    return (
+      command !== undefined &&
+      !["AUTHENTICATE", "LOGIN", "LOGOUT"].includes(command)
+    );
+  });
 
 /** The stress run's outcome: its errors, numbers written as N, since UIDs and counts vary. */
 export const stressResult = (output: string): ActualResult => {
@@ -275,16 +310,33 @@ const runTests = async (
       continue;
     }
     const header = await readFile(path.join(context.suiteDir, name), "utf-8");
+    const required = !/^capabilities:/imu.test(header);
     const rawlogDir = path.join(context.dir, `${name}.rawlog`);
-    await rm(rawlogDir, { force: true, recursive: true });
-    await mkdir(rawlogDir, { recursive: true });
-    const { output } = await imaptest(
-      [`test=/tests/${name}`],
-      TEST_TIMEOUT_MS,
-      rawlogDir
-    );
-    await writeFile(path.join(context.dir, `${name}.log`), output);
-    const result = scriptedResult(output, !/^capabilities:/imu.test(header));
+    const attempt = async (): Promise<ActualResult> => {
+      await rm(rawlogDir, { force: true, recursive: true });
+      await mkdir(rawlogDir, { recursive: true });
+      const { output } = await imaptest(
+        [`test=/tests/${name}`],
+        TEST_TIMEOUT_MS,
+        rawlogDir
+      );
+      await writeFile(path.join(context.dir, `${name}.log`), output);
+      return scriptedResult(output, required);
+    };
+    let result = await attempt();
+    for (
+      let attempts = 1;
+      attempts < START_ATTEMPTS &&
+      result.status === "fail" &&
+      !context.stopping() &&
+      startedBeforeLogin(await readRawlogs(rawlogDir));
+      attempts += 1
+    ) {
+      log(
+        `[imaptest ${mode}] ${name}: ImapTest started before every connection had logged in; running it again`
+      );
+      result = await attempt();
+    }
     await (result.status === "fail"
       ? keepRawlogs(
           rawlogDir,
