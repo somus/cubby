@@ -48,20 +48,17 @@ export interface DevServerOptions {
   readyTimeoutMs?: number;
 }
 
-/** A free TCP port on the loopback interface. */
-export const freePort = (): number => {
-  const probe = Bun.listen({
-    hostname: "127.0.0.1",
-    port: 0,
-    socket: {
-      data: (socket) => {
-        socket.end();
-      },
-    },
-  });
-  const { port } = probe;
-  probe.stop(true);
-  return port;
+/**
+ * The port a `wrangler dev` started with `--port 0` listens on, from the `Ready on` line of its
+ * log; undefined until it has written it. Wrangler binds a port the kernel picks: one picked here
+ * first could be taken by another process before wrangler binds it.
+ */
+export const readyPort = async (
+  logPath: string
+): Promise<number | undefined> => {
+  const log = await readFile(logPath, "utf-8").catch(() => "");
+  const port = /Ready on https?:\/\/\S+:(?<port>\d+)/u.exec(log)?.groups?.port;
+  return port === undefined ? undefined : Number(port);
 };
 
 /**
@@ -191,8 +188,6 @@ export const startDevServer = async (
 ): Promise<DevServer> => {
   const { configs = [], dir, tls } = options;
   await mkdir(dir, { recursive: true });
-  const port = options.port ?? freePort();
-  const inspectorPort = freePort();
   const bootstrapToken = randomSecret();
   const envFile = path.join(dir, "worker.env");
   await writeFile(
@@ -217,9 +212,9 @@ export const startDevServer = async (
       "--ip",
       "127.0.0.1",
       "--port",
-      String(port),
+      String(options.port ?? 0),
       "--inspector-port",
-      String(inspectorPort),
+      "0",
       "--local-protocol",
       "https",
       "--https-key-path",
@@ -252,10 +247,6 @@ export const startDevServer = async (
     },
     logPath
   );
-  const origin = `https://localhost:${port}`;
-  const request = (pathname: string, init: RequestInit = {}) =>
-    fetch(new URL(pathname, origin), { ...init, tls: { ca: tls.ca } });
-
   const deadline = Date.now() + (options.readyTimeoutMs ?? 90_000);
   while (Date.now() < deadline) {
     if (exitCode() !== null) {
@@ -264,19 +255,25 @@ export const startDevServer = async (
         `wrangler dev exited with ${exitCode()}:\n${await logTail(logPath)}`
       );
     }
-    // Readiness is the Worker itself answering: an unauthenticated well-known request is a 401.
-    const status = await request("/.well-known/jmap")
-      .then((response) => response.status)
-      .catch(() => 0);
-    if (status === 401) {
-      return {
-        bootstrapToken,
-        canonicalHost: `localhost:${port}`,
-        logPath,
-        origin,
-        request,
-        stop,
-      };
+    const port = await readyPort(logPath);
+    if (port !== undefined) {
+      const origin = `https://localhost:${port}`;
+      const request = (pathname: string, init: RequestInit = {}) =>
+        fetch(new URL(pathname, origin), { ...init, tls: { ca: tls.ca } });
+      // Readiness is the Worker itself answering: an unauthenticated well-known request is a 401.
+      const status = await request("/.well-known/jmap")
+        .then((response) => response.status)
+        .catch(() => 0);
+      if (status === 401) {
+        return {
+          bootstrapToken,
+          canonicalHost: `localhost:${port}`,
+          logPath,
+          origin,
+          request,
+          stop,
+        };
+      }
     }
     await Bun.sleep(500);
   }

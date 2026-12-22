@@ -14,7 +14,7 @@ import type { MailService } from "@cubby/relay";
 
 import { runEnv } from "./env";
 import { WORKER_DIR } from "./paths";
-import { freePort, spawnLogged } from "./server";
+import { readyPort, spawnLogged } from "./server";
 import type { DevServerOptions } from "./server";
 import type { TlsFiles } from "./tls";
 
@@ -139,7 +139,6 @@ export const startBridge = async (
       ],
     }
   );
-  const port = freePort();
   const logPath = path.join(setup.dir, "front.log");
   const { exitCode, stop } = spawnLogged(
     [
@@ -150,9 +149,9 @@ export const startBridge = async (
       "--ip",
       "127.0.0.1",
       "--port",
-      String(port),
+      "0",
       "--inspector-port",
-      String(freePort()),
+      "0",
       "--persist-to",
       path.join(setup.dir, "front-state"),
       "--show-interactive-dev-session=false",
@@ -168,13 +167,17 @@ export const startBridge = async (
     },
     logPath
   );
-  const url = `http://127.0.0.1:${port}`;
   // Ready once the bridge answers through the front: 401 to an upgrade without its bearer.
   const deadline = Date.now() + 90_000;
   while (Date.now() < deadline && exitCode() === null) {
-    const status = await fetch(`${url}/imap/bridge`)
-      .then((response) => response.status)
-      .catch(() => 0);
+    const port = await readyPort(logPath);
+    const url = `http://127.0.0.1:${port}`;
+    const status =
+      port === undefined
+        ? 0
+        : await fetch(`${url}/imap/bridge`)
+            .then((response) => response.status)
+            .catch(() => 0);
     if (status === 401) {
       return {
         listen: (service, listenPort) =>
