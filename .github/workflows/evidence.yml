@@ -1,0 +1,73 @@
+# Whether a pull request's evidence allows a merge, as a check that branch
+# protection can require. A repository with a .boat/ folder keeps a copy of
+# this file at .github/workflows/evidence.yml; the original is boat-kit's
+# evidence.yml in agent-config.
+#
+# These are the rules of `boat-kit check` (boat-kit/check.ts there): the
+# Evidence artifact reports no problem, and nothing outside Markdown and
+# .github/ has changed since the commit it ran on. Change both together.
+name: evidence
+on:
+  pull_request:
+    # `boat-kit verify` edits the description after it publishes, which is the
+    # event that runs this again.
+    types: [opened, synchronize, reopened, edited]
+permissions:
+  contents: read
+  pull-requests: read
+concurrency:
+  group: evidence-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+      BASE: ${{ github.event.pull_request.base.sha }}
+      HEAD: ${{ github.event.pull_request.head.sha }}
+      HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+      AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
+    steps:
+      - name: Check the evidence
+        shell: bash
+        run: |
+          stop() {
+            echo "::error::$1 Run: boat-kit verify --pr $PR"
+            exit 1
+          }
+          # Evidence comes from Boat sandboxes, which a bot or a fork can't run.
+          if [ "$AUTHOR_TYPE" = Bot ] || [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            echo "A pull request from a bot or a fork needs no evidence."
+            exit 0
+          fi
+          gh extension install github/gh-pr-artifact
+          # Without --commit all, only versions for the head commit are listed.
+          evidence=$(gh pr-artifact list "$PR" --repo "$GITHUB_REPOSITORY" --commit all \
+            --json name,commitOid,body --jq '.[] | select(.name == "Evidence")')
+          from=$BASE
+          if [ -n "$evidence" ]; then from=$(jq -r .commitOid <<<"$evidence"); fi
+          changed=
+          if [ "$from" != "$HEAD" ]; then
+            # Three dots compare from where the two commits parted, so a rebase
+            # counts what it brought in as changed.
+            changed=$(gh api "repos/$GITHUB_REPOSITORY/compare/$from...$HEAD" --jq \
+              '[.files[].filename | select(endswith(".md") or startswith(".github/") | not)] | join(", ")')
+          fi
+          if [ -z "$evidence" ]; then
+            if [ -z "$changed" ]; then
+              echo "This pull request changes only Markdown and .github/, so it needs no evidence."
+              exit 0
+            fi
+            stop "This pull request has no evidence."
+          fi
+          if [ -n "$changed" ]; then
+            stop "The evidence is for ${from:0:9}; since then the pull request changed $changed."
+          fi
+          problems=$(jq -r '[.body | match("<!-- evidence-problems: (.*?) -->").captures[0].string]
+            | if length == 0 then "unknown" else .[0] | fromjson | join(", ") end' <<<"$evidence")
+          case "$problems" in
+            "") echo "The evidence for ${from:0:9} covers this pull request." ;;
+            unknown) stop "The evidence doesn't say whether it found problems." ;;
+            *) stop "The evidence shows $problems. Fix that first." ;;
+          esac
