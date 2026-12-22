@@ -62,15 +62,6 @@ const child = (script: string, env: Record<string, string>) => {
   return { lines, proc, waitFor };
 };
 
-const freePort = async (): Promise<number> => {
-  const server = createServer().listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = server.address() as AddressInfo;
-  server.close();
-  await once(server, "close");
-  return port;
-};
-
 const dir = mkdtempSync(path.join(tmpdir(), "cubby-relay-"));
 const tlsDir = path.join(dir, "live");
 const routesFile = path.join(dir, "routes.json");
@@ -80,16 +71,34 @@ const keyFile = (route: Route) =>
   path.join(tlsDir, HOSTS[route], "privkey.pem");
 
 let stubs: Record<Route, ReturnType<typeof child>>;
-let relay: ReturnType<typeof child>;
 let ports: { imap: number; submission: number };
 
-const relayEnv = (listen: typeof ports) => ({
-  IMAP_PORT: String(listen.imap),
-  LISTEN_HOST: "127.0.0.1",
-  ROUTES_FILE: routesFile,
-  SUBMISSION_PORT: String(listen.submission),
-  TLS_DIR: tlsDir,
-});
+/**
+ * Starts the relay on ports the kernel picks as the relay binds them, read from its `listening`
+ * lines: a port picked here first could be taken before the relay binds it.
+ */
+const startRelay = async (env: Record<string, string> = {}) => {
+  const started = child("../src/main.ts", {
+    IMAP_PORT: "0",
+    LISTEN_HOST: "127.0.0.1",
+    ROUTES_FILE: routesFile,
+    SUBMISSION_PORT: "0",
+    TLS_DIR: tlsDir,
+    ...env,
+  });
+  const port = async (service: keyof typeof ports) => {
+    const line = await started.waitFor((printed) =>
+      printed.startsWith(`${service} listening`)
+    );
+    return Number(line.split(":").at(-1));
+  };
+  return {
+    ...started,
+    ports: { imap: await port("imap"), submission: await port("submission") },
+  };
+};
+
+let relay: Awaited<ReturnType<typeof startRelay>>;
 
 /** Connects naming `route`'s host, trusting only its certificate. */
 const dial = async (port: number, route: Route = "production") => {
@@ -211,9 +220,8 @@ beforeAll(async () => {
   ]);
   stubs = { production: production.stub, staging: staging.stub };
   writeRoutes({ production: production.url, staging: staging.url });
-  ports = { imap: await freePort(), submission: await freePort() };
-  relay = child("../src/main.ts", relayEnv(ports));
-  await relay.waitFor((line) => line.startsWith("submission listening"));
+  relay = await startRelay();
+  ({ ports } = relay);
 });
 
 afterAll(() => {
@@ -387,7 +395,6 @@ describe("relay", () => {
     }).listen(0, "127.0.0.1");
     await once(silent, "listening");
     const { port } = silent.address() as AddressInfo;
-    const listen = { imap: await freePort(), submission: await freePort() };
     const hangingRoutes = path.join(dir, "hanging.json");
     writeFileSync(
       hangingRoutes,
@@ -398,14 +405,12 @@ describe("relay", () => {
         },
       })
     );
-    const hanging = child("../src/main.ts", {
-      ...relayEnv(listen),
+    const hanging = await startRelay({
       BRIDGE_OPEN_TIMEOUT_MS: "300",
       ROUTES_FILE: hangingRoutes,
     });
     try {
-      await hanging.waitFor((line) => line.startsWith("submission listening"));
-      const socket = await dial(listen.imap);
+      const socket = await dial(hanging.ports.imap);
       const started = Date.now();
       await once(socket.resume(), "close");
       expect(Date.now() - started).toBeGreaterThanOrEqual(250);
@@ -434,13 +439,9 @@ describe("relay", () => {
       }
     };
     place("staging");
-    const late = { imap: await freePort(), submission: await freePort() };
-    const started = child("../src/main.ts", {
-      ...relayEnv(late),
-      TLS_DIR: lateDir,
-    });
+    const started = await startRelay({ TLS_DIR: lateDir });
+    const late = started.ports;
     try {
-      await started.waitFor((line) => line.startsWith("submission listening"));
       expect(started.lines).toContain(
         `waiting for the certificate of ${HOSTS.production}`
       );
