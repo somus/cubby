@@ -1,7 +1,11 @@
 # Where Cubby departs from the CardDAV specs
 
-Part 1 lists every place where Cubby's CardDAV server departs from RFC 6352 or the WebDAV RFCs it builds on (RFC 4918,
-RFC 3744, RFC 5397, RFC 6578, RFC 6764), narrows them, extends them or picks one reading of them, with the reason.
+Part 1 lists every place where Cubby's CardDAV server departs from one of these specs, narrows it, extends it or picks
+one reading of it, with the reason:
+
+- RFC 6352;
+- the WebDAV RFCs it builds on (RFC 4918, RFC 3744, RFC 5397, RFC 6578, RFC 6764).
+
 Part 2 says how CardDAV is verified, since no maintained conformance suite exists. Update an item here in the same
 commit as a change to the behaviour it describes. The decision behind the whole surface is
 [ADR 0061](adr/0061-caldav-and-carddav-convert-the-stored-json-on-every-read.md); the JMAP counterpart for contacts
@@ -79,15 +83,31 @@ Kinds used below:
 ### D3. The well-known redirect
 
 - RFC 6764 §5: a server "MUST" redirect `/.well-known/carddav` to the context path, and the well-known URI is not itself the endpoint.
-- Cubby: any method on `/.well-known/carddav` or below it is a 301 to `https://<canonicalHost>/dav/` (to `/dav/` on the request's host while `canonicalHost` is unset). It answers before the auth gate: the redirect names no User and leaks nothing, and a Domain's own `/.well-known/carddav*` Worker route (`discoveryRecords`) cannot serve `/dav/` itself. There is no `_carddavs._tcp` SRV record (RFC 6764): Cloudflare rewrites an SRV target that is proxied, as the canonical host is, to a name that reaches nothing, so a client falls back to the well-known URI on the Domain (RFC 6764 §6, ADR 0062). iOS (27.2, measured 2026-12-03) follows the redirect but then sends the principal's requests to the host the user typed, keeping their paths, even when the href is absolute; the Domain serves no `/dav/`, so on iOS the server to enter by hand is the canonical host. Profiles from `cubby address mobileconfig` name the canonical host and are not affected.
+- Cubby:
+  - Any method on `/.well-known/carddav` or below it is a 301 to `https://<canonicalHost>/dav/` (to `/dav/` on the request's host while `canonicalHost` is unset).
+  - It answers before the auth gate: the redirect names no User and leaks nothing, and a Domain's own `/.well-known/carddav*` Worker route (`discoveryRecords`) cannot serve `/dav/` itself.
+  - There is no `_carddavs._tcp` SRV record (RFC 6764): Cloudflare rewrites an SRV target that is proxied, as the canonical host is, to a name that reaches nothing. So a client falls back to the well-known URI on the Domain (RFC 6764 §6, ADR 0062).
+  - iOS (27.2, measured 2026-12-03) follows the redirect but then sends the principal's requests to the host the user typed, keeping their paths, even when the href is absolute. The Domain serves no `/dav/`, so on iOS the server to enter by hand is the canonical host.
+  - Profiles from `cubby address mobileconfig` name the canonical host and are not affected.
 - Effect on clients: Apple's PROPFIND to the well-known URI follows the redirect.
 - Code: `packages/worker/src/http/app.ts` (`davWellKnown`), `packages/worker/src/admin/cloudflare.ts` (`discoveryRecords`).
 
 ### D4. App passwords and their scopes
 
 - RFC 6352 §13 leaves authentication to the server, over TLS.
-- Cubby: Basic with an app password (ADR 0006), the username one of the User's Personal Addresses, or Bearer; the Access login (`/auth/login`, the only path the Access application covers) plays no part. Under ADR 0056: a read-only app password is refused every write (PUT, DELETE, PROPPATCH, MKCOL, MKCALENDAR, MOVE, COPY) at the edge, before the Account, with 403 and `DAV:need-privileges` naming `write-content` or, for PROPPATCH, `write-properties` and, for MOVE, `unbind`; its `current-user-privilege-set` is `read` and `read-current-user-privilege-set` alone. A password restricted to named Permissions ([ADR 0065](adr/0065-app-passwords-may-be-restricted-to-named-permissions.md)) writes cards, books and the me-card only with `contacts:write`, and events and Calendars only with `calendars:write`: the edge refuses a write to a resource of the other kind as it refuses a read-only password's, and the Account refuses each op the Permissions do not allow (`DAV_OP_NEEDS`); its `current-user-privilege-set` is `read` and `read-current-user-privilege-set` alone where it may not write. OPTIONS, PROPFIND, REPORT, GET and HEAD need only `read`. A password whose scope leaves out the Personal Account gets 403 on every `/dav/` request, as IMAP refuses it a login (`imap-conformance.md` X5), and so does one holding `mail:send` alone, which sends over SMTP submission only: its body is the plain text `This app password may only send mail`, as the other's is its own sentence.
-- Effect on clients: configure the account with the address and an app password; macOS and iOS show a read-only password's edits failing, and a restricted one's where it lacks the Permission.
+- Cubby: Basic with an app password (ADR 0006), the username one of the User's Personal Addresses, or Bearer. The Access login (`/auth/login`, the only path the Access application covers) plays no part.
+  - Under ADR 0056, a read-only app password is refused every write (PUT, DELETE, PROPPATCH, MKCOL, MKCALENDAR, MOVE, COPY) at the edge, before the Account.
+    - The refusal is 403 with `DAV:need-privileges` naming `write-content` or, for PROPPATCH, `write-properties` and, for MOVE, `unbind`.
+    - Its `current-user-privilege-set` is `read` and `read-current-user-privilege-set` alone.
+  - A password restricted to named Permissions ([ADR 0065](adr/0065-app-passwords-may-be-restricted-to-named-permissions.md)) writes cards, books and the me-card only with `contacts:write`, and events and Calendars only with `calendars:write`.
+    - The edge refuses a write to a resource of the other kind as it refuses a read-only password's.
+    - The Account refuses each op the Permissions do not allow (`DAV_OP_NEEDS`).
+    - Its `current-user-privilege-set` is `read` and `read-current-user-privilege-set` alone where it may not write.
+  - OPTIONS, PROPFIND, REPORT, GET and HEAD need only `read`.
+  - Two passwords get 403 on every `/dav/` request:
+    - one whose scope leaves out the Personal Account, as IMAP refuses it a login (`imap-conformance.md` X5);
+    - one holding `mail:send` alone, which sends over SMTP submission only. Its body is the plain text `This app password may only send mail`, as the other's is its own sentence.
+- Effect on clients: configure the account with the address and an app password. A read-only password's edits show as failing on macOS and iOS, and a restricted one's where it lacks the Permission.
 - Code: `packages/worker/src/http/app.ts` (`davRoute`), `packages/worker/src/dav/carddav.ts` (`needPrivileges`, `privilegesOf`, `WRITE_NEEDS`), `packages/worker/src/dav/ops.ts` (`DAV_OP_NEEDS`), `packages/worker/src/account/dav.ts` (`answerDav`, which refuses again).
 
 ### D5. The Personal Account alone
@@ -105,7 +125,7 @@ Kinds used below:
 
 ### D7. No CORS
 
-- Cubby: `/dav/` sends no CORS headers and answers no preflight, so a browser's cached Basic credentials cannot ride a cross-site request; every DAV method but GET needs a preflight (ADR 0061).
+- Cubby: `/dav/` sends no CORS headers and answers no preflight, so a browser's cached Basic credentials cannot ride a cross-site request. Every DAV method but GET needs a preflight (ADR 0061).
 - Code: `packages/worker/src/http/app.ts` (CORS is applied to `/jmap/*` and `/.well-known/jmap` only).
 
 ## Resources and properties
@@ -136,7 +156,11 @@ Kinds used below:
 ### R5. PROPPATCH and dead properties
 
 - RFC 4918 §9.2: PROPPATCH "MUST" be atomic, and a server may refuse to store a property.
-- Cubby: on an Address book, `displayname` (set only) and `CARDDAV:addressbook-description` (set or remove) are written with one AddressBook update; on the principal or the Address book home, `CS:me-card` is set to a card's href in the User's books (409 for any other href) or removed. Every other property is 403, with `DAV:cannot-modify-protected-property` when the resource kind knows it. When any operation fails, nothing is written and the others are 424. The me-card is a `meta` key of the Account (ADR 0061).
+- Cubby:
+  - On an Address book, `displayname` (set only) and `CARDDAV:addressbook-description` (set or remove) are written with one AddressBook update.
+  - On the principal or the Address book home, `CS:me-card` is set to a card's href in the User's books (409 for any other href) or removed. The me-card is a `meta` key of the Account (ADR 0061).
+  - Every other property is 403, with `DAV:cannot-modify-protected-property` when the resource kind knows it.
+  - When any operation fails, nothing is written and the others are 424.
 - Effect on clients: a client storing its own dead properties sees them refused.
 - Code: `packages/worker/src/dav/carddav.ts` (`patchOf`, `checkPatches`, `applyPatch`), `packages/worker/src/account/dav.ts` (`setBook`, `setMeCard`).
 
@@ -149,7 +173,7 @@ Kinds used below:
 ### R7. Sync tokens
 
 - RFC 6578 §4: a sync token is a URI, opaque to the client.
-- Cubby: `https://cubby.invalid/dav/<account>/addressbooks/<book>/?sync=<epoch>-<change>`, with `&card=` and `&listed=` while a sync stands inside one change or a first sync is still listing. Only the path and the query are read back: a token of another book, or malformed, is 403 `DAV:valid-sync-token`, and so is one from before a restore (another epoch) or below the removal floor, after which the client syncs in full.
+- Cubby: `https://cubby.invalid/dav/<account>/addressbooks/<book>/?sync=<epoch>-<change>`, with `&card=` and `&listed=` while a sync stands inside one change or a first sync is still listing. Only the path and the query are read back. A token of another book, or malformed, is 403 `DAV:valid-sync-token`. So is one from before a restore (another epoch) or below the removal floor, after which the client syncs in full.
 - Code: `packages/worker/src/dav/carddav.ts` (`syncToken`, `positionOf`), `packages/worker/src/account/dav.ts` (`sync`).
 
 ### R8. max-resource-size
@@ -162,7 +186,11 @@ Kinds used below:
 ### M1. Refused methods
 
 - RFC 6352 §6.3.1 lets a server refuse to make address books.
-- Cubby: MKCOL (and MKCALENDAR, which Cloudflare's edge answers before the Worker anyway, ADR 0061 Platform facts) is 403: Address books are made in Bulwark or over JMAP. DELETE of the root, the principal, the home or a book is 403. MOVE, COPY, LOCK, UNLOCK, ACL, POST and any other method are 405 with `Allow`, as are GET and PUT on a collection. A read-only password's MOVE and COPY are 403 (D4).
+- Cubby:
+  - MKCOL (and MKCALENDAR, which Cloudflare's edge answers before the Worker anyway, ADR 0061 Platform facts) is 403: Address books are made in Bulwark or over JMAP.
+  - DELETE of the root, the principal, the home or a book is 403.
+  - MOVE, COPY, LOCK, UNLOCK, ACL, POST and any other method are 405 with `Allow`, as are GET and PUT on a collection.
+  - A read-only password's MOVE and COPY are 403 (D4).
 - Code: `packages/worker/src/dav/carddav.ts` (`serveDav`).
 
 ### M2. PROPFIND depth
@@ -174,13 +202,13 @@ Kinds used below:
 ### M3. No ETag on PUT
 
 - RFC 6352 §6.3.2.3: a server "MUST NOT" return a strong ETag when the stored resource differs from the body sent.
-- Cubby: every card is written from its JSON on each read, so the stored form is almost never the bytes sent, and a PUT answers 201 or 204 with no ETag at all. GET, a multiget or a sync then gives the ETag, `"<updatedChange>"` of the card.
+- Cubby: every card is written from its JSON on each read, so the stored form is almost never the bytes sent. A PUT therefore answers 201 or 204 with no ETag at all. GET, a multiget or a sync then gives the ETag, `"<updatedChange>"` of the card.
 - Effect on clients: each PUT is followed by a fetch; Apple's apps do this.
 - Code: `packages/worker/src/dav/carddav.ts` (`put`).
 
 ### M4. A PUT merges
 
-- Cubby: an update replaces each Card property the client sent, removes what it was shown as a vCard line and left out, and keeps what it saw only as JSPROP (V2), so a client that drops JSPROP lines loses nothing. An entry whose PROP-ID it dropped keeps its Id when unchanged. The client never gets its own bytes back: property order, groups, folding and anything the mapping changes (V3) come back as Cubby writes them.
+- Cubby: an update replaces each Card property the client sent, and removes what the client was shown as a vCard line and left out. It keeps what the client saw only as JSPROP (V2), so a client that drops JSPROP lines loses nothing. An entry whose PROP-ID the client dropped keeps its Id when unchanged. The client never gets its own bytes back: property order, groups, folding and anything the mapping changes (V3) come back as Cubby writes them.
 - Code: `packages/worker/src/account/dav.ts` (`mergeStored`, `idPairing`).
 
 ### M5. UIDs
@@ -191,7 +219,7 @@ Kinds used below:
 
 ### M6. Derived names
 
-- Cubby: a card made over JMAP has no name of its own and is served at `<id>.vcf`; a PUT creating a new card under a name of that form is 403, so a chosen name never shadows a derived one. A card's name is one name in every book that holds it.
+- Cubby: a card made over JMAP has no name of its own and is served at `<id>.vcf`. A PUT creating a new card under a name of that form is 403, so a chosen name never shadows a derived one. A card's name is one name in every book that holds it.
 - Code: `packages/worker/src/account/dav.ts` (`create`).
 
 ### M7. Refused writes
@@ -210,7 +238,11 @@ Kinds used below:
 
 ### M8. Conditional requests
 
-- Cubby: `If-None-Match: *` makes a PUT create only; any other If-None-Match is ignored. If-Match is `*` or one strong ETag, compared with the card's whole; a weak ETag or a list never matches, so it is 412. A DELETE of a missing card is 404 whatever its preconditions (RFC 9110 §13.2.1). GET answers no 304.
+- Cubby:
+  - `If-None-Match: *` makes a PUT create only; any other If-None-Match is ignored.
+  - If-Match is `*` or one strong ETag, compared with the card's whole; a weak ETag or a list never matches, so it is 412.
+  - A DELETE of a missing card is 404 whatever its preconditions (RFC 9110 §13.2.1).
+  - GET answers no 304.
 - Code: `packages/worker/src/dav/carddav.ts` (`conditionsOf`), `packages/worker/src/account/dav.ts` (`meets`).
 
 ### M9. DELETE
@@ -223,7 +255,13 @@ Kinds used below:
 ### P1. sync-collection
 
 - RFC 6578 §3.6 lets a server truncate with 507 on the collection and a token to continue; §3.7 says a server that cannot honour a client's `limit` answers 507 `DAV:number-of-matches-within-limits`.
-- Cubby: an empty token starts a first sync, which lists the book's members by id, 1,000 a response, from the change it started at; then each sync reads the book's changes since its token, 1,000 a response. Past either, the book's own response is 507 with `number-of-matches-within-limits` and the token continues. A removed card is a 404 response under the name the client chose (the removal record keeps it). A client `limit` below what one response would hold is answered 507 with that condition and nothing else. `sync-level` `infinite` is read as `1`: a book holds no collections.
+- Cubby:
+  - An empty token starts a first sync, which lists the book's members by id, 1,000 a response, from the change it started at.
+  - Then each sync reads the book's changes since its token, 1,000 a response.
+  - Past either, the book's own response is 507 with `number-of-matches-within-limits` and the token continues.
+  - A removed card is a 404 response under the name the client chose (the removal record keeps it).
+  - A client `limit` below what one response would hold is answered 507 with that condition and nothing else.
+  - `sync-level` `infinite` is read as `1`: a book holds no collections.
 - Code: `packages/worker/src/dav/carddav.ts` (`syncCollection`), `packages/worker/src/account/dav.ts` (`sync`, `listing`, `changesSince`).
 
 ### P2. addressbook-multiget
@@ -247,7 +285,7 @@ Kinds used below:
 ### P5. expand-property
 
 - RFC 3253 §3.8, which RFC 6352 §3 makes a MUST.
-- Cubby: answered on every resource. Each requested property is answered as PROPFIND would; when it has nested `DAV:property` children, each `DAV:href` in its value becomes a `DAV:response` of the resource it names, with the nested properties, as deep as the body nests. An href outside the caller's `/dav/` tree is a 404 response. The proxy sets iOS expands are empty, so they expand to nothing.
+- Cubby: answered on every resource. Each requested property is answered as PROPFIND would. When it has nested `DAV:property` children, each `DAV:href` in its value becomes a `DAV:response` of the resource it names, with the nested properties, as deep as the body nests. An href outside the caller's `/dav/` tree is a 404 response. The proxy sets iOS expands are empty, so they expand to nothing.
 - Code: `packages/dav/src/requests.ts` (`expandPropertiesOf`), `packages/worker/src/dav/carddav.ts` (`expand`, `expandNode`).
 
 ### P6. Other reports
@@ -260,7 +298,11 @@ Kinds used below:
 ### V1. Versions
 
 - RFC 6352 §5.1.1 requires vCard 3.0 support.
-- Cubby: GET writes 3.0 unless `Accept` names `text/vcard; version=4.0`, when it writes 4.0 with `version=4.0` in its `Content-Type`; a report writes the version its `address-data` names, 3.0 when none. A PUT is read in either version; the version the client wrote (its `VERSION:4.0` line, else 3.0) tells the merge what the client saw (M4). 3.0 is written in Apple's dialect (`packages/vcard/README.md`).
+- Cubby:
+  - GET writes 3.0 unless `Accept` names `text/vcard; version=4.0`, when it writes 4.0 with `version=4.0` in its `Content-Type`.
+  - A report writes the version its `address-data` names, 3.0 when none.
+  - A PUT is read in either version. The version the client wrote (its `VERSION:4.0` line, else 3.0) tells the merge what the client saw (M4).
+  - 3.0 is written in Apple's dialect (`packages/vcard/README.md`).
 - Code: `packages/worker/src/dav/carddav.ts` (`acceptedVersion`, `vcardBody`), `packages/vcard/src/write.ts` (`vcardOf`).
 
 ### V2. What vCard 3.0 cannot carry
@@ -276,30 +318,70 @@ The writer writes the subset's lines, reads them back, and writes every differen
 - Media: `logo` and `sound` (only a photo is written); a photo's `pref`, `contexts` and `label`.
 - Anniversaries: `death`; a year-only, year-month or day-only date (3.0 writes a full date, or month and day as Apple's `1604-MM-DD` with `X-APPLE-OMIT-YEAR`); `place` and `calendarScale`. A wedding goes as `X-ABDATE` labelled `_$!<Anniversary>!$_`.
 - Online services: one with no `uri`, and a service's `contexts`. One with a URI goes as `X-SOCIALPROFILE`.
-- Relations: anything but a relation with exactly one of the kinds child, friend, parent or spouse, which goes as `X-ABRELATEDNAMES`; Contacts' Brother, Sister, Mother, Father, Manager, Assistant and Partner labels are kept in `vCardProps` and written back as they came.
+- Relations: anything but a relation with exactly one of the kinds child, friend, parent or spouse, which goes as `X-ABRELATEDNAMES`. Contacts' Brother, Sister, Mother, Father, Manager, Assistant and Partner labels are kept in `vCardProps` and written back as they came.
 - Keys: an empty set or map key, or one with a line break, and a vCardProps `X-ABDATE` or `X-ABRELATEDNAMES` that would read back as an anniversary or a relation.
 
-In 4.0 most of these have a line; what 4.0 still writes only as JSPROP is the Card-level list, `onlineServices` (no SOCIALPROFILE), `relatedTo` (no RELATED), an address's `label` (and, by reading the code rather than a test, its `countryCode`), and the media, anniversary and per-entry members above that 4.0 has no parameter for.
+In 4.0 most of these have a line. What 4.0 still writes only as JSPROP is:
+
+- the Card-level list;
+- `onlineServices` (no SOCIALPROFILE);
+- `relatedTo` (no RELATED);
+- an address's `label` (and, by reading the code rather than a test, its `countryCode`);
+- the media, anniversary and per-entry members above that 4.0 has no parameter for.
 
 ### V3. What the reader changes or drops of Apple's vCards
 
-- Kept in `vCardProps` and written back: PRODID, X-ABUID, X-PHONETIC-\*, IMPP, X-IMAGETYPE, X-IMAGEHASH, 3.0's LABEL, a second FN, N, UID or KIND, a date-only or second REV, `X-ABShowAs` other than COMPANY, an `X-ABDATE` other than the anniversary, an `X-ABRELATEDNAMES` with another label, and an `X-ABLabel` in a group with no mapped property. Property and parameter names come back uppercased (`X-ABLabel` as `X-ABLABEL`).
-- Labels come apart: an `X-ABLabel` on NICKNAME, ORG, TITLE, ROLE, NOTE, PHOTO or BDAY stays in `vCardProps` under the old group while the property is mapped without it, and only a group's first `X-ABLabel` is read.
-- Mapped and normalized: TYPE values are lowercased, HOME becomes the `private` context, INTERNET and empty values are dropped, `pref` becomes `pref: 1`; on TEL, CELL, FAX, MAIN, PAGER, TEXT, TEXTPHONE, VIDEO and VOICE are features and every other value a context. ORG keeps the first value of each field; N's empty fields go; CATEGORIES merge into one set; NICKNAME splits on commas.
-- Dropped: CHARSET, LANGUAGE, ALTID, PID, `VALUE=date` and N's SORT-AS on mapped properties; `TYPE=pref` on PHOTO; `X-APPLE-OMIT-YEAR` itself (it removes the year it names); `x-userid`, `x-bundleidentifiers` and extra TYPE values on `X-SOCIALPROFILE`; `TYPE=pref` on mapped `X-ABDATE` and `X-ABRELATEDNAMES`; any line with `DERIVED=TRUE`; BEGIN, END and VERSION. Mapped properties lose their item group; the writer numbers its own.
+- Kept in `vCardProps` and written back, their property and parameter names uppercased (`X-ABLabel` as `X-ABLABEL`):
+  - PRODID, X-ABUID, X-PHONETIC-\*, IMPP, X-IMAGETYPE, X-IMAGEHASH, 3.0's LABEL;
+  - a second FN, N, UID or KIND;
+  - a date-only or second REV;
+  - `X-ABShowAs` other than COMPANY;
+  - an `X-ABDATE` other than the anniversary;
+  - an `X-ABRELATEDNAMES` with another label;
+  - an `X-ABLabel` in a group with no mapped property.
+- Labels come apart: an `X-ABLabel` on NICKNAME, ORG, TITLE, ROLE, NOTE, PHOTO or BDAY stays in `vCardProps` under the old group while the property is mapped without it. Only a group's first `X-ABLabel` is read.
+- Mapped and normalized:
+  - TYPE values are lowercased, HOME becomes the `private` context, INTERNET and empty values are dropped, `pref` becomes `pref: 1`;
+  - on TEL, CELL, FAX, MAIN, PAGER, TEXT, TEXTPHONE, VIDEO and VOICE are features and every other value a context;
+  - ORG keeps the first value of each field;
+  - N's empty fields go;
+  - CATEGORIES merge into one set;
+  - NICKNAME splits on commas.
+- Dropped:
+  - CHARSET, LANGUAGE, ALTID, PID, `VALUE=date` and N's SORT-AS on mapped properties;
+  - `TYPE=pref` on PHOTO;
+  - `X-APPLE-OMIT-YEAR` itself (it removes the year it names);
+  - `x-userid`, `x-bundleidentifiers` and extra TYPE values on `X-SOCIALPROFILE`;
+  - `TYPE=pref` on mapped `X-ABDATE` and `X-ABRELATEDNAMES`;
+  - any line with `DERIVED=TRUE`;
+  - BEGIN, END and VERSION.
+- Mapped properties lose their item group; the writer numbers its own.
 - Photos: inline `ENCODING=b` data becomes a `data:` URI, its type from TYPE or sniffed. Apple's `X-ABCROP-RECTANGLE` is kept in the Media's `vCardParams` (RFC 9555 §3.3.2) and written back on PHOTO in both versions, so Contacts on another device shows the same crop.
 - Code: `packages/vcard/src/read.ts`, `packages/vcard/src/mappings.ts`, `packages/vcard/src/apple.ts`.
 
 ### V4. Reading a PUT
 
-- Cubby: `cardOf` refuses more than 2,000 content lines, a line that is no content line, a JSPROP without a JSPTR, not JSON or not fitting the Card, and any `__proto__`, `constructor` or `prototype` key; each is 403 `valid-address-data`. It does not check BEGIN and END: two vCards in one body read as one Card, the second's properties in `vCardProps`. A body without VERSION is read.
+- Cubby: `cardOf` refuses each of these with 403 `valid-address-data`:
+  - more than 2,000 content lines;
+  - a line that is no content line;
+  - a JSPROP without a JSPTR, not JSON or not fitting the Card;
+  - any `__proto__`, `constructor` or `prototype` key.
+- `cardOf` does not check BEGIN and END: two vCards in one body read as one Card, the second's properties in `vCardProps`. A body without VERSION is read.
 - Code: `packages/vcard/src/read.ts` (`cardOf`).
 
 # Part 2. How CardDAV is verified
 
 No maintained CardDAV suite exists (ADR 0061, Verification). CardDAV is checked by:
 
-- `packages/worker/test/workerd/carddav.test.ts`: workerd transcripts of what Apple's apps send, through the real Worker, Directory and Account: macOS Contacts' discovery (the well-known redirect, the root, the principal, OPTIONS, the home at Depth 1 with `getctag`, a first sync-collection, a multiget), a PUT at Contacts' own name, an update with If-Match, a delete and the sync that reports it, the me-card and a rename by PROPPATCH, a query, iOS's expand-property, and the gate's refusals.
+- `packages/worker/test/workerd/carddav.test.ts`: workerd transcripts of what Apple's apps send, through the real Worker, Directory and Account:
+  - macOS Contacts' discovery (the well-known redirect, the root, the principal, OPTIONS, the home at Depth 1 with `getctag`, a first sync-collection, a multiget);
+  - a PUT at Contacts' own name;
+  - an update with If-Match;
+  - a delete and the sync that reports it;
+  - the me-card and a rename by PROPPATCH;
+  - a query;
+  - iOS's expand-property;
+  - the gate's refusals.
 - `packages/worker/test/workerd/dav-rpc.test.ts`: the Account's `dav` RPC beneath the routes.
 - `packages/dav/test` and `packages/vcard/test`: the parser, readers, writer and both vCard directions, with property tests.
 - The perf budgets: `CardDAV: PROPFIND Depth 1 of a 5k-card book` and `CardDAV: PUT of one card`, beside the RPC's own `dav:` flows.
