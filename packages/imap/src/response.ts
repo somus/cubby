@@ -109,8 +109,12 @@ const codeArguments = (code: ResponseCode): string => {
   return "";
 };
 
-/** Response text: generated, and still kept to printable US-ASCII. */
-const plainText = (text: string): string => text.replaceAll(/[^ -~]/gu, "?");
+/**
+ * Response text: generated, and still kept to printable US-ASCII. It never ends like a literal's
+ * `{size}`, which a client that looks for one at a line's end would read past.
+ */
+const plainText = (text: string): string =>
+  text.replaceAll(/[^ -~]/gu, "?").replace(/(?<=\{\d+)\}$/u, "?");
 
 /** Whether bytes may go out quoted; 8-bit only with UTF-8 enabled and for a string's own UTF-8. */
 const quotable = (bytes: Uint8Array, allow8bit: boolean): boolean => {
