@@ -8,12 +8,14 @@ simpler one first: deadlines with unknown outcomes for writes, without the accep
 ## Context
 
 A Durable Object RPC has no time limit while its caller stays connected. On staging on 2026-10-27 fresh Account
-objects ran no method at all for 2 to 4 minutes, and every call into them waited that long. Reads that wait on the
-Account's operation queue had no total deadline ([ADR 0013](0013-durable-object-placement.md) said 6 s, which
-held only for calls that nothing queues), and calls with effects had none. A JMAP request whose call failed became one
-HTTP 503 for the whole request, discarding other Accounts' results. Copies between Accounts awaited the source inside
-the target's queue, so a stalled source froze the target. The post-deploy sweep pinged one target at a time with no
-deadline.
+objects ran no method at all for 2 to 4 minutes, and every call into them waited that long.
+
+- Reads that wait on the Account's operation queue had no total deadline. [ADR 0013](0013-durable-object-placement.md)
+  said 6 s, which held only for calls that nothing queues.
+- Calls with effects had none.
+- A JMAP request whose call failed became one HTTP 503 for the whole request, discarding other Accounts' results.
+- Copies between Accounts awaited the source inside the target's queue, so a stalled source froze the target.
+- The post-deploy sweep pinged one target at a time with no deadline.
 
 The healthy calls set the floor. On staging from 2026-10-20 to 10-27, the longest healthy JMAP requests took 12.3 to
 15.6 s: one client's writes and the reads queued behind them. Only 20 of about 132,680 requests went past 15 s, all in
@@ -36,28 +38,33 @@ plus its bytes at 1 MB/s, about 34 s for a 25 MiB message.
 - **Inbound delivery** waits `DELIVERY_DEADLINE_MS`, 15 s, then takes the existing retry path under the same
   `deliveryId`. The Account checks the receipt again in the commit's transaction, so a late commit and its retry
   store the message once.
-- **JMAP answers per method** (RFC 8620 §3.6.2). A batch whose call failed without a refusal (a deadline, a lost
-  connection, a fault of the object) answers `serverUnavailable` for each read-only call and, in a batch with a write,
-  the unknown `serverFail` for each write. The rest of the request runs. The Account's later batches in the same
-  request are not sent, and answer `serverUnavailable` at once. A refusal with a status keeps its answer. Such a fault
-  is logged as `accountCallFailed` (fields `error`, `message`, `rpcAttempts`, `write`), no longer as the request's
-  `requestFailed` (`faultName`, `faultMessage`), so saved log queries need the new names.
-- **Lost objects.** When a call to an Account gives up while its first attempt has still not answered, the calling
-  isolate marks the object lost for 30 s, or until a call to it is answered. Its idempotent calls then get one
+- **JMAP answers per method** (RFC 8620 §3.6.2). A batch's call may fail without a refusal: a deadline, a lost
+  connection, a fault of the object.
+  - Such a batch answers `serverUnavailable` for each read-only call and, in a batch with a write, the unknown
+    `serverFail` for each write.
+  - The rest of the request runs.
+  - The Account's later batches in the same request are not sent, and answer `serverUnavailable` at once.
+  - A refusal with a status keeps its answer.
+  - Such a fault is logged as `accountCallFailed` (fields `error`, `message`, `rpcAttempts`, `write`), no longer as
+    the request's `requestFailed` (`faultName`, `faultMessage`), so saved log queries need the new names.
+- **Lost objects.** A call to an Account may give up while its first attempt has still not answered. The calling
+  isolate then marks the object lost for 30 s, or until a call to it is answered. Its idempotent calls then get one
   attempt, with no hedge and no retry, which spares a stalled object the duplicates. An object that answered late is
   only slow, as before, and gets no hedge. The Directory is never marked lost: every request needs that one object,
   and its hedges and retries are worth more than the duplicates they spare. A call past its deadline also gives the
   next call a fresh stub, as a failed call does.
-- **Copies between Accounts.** `readForCopy` and its card and event twins run outside the source's queue, so they
-  are bounded reads (6 s); one past it is `serverUnavailable` for the copy. The destroy of the originals
-  (`destroyForCopy` and its twins) is a write, given up after 40 s; the copy stands and its implicit /set answers the
-  originals `notDestroyed` with `serverFail`. A stalled source holds the target's queue for at most these deadlines
-  in turn: a read and then a destroy is 6 + 40 s, and a request with several copy calls waits for each.
+- **Copies between Accounts.**
+  - `readForCopy` and its card and event twins run outside the source's queue, so they are bounded reads (6 s); one
+    past it is `serverUnavailable` for the copy.
+  - The destroy of the originals (`destroyForCopy` and its twins) is a write, given up after 40 s; the copy stands
+    and its implicit /set answers the originals `notDestroyed` with `serverFail`.
+  - A stalled source holds the target's queue for at most these deadlines in turn. A read and then a destroy is
+    6 + 40 s, and a request with several copy calls waits for each.
 - **The post-deploy sweep** waits `PLACEMENT_DEADLINE_MS` (10 s) for each ping. A target past it fails into the
   existing retry set, and the pass goes on.
-- Calls with effects that the Directory, a Push hub or a job makes (settings pushes, erasure, moves, backups, hub
-  registration, share notices, outbound events) stay `once`, without a deadline: each loop retries its own, and
-  their idempotency in effect has not been reviewed call by call.
+- Calls with effects that the Directory, a Push hub or a job makes stay `once`, without a deadline. Each loop retries
+  its own, and their idempotency in effect has not been reviewed call by call. These calls are: settings pushes,
+  erasure, moves, backups, hub registration, share notices, outbound events.
 
 ## Consequences
 
@@ -75,15 +82,17 @@ plus its bytes at 1 MB/s, about 34 s for a 25 MiB message.
 
 ## Deferred: the accept handshake
 
-The other option was that every call carry a callback the object calls when the method starts, and that a write
-wait for the caller's yes before it leaves the queue. A call not accepted within 6 s would then be definitely not run,
+The other option was that every call carry a callback the object calls when the method starts. A write would wait
+for the caller's yes before it leaves the queue. A call not accepted within 6 s would then be definitely not run,
 safe to report as unavailable and to retry, writes included. The observed failure (an object that never runs the
 method) would get a fast, definite answer instead of an unknown one after 40 s.
 
-It is deferred until the deadlines show whether it is needed. It costs one extra message per call and a round trip on
-writes that reach an idle queue, adds code to the Account's queue, and depends on platform behaviour no document
-describes: whether a callback reaches a caller whose context has ended, and what a Durable Object does with an RPC
-whose caller left. These need a platform probe first.
+It is deferred until the deadlines show whether it is needed.
+
+- It costs one extra message per call and a round trip on writes that reach an idle queue.
+- It adds code to the Account's queue.
+- It depends on platform behaviour no document describes: whether a callback reaches a caller whose context has
+  ended, and what a Durable Object does with an RPC whose caller left. These need a platform probe first.
 
 Deploying it later has a skew to handle. During a deploy an old Account object can receive a call from a new edge,
 and a JavaScript method ignores a trailing argument it does not declare. An old object would run the write without

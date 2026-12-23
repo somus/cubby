@@ -9,20 +9,22 @@ when a deleted object may still disappear.
 ## Context
 
 The blob delete job deleted a message object while the Account's operation queue held every reference change, so no
-Email could take the hash between the check and the delete. Once an R2 call has a deadline, that no longer holds: a
-delete the Account stopped waiting for may still be applied by R2 later, after a delivery, an SMTP submit or an
-import of the same bytes took the hash again and put the object back. That Email would then have no bytes. On
-2026-10-25 R2 calls stalled for up to about 100 minutes without answering. A restarted instance does not stop a
+Email could take the hash between the check and the delete. Once an R2 call has a deadline, that no longer holds. A
+delete the Account stopped waiting for may still be applied by R2 later. By then a delivery, an SMTP submit or an
+import of the same bytes may have taken the hash again and put the object back. That Email would then have no bytes.
+
+On 2026-10-25 R2 calls stalled for up to about 100 minutes without answering. A restarted instance does not stop a
 request the old one sent, so nothing kept in memory can rule it out.
 
 ## Decision
 
-- A delete that fails or times out leaves the rows (as before) and is **in doubt**: in the same run, in SQLite, the
+- A delete that fails or times out leaves the rows (as before) and is **in doubt**. In the same run, in SQLite, the
   hash's `do_deleted_blobs` mark is renewed to now and a `blob verify` job for the hash is armed (re-armed if one
   exists).
-- The renewed mark makes every revival within the day put the bytes again (`repairBlob` for a delivery or a submit)
-  or refuse to count a prepared put (`revivedDeleted` for an import).
-- `blob verify` checks at 15 minutes and at 2 hours, past the longest stall seen: when an Email or a job needs the
+- The renewed mark makes every revival within the day do one of two things:
+  - put the bytes again (`repairBlob` for a delivery or a submit);
+  - refuse to count a prepared put (`revivedDeleted` for an import).
+- `blob verify` checks at 15 minutes and at 2 hours, past the longest stall seen. When an Email or a job needs the
   hash and R2 has no object, it puts the replica's copy back (`blobVerify` `restored`). With no copy it raises the
   alert `blobBytesMissing` (`blobVerify` `missing`); [its runbook](../ops/blob-bytes-missing.md).
 
