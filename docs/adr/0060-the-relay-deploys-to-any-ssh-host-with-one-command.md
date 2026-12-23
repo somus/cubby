@@ -6,13 +6,23 @@ Decided 2026-12-01 by the owner.
 
 ## Context
 
-The relay of ADR 0058 needs inbound TCP on 993 and 465 at a stable public IPv4, a process that stays up for hours
-(IMAP IDLE; nothing may scale to zero), somewhere to keep its certificates and `routes.json`, and preferably a place
-near the Workers' `weur` placement. Setting it up was steps 3 and 4 of `docs/ops/go-live.md` by hand: build
-`relay.js`, write `routes.json` and `certbot.env` with mode 600 without echoing secrets, run `compose.yaml` under
-a deployment tool, and restart both containers after any change. The owner asked for something close to one click,
-and whether a free host exists. The owner keeps their relay on an existing VPS under a deployment tool, so the
-question is what other Operators, and a later move of the owner's own relay, should get.
+The relay of ADR 0058 needs:
+
+- inbound TCP on 993 and 465 at a stable public IPv4;
+- a process that stays up for hours (IMAP IDLE; nothing may scale to zero);
+- somewhere to keep its certificates and `routes.json`;
+- preferably, a place near the Workers' `weur` placement.
+
+Setting it up was steps 3 and 4 of `docs/ops/go-live.md` by hand:
+
+1. build `relay.js`;
+2. write `routes.json` and `certbot.env` with mode 600 without echoing secrets;
+3. run `compose.yaml` under a deployment tool;
+4. restart both containers after any change.
+
+The owner asked for something close to one click, and whether a free host exists. The owner keeps their relay on an
+existing VPS under a deployment tool. So the question is what other Operators, and a later move of the owner's own
+relay, should get.
 
 Hosts checked against those needs, from each provider's own pages, read 2026-12-01:
 
@@ -36,44 +46,56 @@ choose from.
 ## Decision
 
 - **`cubby relay deploy --ssh <user@host>` deploys the relay to any host that runs Docker with Compose**, from a
-  checkout. It builds `relay.js` from `packages/relay`, merges the route given by `--mail-host`, `--bridge-url` and
-  `--bridge-secret-command` or `--bridge-secret-env` into the host's `routes.json`, writes `certbot.env` from
-  `--dns-token-command` or `--dns-token-env` (required only when the host has none), uploads `compose.yaml`, an `.env`
-  naming `RELAY_DIR`, `relay.js` and the two secret files (mode 600) into `--dir` (default `cubby-relay` in the login's
-  home), runs `docker compose up -d`, waits up to 5 minutes for each mail host's certificate, probes 993 and 465 on
-  each mail host by name with a verified TLS handshake, and prints a row per host. It exits 1 when a certificate is
-  missing or a probe fails.
-- **Secrets are sourced as a profile's token is**: a command whose trimmed stdout is the secret (a Keychain lookup),
-  run with no input and a 30 s timeout, or an environment variable. They travel only on ssh's standard input, never in
-  an argument, a script or the output.
+  checkout. The command:
+  1. builds `relay.js` from `packages/relay`;
+  2. merges the route given by `--mail-host`, `--bridge-url` and `--bridge-secret-command` or `--bridge-secret-env`
+     into the host's `routes.json`;
+  3. writes `certbot.env` from `--dns-token-command` or `--dns-token-env` (required only when the host has none);
+  4. uploads `compose.yaml`, an `.env` naming `RELAY_DIR`, `relay.js` and the two secret files (mode 600) into `--dir`
+     (default `cubby-relay` in the login's home);
+  5. runs `docker compose up -d`;
+  6. waits up to 5 minutes for each mail host's certificate;
+  7. probes 993 and 465 on each mail host by name with a verified TLS handshake;
+  8. prints a row per host.
+
+  It exits 1 when a certificate is missing or a probe fails.
+- **Secrets are sourced as a profile's token is**, from one of:
+  - a command whose trimmed stdout is the secret (a Keychain lookup), run with no input and a 30 s timeout;
+  - an environment variable.
+
+  They travel only on ssh's standard input, never in an argument, a script or the output.
 - **The host's `routes.json` is the record of routes.** The command reads it over SSH and replaces only the named
-  host's entry, so a second deployment's route is one more run, and the deployer need not hold the other
-  deployment's secret.
-- **One deploy at a time, and no half-written file.** The read, merge and write of `routes.json` and the Compose start
-  run under `flock` on a lock file in the relay directory, held by an ssh session whose end (normal or not) releases
-  it; a second deploy meanwhile fails at once and names the lock. Each deploy's temporary files carry its own name.
-  Every upload is checked on the host against the length and SHA-256 the CLI sent with the script before it replaces
-  anything, since `cat` takes an ssh cut off mid-file for the end of it.
+  host's entry. So a second deployment's route is one more run, and the deployer need not hold the other deployment's
+  secret.
+- **One deploy at a time, and no half-written file.**
+  - The read, merge and write of `routes.json` and the Compose start run under `flock` on a lock file in the relay
+    directory. An ssh session holds the lock, and its end (normal or not) releases it. A second deploy meanwhile fails
+    at once and names the lock.
+  - Each deploy's temporary files carry its own name.
+  - Every upload is checked on the host against the length and SHA-256 the CLI sent with the script, before it
+    replaces anything. The reason: `cat` takes an ssh cut off mid-file for the end of it.
 - **Idempotent.** A file whose bytes are unchanged is not replaced. Only when one changed are the containers recreated
-  (`--force-recreate`), because the relay and certbot read their files when they start and a replaced bind-mounted
-  file reaches a container only when it is created again. The certificates live in the Compose volume, which
-  recreation keeps.
+  (`--force-recreate`). The reason is that the relay and certbot read their files when they start, and a replaced
+  bind-mounted file reaches a container only when it is created again. The certificates live in the Compose volume,
+  which recreation keeps.
 - **The seam is the shell.** All remote work is a POSIX script run through `ssh -T <target> sh -c '<script>'`, either
-  to its end or held open (the lock), so the tests replace the host with a fake and `spawn` with a fake child, and the
+  to its end or held open (the lock). So the tests replace the host with a fake and `spawn` with a fake child, and the
   host needs nothing but ssh, sh, Docker, `flock` and `sha256sum`.
 - **Options, not one host.** The project documents every host that fits, with its cost and catches, and leaves the
   choice to each Operator (`docs/ops/relay-hosting.md`); the command is the common part.
 - **No provider target now.** A `--fly` target or an Oracle deploy button is not built: neither is clearly free and
-  viable. Oracle's button would carry a Terraform zip that makes the VM, opens 993 and 465 and installs Docker via
-  cloud-init, after which this command deploys to it over SSH; it is worth building once Operators want it despite the
-  reclamation risk, or once Pay As You Go is confirmed to end it. A Fly target would need relay and certbot in one image with
-  a volume for `/etc/letsencrypt`, and the bridge secrets as Fly secrets instead of `routes.json`.
+  viable.
+  - Oracle's button would carry a Terraform zip that makes the VM, opens 993 and 465 and installs Docker via
+    cloud-init. After that, this command deploys to it over SSH. The button is worth building once Operators want it
+    despite the reclamation risk, or once Pay As You Go is confirmed to end it.
+  - A Fly target would need relay and certbot in one image with a volume for `/etc/letsencrypt`, and the bridge
+    secrets as Fly secrets instead of `routes.json`.
 
 ## Consequences
 
-- The owner's relay stays on their VPS as a deployment tool's compose app, updated by hand (go-live.md, step 4). The command
-  serves other Operators, and the owner's relay if it ever moves to a host of its own; it is not pointed at a host
-  where another Compose project holds 993 and 465.
+- The owner's relay stays on their VPS as a deployment tool's compose app, updated by hand (go-live.md, step 4). The
+  command serves other Operators, and the owner's relay if it ever moves to a host of its own. It is not pointed at a
+  host where another Compose project holds 993 and 465.
 - A host for the command needs `flock` and `sha256sum` besides Docker, which every mainstream Linux has.
 - Each deploy that changes a file closes every open IMAP and SMTP session, as restarting the container by hand did;
   clients reconnect. Deploy at a quiet hour.
