@@ -2,7 +2,11 @@
 
 Status: Accepted
 
-A small Durable Object per User holds every push connection and Web Push subscription and registers as a subscriber with each Account DO the User can reach; Account DOs post a StateChange to registered hubs after every commit. We chose this over holding sockets in the Account DO because a JMAP client opens one stream for all its Accounts, so fan-in has to happen somewhere, and putting it in the User's hub keeps the mail store free of socket handling, Web Push crypto and any knowledge of Users beyond subscriber ids. The hub also runs the JMAP dispatcher for RFC 8887 request frames, so our client needs one connection for everything. The cost is one more DO class and a subscriber table and post-commit hook in every Account DO.
+A small Durable Object per User holds every push connection and Web Push subscription. It registers as a subscriber with each Account DO the User can reach, and Account DOs post a StateChange to registered hubs after every commit.
+
+We chose this over holding sockets in the Account DO because a JMAP client opens one stream for all its Accounts, so fan-in has to happen somewhere. Putting it in the User's hub keeps the mail store free of socket handling, Web Push crypto and any knowledge of Users beyond subscriber ids.
+
+The hub also runs the JMAP dispatcher for RFC 8887 request frames, so our client needs one connection for everything. The cost is one more DO class and a subscriber table and post-commit hook in every Account DO.
 
 ## Consequences
 
@@ -11,6 +15,11 @@ A small Durable Object per User holds every push connection and Web Push subscri
 
 ## Platform facts
 
-- Hibernation limits (Cloudflare docs, read 2026-10-13): 10 tags of at most 256 characters per socket, a 16 KiB `serializeAttachment`, received messages up to 32 MiB, 32,768 sockets per object, `setWebSocketAutoResponse` strings up to 2,048 characters.
+- Hibernation limits (Cloudflare docs, read 2026-10-13):
+  - 10 tags of at most 256 characters per socket
+  - a 16 KiB `serializeAttachment`
+  - received messages up to 32 MiB
+  - 32,768 sockets per object
+  - `setWebSocketAutoResponse` strings up to 2,048 characters
 - No limit is documented for sent WebSocket messages (checked 2026-10-14); workerd sent a 40 MiB frame locally. A send that threw after a Request's writes committed would answer an internal-failure `RequestError`, and a client retrying could repeat the writes; this is not handled further.
 - Web Push fan-out from one invocation is bounded by 50 subrequests on Free and 6 connections waiting on headers at once, hence at most 16 subscriptions per User.
