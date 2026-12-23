@@ -2,7 +2,17 @@
 
 Status: Partly superseded by ADR 0011
 
-Each Account's SQLite store writes the FTS5 index (subject, addresses, decoded text body capped at 256 KB) and the full header block in the same transaction that records a delivered Email, rather than lazily or by re-reading R2, because every later read of headers or search must be answerable without a network hop and the 10 GB object budget is for metadata only. In exchange, change and tombstone history is bounded to 30 days or 100k rows (Tombstones on a 100k-row cap of their own since [ADR 0020](0020-imap-object-ids-threadid-and-tombstone-retention.md)), after which clients resync, and changing the indexed fields later needs a rebuild over R2, which no job does yet.
+Each Account's SQLite store writes two things in the same transaction that records a delivered Email, rather than lazily or by re-reading R2:
+
+- the FTS5 index: subject, addresses, and the decoded text body capped at 256 KB
+- the full header block
+
+That is because every later read of headers or search must be answerable without a network hop, and the 10 GB object budget is for metadata only.
+
+In exchange:
+
+- Change and tombstone history is bounded to 30 days or 100k rows, after which clients resync. Tombstones are on a 100k-row cap of their own since [ADR 0020](0020-imap-object-ids-threadid-and-tombstone-retention.md).
+- Changing the indexed fields later needs a rebuild over R2, which no job does yet.
 
 ## Consequences
 

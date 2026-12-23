@@ -2,7 +2,11 @@
 
 Status: Accepted
 
-Submissions are not sent inside the JMAP request: the Account DO stores the final MIME, enqueues a send job, and the job calls the `send_email` binding once per envelope recipient, retrying retryable codes with backoff and recording status per recipient. We send one raw message per recipient because the binding takes a single envelope recipient and that gives Bcc privacy and per-recipient status for free. We keep our own Message-ID on the stored Email even though Cloudflare may replace it on the wire, and instead map the provider's id into the threading table, because JMAP Emails are immutable and rewriting the Sent copy would change the client's Email id under it. A delayed job also gives an undo window at no extra cost.
+Submissions are not sent inside the JMAP request. The Account DO stores the final MIME and enqueues a send job. The job calls the `send_email` binding once per envelope recipient, retrying retryable codes with backoff and recording status per recipient.
+
+We send one raw message per recipient because the binding takes a single envelope recipient and that gives Bcc privacy and per-recipient status for free.
+
+We keep our own Message-ID on the stored Email even though Cloudflare may replace it on the wire, and instead map the provider's id into the threading table. JMAP Emails are immutable, and rewriting the Sent copy would change the client's Email id under it. A delayed job also gives an undo window at no extra cost.
 
 ## Consequences
 

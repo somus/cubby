@@ -6,12 +6,34 @@ Cubby is MIT-licensed and meant to be deployed by any Operator, so every depende
 
 ## Decision
 
-- Used: `postal-mime` (address parsing only; MIME is parsed in-house), `imapflow` (pull import, [ADR 0016](0016-import-bounds.md)), `hono`, `jose` (Access JWTs), `zod`, `tldts`, `fflate` (tests only: backups are compressed by the runtime's `CompressionStream` since ADR 0050), `citty` (CLI), `@modelcontextprotocol/sdk` (the CLI's MCP server, ADR 0055), `html-to-text`, `better-result` ([ADR 0010](0010-result-type-at-boundaries-no-effect.md)), and `vitest` with the Workers pool. Versions live in the root `package.json` catalog.
-- Written in-house: JMAP core, the Sieve interpreter, Web Push crypto, the naive Bayes classifier, a confusables table generated from Unicode data, MIME scanning and assembly, the CLI's mbox and Maildir export, and the SQL helper and migrations.
+- Used (versions live in the root `package.json` catalog):
+  - `postal-mime`: address parsing only; MIME is parsed in-house
+  - `imapflow`: pull import ([ADR 0016](0016-import-bounds.md))
+  - `hono`
+  - `jose`: Access JWTs
+  - `zod`
+  - `tldts`
+  - `fflate`: tests only, as backups are compressed by the runtime's `CompressionStream` since ADR 0050
+  - `citty`: CLI
+  - `@modelcontextprotocol/sdk`: the CLI's MCP server (ADR 0055)
+  - `html-to-text`
+  - `better-result` ([ADR 0010](0010-result-type-at-boundaries-no-effect.md))
+  - `vitest` with the Workers pool
+- Written in-house:
+  - JMAP core
+  - the Sieve interpreter
+  - Web Push crypto
+  - the naive Bayes classifier
+  - a confusables table generated from Unicode data
+  - MIME scanning and assembly
+  - the CLI's mbox and Maildir export
+  - the SQL helper and migrations
 - Not used: Effect, ORMs, `neverthrow`, `@ladjs/naivebayes`, `confusables` and `email-addresses`.
-- Sieve is in-house because no JavaScript or TypeScript package parses and runs RFC 5228 Sieve against a message, and the one mature interpreter, Stalwart's `sieve-rs` (Rust, runs as WASM), is AGPL-3.0-only (npm and crates.io searched 2026-10-13).
+- Sieve is in-house for two reasons (npm and crates.io searched 2026-10-13):
+  - No JavaScript or TypeScript package parses and runs RFC 5228 Sieve against a message.
+  - The one mature interpreter, Stalwart's `sieve-rs` (Rust, runs as WASM), is AGPL-3.0-only.
 - No pre-trained spam model and no corpus is shipped or committed. TREC 2005 to 2007 permits research use only and forbids publishing "any material portion", which a Bayes token table would; Enron-Spam and the SpamAssassin public corpus carry no licence. Each Account's model starts empty and learns from its own Junk moves.
-- No reputation feed is on by default. Spamhaus DQS is free only for non-commercial small organisations under 100,000 queries a day, so each Operator registers their own key and Cubby never ships or proxies one; AbuseIPDB's free plan, Google Safe Browsing and the Spamhaus Intelligence API free tier are non-commercial or evaluation-only (terms read 2026-10-13).
+- No reputation feed is on by default (terms read 2026-10-13). Spamhaus DQS is free only for non-commercial small organisations under 100,000 queries a day, so each Operator registers their own key and Cubby never ships or proxies one. AbuseIPDB's free plan, Google Safe Browsing and the Spamhaus Intelligence API free tier are non-commercial or evaluation-only.
 
 ## Consequences
 
