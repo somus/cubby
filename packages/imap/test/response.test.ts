@@ -181,6 +181,16 @@ describe("status responses and codes", () => {
     expect(text(w)).toBe("a NO bad??* BYE x\r\n+ Ready??\r\n");
   });
 
+  it("never ends response text like a literal's size", () => {
+    const w = new ResponseWriter();
+    statusResponse(w, null, "NO", null, "No such mailbox {5}");
+    statusResponse(w, "a", "OK", null, "{5} done");
+    continuation(w, "{0}");
+    expect(text(w)).toBe(
+      "* NO No such mailbox {5?\r\na OK {5} done\r\n+ {0?\r\n"
+    );
+  });
+
   it("writes an empty challenge as a bare `+ `, as AUTHENTICATE PLAIN needs", () => {
     const w = new ResponseWriter();
     continuation(w, "");
