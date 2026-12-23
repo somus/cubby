@@ -1,16 +1,18 @@
 # Where Cubby's SMTP submission departs from the RFCs, and why conformance checks fail
 
-Part 1 lists the extensions Cubby's submission server offers and every place where it departs from an SMTP RFC,
-narrows it, extends it or picks one reading of it, with the reason. Part 2 says how the `smtp` conformance suite is
-judged; the reason for each failing check is in its pinned table, `packages/conformance/expected/smtp.json`. Update an
-item here in the same commit as a change to the behaviour it describes.
+Part 1 lists the extensions Cubby's submission server offers. It also lists every place where the server departs from an
+SMTP RFC, narrows it, extends it or picks one reading of it, with the reason. Part 2 says how the `smtp` conformance
+suite is judged; the reason for each failing check is in its pinned table, `packages/conformance/expected/smtp.json`.
+Update an item here in the same commit as a change to the behaviour it describes.
 
-This document describes the code. The decisions behind it are [ADR 0036](adr/0036-smtp-submission-runs-in-the-worker-holding-the-socket.md)
-(the session, the envelope sender, the wire format) and [ADR 0037](adr/0037-smtp-outcomes-are-dsns-filed-in-the-sending-account.md)
-(what 250 means, DSNs, retention). RFC quotes are from the rfc-editor.org text, read 2026-10-25. SMTP submission is off
-by default (`smtp.enabled`, [docs/ops/imap.md](ops/imap.md)) and reaches the public internet through the TLS relay
-([ADR 0058](adr/0058-public-imap-and-smtp-reach-the-worker-through-a-tls-relay.md), [docs/ops/go-live.md](ops/go-live.md))
-or, for an Operator with Spectrum Enterprise, through Spectrum
+This document describes the code. The decisions behind it are
+[ADR 0036](adr/0036-smtp-submission-runs-in-the-worker-holding-the-socket.md) (the session, the envelope sender, the
+wire format) and [ADR 0037](adr/0037-smtp-outcomes-are-dsns-filed-in-the-sending-account.md) (what 250 means, DSNs,
+retention). RFC quotes are from the rfc-editor.org text, read 2026-10-25.
+
+SMTP submission is off by default (`smtp.enabled`, [docs/ops/imap.md](ops/imap.md)). It reaches the public internet
+through the TLS relay ([ADR 0058](adr/0058-public-imap-and-smtp-reach-the-worker-through-a-tls-relay.md),
+[docs/ops/go-live.md](ops/go-live.md)) or, for an Operator with Spectrum Enterprise, through Spectrum
 ([ADR 0064](adr/0064-public-imap-and-smtp-may-reach-the-worker-through-spectrum-enterprise.md)).
 
 Kinds used below, as in [docs/jmap-conformance.md](jmap-conformance.md):
@@ -80,7 +82,7 @@ The 220 greeting and EHLO's first line name `mail.host`, the host clients dial, 
 - RFC 8314 §3.3 asks MSPs to offer both ports "for this transition period", and §4 says they "SHOULD also, in the near
   term" offer STARTTLS on 587.
 - Cubby: submission is implicit TLS on 465. No listener exists on 587 or 25, and STARTTLS is `502 5.5.1`.
-- Why: the relay ends TLS before the first byte reaches the bridge and the Workers runtime has no server-side TLS, so
+- Why: the relay ends TLS before the first byte reaches the bridge, and the Workers runtime has no server-side TLS. So
   an in-protocol upgrade would need the relay to speak SMTP up to STARTTLS (ADR 0036, ADR 0058). Cloudflare's own Email
   Service SMTP endpoint makes the same choice.
 - Effect on clients: every desktop and mobile client in the checklists handles 465. A device that speaks only STARTTLS
@@ -91,8 +93,8 @@ The 220 greeting and EHLO's first line name `mail.host`, the host clients dial, 
 - RFC 8996 §2 and §3: implementations "MUST NOT negotiate" TLS 1.0 or 1.1; RFC 8314 §4.1 deprecates submission over
   TLS before 1.1.
 - Cubby: the relay (Bun's TLS server, Bun 1.4.4) accepts TLS 1.2 and 1.3 and answers a 1.0 or 1.1 ClientHello with a
-  `protocol_version` alert (measured on a test deployment's mail host, ports 465 and 993, 2026-11-27). It is shared
-  with IMAP on 993, and the local bridge is the same relay. Behind Spectrum Enterprise
+  `protocol_version` alert. That was measured on a test deployment's mail host, ports 465 and 993, 2026-11-27. The relay
+  is shared with IMAP on 993, and the local bridge is the same relay. Behind Spectrum Enterprise
   ([docs/ops/spectrum.md](ops/spectrum.md)) the floor is Spectrum's for TCP applications, TLS 1.1, which cannot be
   raised (Cloudflare's Spectrum configuration options, read 2026-12-03; not measured).
 - Effect on clients: every client in the checklists negotiates 1.2 or 1.3; a device that speaks only TLS 1.0 or 1.1
@@ -119,8 +121,8 @@ The 220 greeting and EHLO's first line name `mail.host`, the host clients dial, 
 
 - RFC 5321 §4.1.1.4: the end of mail data is `CRLF . CRLF`.
 - Cubby: only `CRLF . CRLF` ends the data. A `.` line that starts or ends with a bare LF (`LF . LF`, `CRLF . LF`,
-  `LF . CRLF`) neither ends it nor is un-stuffed into an empty line: the message is refused with `554 5.6.0 Message has
-  a lone dot beside a bare LF` at the real end, so nothing smuggled after it runs as a command.
+  `LF . CRLF`) neither ends it nor is un-stuffed into an empty line. The message is refused with
+  `554 5.6.0 Message has a lone dot beside a bare LF` at the real end, so nothing smuggled after it runs as a command.
 - Why: SMTP smuggling (2023). Normalising the shape would hand the next hop an ambiguous message; no real client sends it.
 
 ### P6. Lenient path syntax
@@ -142,12 +144,15 @@ The 220 greeting and EHLO's first line name `mail.host`, the host clients dial, 
 
 - RFC 5321 §4.5.3.1.8: "The minimum total number of recipients that MUST be buffered is 100 recipients. Rejection of
   messages (for excessive recipients) with fewer than 100 RCPT commands is a violation of this specification."
-- Cubby: at most 50 recipients per message; the 51st is `452 4.5.3`, which tells the client to send the rest in another
-  transaction (§4.5.3.1.10). Command lines may be 2 KiB (AUTH and SASL responses 12 KiB, RFC 4954 §4), above the 512
-  octets §4.5.3.1.4 sets as the minimum; DATA lines up to 64 KiB, above the 1,000 of §4.5.3.1.6. A session takes 100
-  transactions and 10 refused MAILs, and times out after 60 s before AUTH, 5 minutes idle, 10 minutes in DATA and 30
-  minutes in all (`421 4.4.2` or `421 4.7.0`); RFC 6409 §5.3 lets an MSA apply shorter timeouts than RFC 5321
-  §4.5.3.2.
+- Cubby:
+  - At most 50 recipients per message; the 51st is `452 4.5.3`, which tells the client to send the rest in another
+    transaction (§4.5.3.1.10).
+  - Command lines may be 2 KiB (AUTH and SASL responses 12 KiB, RFC 4954 §4), above the 512 octets §4.5.3.1.4 sets as
+    the minimum.
+  - DATA lines may be up to 64 KiB, above the 1,000 of §4.5.3.1.6.
+  - A session takes 100 transactions and 10 refused MAILs.
+  - A session times out after 60 s before AUTH, 5 minutes idle, 10 minutes in DATA and 30 minutes in all (`421 4.4.2` or
+    `421 4.7.0`). RFC 6409 §5.3 lets an MSA apply shorter timeouts than RFC 5321 §4.5.3.2.
 - Why: 50 is Email Sending's per-message limit and the store's (`submissionShape`). The recipient budgets of
   ADR 0022 apply too: past the day's or the minute's, RCPT is `451 4.7.0`, so no message is uploaded only to be refused.
 - Conformance: `transcript/rfc5321-100-recipients` fails, pinned (d).
@@ -157,16 +162,19 @@ The 220 greeting and EHLO's first line name `mail.host`, the host clients dial, 
 ### A1. AUTH only over TLS, only with an app password
 
 - RFC 6409 §4.3: the MSA "MUST, by default, issue an error response to the MAIL command if the session has not been
-  authenticated"; §6.4 lets it accept less for mail to postmaster. RFC 4954 §6 names `538 5.7.11` for a mechanism that
-  needs encryption.
-- Cubby: MAIL before AUTH is `530 5.7.0`, `MAIL FROM:<>` included, with no postmaster exception. AUTH is advertised
-  and accepted only when the connection is TLS (always, on the production listener); otherwise it is `538 5.7.11`.
-  PLAIN (with or without an initial response) and LOGIN take an app password ([ADR 0006](adr/0006-human-login-through-cloudflare-access.md))
-  and one of the User's Personal Account Addresses as the username; an authzid other than the username is `535 5.7.8`,
-  a Shared Account's label included, though IMAP accepts it
-  ([ADR 0071](adr/0071-an-imap-login-may-act-as-a-shared-account.md)): SMTP needs none, as the address sent from picks
-  the Account (A3, E1).
-  No CRAM-MD5 or SCRAM (app passwords are stored hashed), no OAUTHBEARER.
+  authenticated". Its §6.4 lets it accept less for mail to postmaster.
+- RFC 4954 §6 names `538 5.7.11` for a mechanism that needs encryption.
+- Cubby:
+  - MAIL before AUTH is `530 5.7.0`, `MAIL FROM:<>` included, with no postmaster exception.
+  - AUTH is advertised and accepted only when the connection is TLS (always, on the production listener); otherwise it
+    is `538 5.7.11`.
+  - PLAIN (with or without an initial response) and LOGIN take an app password
+    ([ADR 0006](adr/0006-human-login-through-cloudflare-access.md)) and one of the User's Personal Account Addresses as
+    the username.
+  - An authzid other than the username is `535 5.7.8`, a Shared Account's label included, though IMAP accepts it
+    ([ADR 0071](adr/0071-an-imap-login-may-act-as-a-shared-account.md)). SMTP needs none, as the address sent from picks
+    the Account (A3, E1).
+  - No CRAM-MD5 or SCRAM (app passwords are stored hashed), no OAUTHBEARER.
 - Why: no open relay by construction (ADR 0036).
 
 ### A2. Three failed AUTHs end the session
@@ -176,20 +184,22 @@ The 220 greeting and EHLO's first line name `mail.host`, the host clients dial, 
 
 ### A3. A scoped app password sends only where its scope leaves a writer
 
-- Cubby: AUTH accepts any app password, scoped or not ([ADR 0056](adr/0056-app-passwords-carry-a-fixed-scope.md)).
-  MAIL FROM and each RCPT's sending check take the Account of the address and need a member or admin Role there as
-  the scope leaves it, the owner's implicit admin Grant included: a password whose Accounts do not include the
-  sender's is `550 5.7.1 Not authorised to send as this address`, as a reader Grant is. So a password scoped to one
-  Shared Account alone, the one an IMAP client uses to log in as that Account
-  ([ADR 0072](adr/0072-an-app-password-scoped-to-one-shared-account-logs-in-as-it.md)), sends as its addresses and no
-  other, the Sent copy filed there (E5). A read-only password, or one
-  restricted to named Permissions ([ADR 0065](adr/0065-app-passwords-may-be-restricted-to-named-permissions.md))
-  without `mail:send`, is `550 5.7.1 This app password may not send mail` at every MAIL, `<>` included, before its
-  address is resolved, so the answer tells nothing of which addresses exist; the Account checks it again. With
-  `mail:send`, the Role decides as for any password. A DSN is the server's own write and needs no other Permission.
-  A password holding `mail:send` alone, the one set without `read`, sends here exactly as one that also holds
-  `read`; SMTP submission, here or over HTTP (H1), is the only thing it reaches, every other route refusing it at
-  login.
+- Cubby:
+  - AUTH accepts any app password, scoped or not ([ADR 0056](adr/0056-app-passwords-carry-a-fixed-scope.md)).
+  - MAIL FROM and each RCPT's sending check take the Account of the address. They need a member or admin Role there as
+    the scope leaves it, the owner's implicit admin Grant included. A password whose Accounts do not include the
+    sender's is `550 5.7.1 Not authorised to send as this address`, as a reader Grant is.
+  - So a password scoped to one Shared Account alone sends as its addresses and no other, the Sent copy filed there
+    (E5). That is the password an IMAP client uses to log in as that Account
+    ([ADR 0072](adr/0072-an-app-password-scoped-to-one-shared-account-logs-in-as-it.md)).
+  - A read-only password, or one restricted to named Permissions
+    ([ADR 0065](adr/0065-app-passwords-may-be-restricted-to-named-permissions.md)) without `mail:send`, is
+    `550 5.7.1 This app password may not send mail` at every MAIL, `<>` included. That answer comes before its address
+    is resolved, so it tells nothing of which addresses exist; the Account checks it again.
+  - With `mail:send`, the Role decides as for any password.
+  - A DSN is the server's own write and needs no other Permission.
+  - A password holding `mail:send` alone, the one set without `read`, sends here exactly as one that also holds `read`.
+    SMTP submission, here or over HTTP (H1), is the only thing it reaches, every other route refusing it at login.
 - Why: one rule for every protocol; a read-only credential has nothing to submit.
 
 ## Envelope and message
@@ -197,10 +207,10 @@ The 220 greeting and EHLO's first line name `mail.host`, the host clients dial, 
 ### E1. The From Identity is the envelope sender
 
 - RFC 6409 §6.1 lets the MSA enforce submission rights on the envelope and the header.
-- Cubby: MAIL FROM need only be an Address of an Account where the User is member or admin (else `550 5.7.1`), or
-  `<>`. At the end of DATA, From must hold exactly one mailbox matching an Identity of such an Account (itself or a
-  `+tag`), and Sender and Resent-* the same Identity (else `550 5.7.1`). The envelope sender handed to Email Sending is
-  that Identity's address, whatever MAIL FROM was; the client's MAIL FROM is logged, not stored.
+- Cubby: MAIL FROM need only be an Address of an Account where the User is member or admin (else `550 5.7.1`), or `<>`.
+  At the end of DATA, From must hold exactly one mailbox matching an Identity of such an Account (itself or a `+tag`).
+  Sender and Resent-* must hold the same Identity. Otherwise the answer is `550 5.7.1`. The envelope sender handed to
+  Email Sending is that Identity's address, whatever MAIL FROM was; the client's MAIL FROM is logged, not stored.
 - Why: DKIM signs and DMARC aligns on From's Domain, and From's Domain is the one checked and charged (ADR 0036). It
   lets msmtp and others send the login address as MAIL FROM and a Shared Account's alias as From.
 - Conformance: `flow/envelope-from-identity` (MAIL FROM a `+tag`, From the Address; the dev send stub refuses a send
@@ -217,45 +227,47 @@ The 220 greeting and EHLO's first line name `mail.host`, the host clients dial, 
 ### E3. Recipients see the provider's Message-ID
 
 - RFC 6409 §8.3: the MSA SHOULD add a Message-ID when absent. Cubby does, on From's Domain, and keeps the client's.
-- Email Sending replaces the Message-ID on the wire (ADR 0009), so a recipient's reply cites the provider's id, and a
-  third party following the chain from the client's own Message-ID, for instance in a Cc'd copy of the Sent message,
-  does not find it. Rewriting `In-Reply-To` and `References` on outgoing mail is a later fix that applies to JMAP
-  sends too.
-- Cubby's own side does thread such a reply: the provider's id is linked to the Thread of the
-  Sent copy the client stores (IMAP APPEND, Email/set create or Email/import) through the Submission's stored
-  Message-ID (`submissions.messageId`), whether the copy arrives before or after the provider accepts. A copy whose
-  Message-ID differs from the one submitted, a message submitted without one (the id Cubby adds is not in the
-  client's copy), or a copy stored after the Submission's 7-day retention links nothing, and the reply threads as a
-  message with no known reference does (docs/jmap-conformance.md, Q1).
+- Email Sending replaces the Message-ID on the wire (ADR 0009), so a recipient's reply cites the provider's id. A third
+  party following the chain from the client's own Message-ID, for instance in a Cc'd copy of the Sent message, does not
+  find it. Rewriting `In-Reply-To` and `References` on outgoing mail is a later fix that applies to JMAP sends too.
+- Cubby's own side does thread such a reply. The provider's id is linked to the Thread of the Sent copy the client
+  stores (IMAP APPEND, Email/set create or Email/import). The link goes through the Submission's stored Message-ID
+  (`submissions.messageId`), whether the copy arrives before or after the provider accepts.
+- Three cases link nothing, and the reply then threads as a message with no known reference does
+  (docs/jmap-conformance.md, Q1):
+  - a copy whose Message-ID differs from the one submitted;
+  - a message submitted without one (the id Cubby adds is not in the client's copy);
+  - a copy stored after the Submission's 7-day retention.
 
 ### E4. A retried message is answered with the first Submission
 
 - RFC 5321 §6.1 accepts that a lost 250 can make a client send a message twice.
-- Cubby: the same MAIL FROM, recipients and uploaded bytes for the same Account inside 15 minutes are answered
-  `250 2.0.0 Ok: queued as <id>` with the first Submission's id, and sent once. A message without its own Message-ID is
+- Cubby: the same MAIL FROM, recipients and uploaded bytes for the same Account inside 15 minutes are sent once. They
+  are answered `250 2.0.0 Ok: queued as <id>` with the first Submission's id. A message without its own Message-ID is
   only deduplicated inside its session, so a script sending the same body twice still sends twice.
 - Conformance: `flow/duplicate-retry`.
 
 ### E5. A Sent copy only for a Shared Account
 
 - Cubby files no Sent copy of a message submitted over SMTP as a Personal Account's Identity, the User's own or another
-  User's reached by a Grant: the client APPENDs its own over IMAP
-  ([ADR 0022](adr/0022-held-submissions-reserve-at-release.md)). A client or device that never APPENDs keeps no Sent copy;
-  the checklists record which do.
+  User's reached by a Grant. The client APPENDs its own over IMAP
+  ([ADR 0022](adr/0022-held-submissions-reserve-at-release.md)). A client or device that never APPENDs keeps no Sent
+  copy; the checklists record which do.
 - A message submitted as a Shared Account's Identity is also filed in that Account's Sent Mailbox when the end of DATA
-  is answered 250, in the transaction that commits the Submission
-  ([ADR 0068](adr/0068-a-send-as-a-shared-accounts-identity-files-a-sent-copy-there.md)): the bytes sent (Bcc
-  stripped, with the Message-ID and Date Cubby added), `$seen` for every member, threaded, with no Sieve or spam
-  scoring. A refused message files none, a retry answered as E4 says no second one, and a send that fails afterwards
-  keeps its copy beside its DSN. The client still APPENDs its own wherever it was set up (IMAP shows a Shared Account's
-  Sent no special use, `docs/imap-conformance.md` N8); one set to APPEND into the Shared Account's Sent stores a second
-  copy there.
+  is answered 250. That happens in the transaction that commits the Submission
+  ([ADR 0068](adr/0068-a-send-as-a-shared-accounts-identity-files-a-sent-copy-there.md)). The copy is the bytes sent
+  (Bcc stripped, with the Message-ID and Date Cubby added), `$seen` for every member, threaded, with no Sieve or spam
+  scoring.
+- A refused message files none, a retry answered as E4 says no second one, and a send that fails afterwards keeps its
+  copy beside its DSN.
+- The client still APPENDs its own wherever it was set up (IMAP shows a Shared Account's Sent no special use,
+  `docs/imap-conformance.md` N8). One set to APPEND into the Shared Account's Sent stores a second copy there.
 
 ### E6. SMTP-sent MDNs count against the hourly cap
 
 - Cubby: a message whose top-level Content-Type is `multipart/report; report-type=disposition-notification` counts
   against the 50 MDNs an hour per Account of [ADR 0023](adr/0023-mdns-are-a-client-request-the-store-limits.md), counted
-  by the send job; past it the job fails the message with `E_MDN_LIMIT_EXCEEDED` instead of sending it. An MDN goes with
+  by the send job. Past it the job fails the message with `E_MDN_LIMIT_EXCEEDED` instead of sending it. An MDN goes with
   a null reverse path, so no DSN tells the client.
 
 ## Reports (DSNs)
@@ -263,10 +275,10 @@ The 220 greeting and EHLO's first line name `mail.host`, the host clients dial, 
 ### R1. DSNs are filed, not mailed
 
 - RFC 3461 §6 and RFC 3464 describe a DSN sent to the envelope return address.
-- Cubby: a DSN is a `multipart/report; report-type=delivery-status` built by the Account and delivered straight into
-  the Inbox of the Account that sent the message (the From Identity's), from `"Mail Delivery System"
-  <mailer-daemon@<sending Domain>>` with `Auto-Submitted: auto-replied`, without Sieve or spam scoring. It never goes
-  through Email Sending. None is filed for a null reverse path or NOTIFY=NEVER (RFC 5321 §4.5.5, RFC 3461 §5.2).
+- Cubby: a DSN is a `multipart/report; report-type=delivery-status` built by the Account. It is delivered straight into
+  the Inbox of the Account that sent the message (the From Identity's), without Sieve or spam scoring. It comes from
+  `"Mail Delivery System" <mailer-daemon@<sending Domain>>` with `Auto-Submitted: auto-replied`. It never goes through
+  Email Sending. None is filed for a null reverse path or NOTIFY=NEVER (RFC 5321 §4.5.5, RFC 3461 §5.2).
 - Why: ADR 0037. Mailing it would spend the recipient budget and could bounce in turn.
 - Conformance: `flow/dsn-after-bounce`, `flow/dsn-after-delivery`, `flow/dsn-withheld`.
 
@@ -279,8 +291,8 @@ The 220 greeting and EHLO's first line name `mail.host`, the host clients dial, 
 ### R3. SUCCESS is reported `relayed`, at the `delivered` event
 
 - RFC 3461 §5.2.2: an MTA relaying to a server that does not support DSN issues a "relayed" DSN for NOTIFY=SUCCESS.
-- Cubby: a NOTIFY=SUCCESS recipient is reported `relayed` (Status 2.0.0) when Email Sending's `delivered` event says
-  the remote MX accepted it, not when Email Sending accepted it, since Email Sending passes no NOTIFY on (ADR 0037).
+- Cubby: a NOTIFY=SUCCESS recipient is reported `relayed` (Status 2.0.0) when Email Sending's `delivered` event says the
+  remote MX accepted it. That is not when Email Sending accepted it, since Email Sending passes no NOTIFY on (ADR 0037).
 
 ### R4. With send events off, SUCCESS comes at acceptance and bounces are never reported
 
@@ -308,20 +320,29 @@ The 220 greeting and EHLO's first line name `mail.host`, the host clients dial, 
 
 ### H1. `POST /submit` takes one raw message over HTTP
 
-- Cubby: for a client that can make an HTTPS request but not hold an SMTP session, `POST /submit` takes one RFC 5322
-  message as the body (`Content-Type: message/rfc822`, else 415) and runs it through what a transaction here runs
-  ([ADR 0066](adr/0066-a-send-only-password-may-submit-a-raw-message-over-http.md)). The credential is an app
-  password, Bearer or Basic as on every HTTP route; a session token is 403. The query's `from` (once) is MAIL FROM and
-  each `rcpt` a RCPT TO, with no ESMTP parameters, so NOTIFY is FAILURE only (R2); without `from`, MAIL FROM is From's
-  address, and without `rcpt` the recipients are To's, Cc's and Bcc's addresses, each once, read before Bcc is
-  stripped (E1). Paths follow P7. The body is sent as given: no dot-stuffing is undone and no line ending rewritten.
+- Cubby:
+  - `POST /submit` is for a client that can make an HTTPS request but not hold an SMTP session. It takes one RFC 5322
+    message as the body (`Content-Type: message/rfc822`, else 415) and runs it through what a transaction here runs
+    ([ADR 0066](adr/0066-a-send-only-password-may-submit-a-raw-message-over-http.md)).
+  - The credential is an app password, Bearer or Basic as on every HTTP route; a session token is 403.
+  - The query's `from` (once) is MAIL FROM and each `rcpt` a RCPT TO, with no ESMTP parameters, so NOTIFY is FAILURE
+    only (R2). Without `from`, MAIL FROM is From's address. Without `rcpt` the recipients are To's, Cc's and Bcc's
+    addresses, each once, read before Bcc is stripped (E1).
+  - Paths follow P7.
+  - The body is sent as given: no dot-stuffing is undone and no line ending rewritten.
 - Every check of A3, E1, P8 and the outbound sandbox applies, in the same order, with SMTP's text in
-  `{"code", "message"}`. Where SMTP refuses one RCPT and sends to the others, the request is refused whole: HTTP has
-  no per-recipient reply. A reply's class picks the status: `5.7.x` 403 (a read-only password or one without
-  `mail:send`, an address it may not send as, a From that is not its Identity, a suspended Account, a recipient
-  outside the sandbox), `5.3.4` 413 (over `SIZE`), any other `5.x.x` 400 (no recipients, more than 50, a bad path, a
-  header too large to check); `4.7.0` 429 (a budget), any other `4.x.x` 503 with `Retry-After` (an Account that did
-  not answer, a sending Domain not ready, the storage limit, no buffer free).
+  `{"code", "message"}`. Where SMTP refuses one RCPT and sends to the others, the request is refused whole: HTTP has no
+  per-recipient reply.
+- A reply's class picks the status:
+
+  | Reply class | Status | Cases |
+  |---|---|---|
+  | `5.7.x` | 403 | A read-only password or one without `mail:send`, an address it may not send as, a From that is not its Identity, a suspended Account, a recipient outside the sandbox |
+  | `5.3.4` | 413 | Over `SIZE` |
+  | Any other `5.x.x` | 400 | No recipients, more than 50, a bad path, a header too large to check |
+  | `4.7.0` | 429 | A budget |
+  | Any other `4.x.x` | 503 with `Retry-After` | An Account that did not answer, a sending Domain not ready, the storage limit, no buffer free |
+
 - Success is `202 {"id": "<id>"}`, the id `250 2.0.0 Ok: queued as <id>` reports. A message sent as a Shared
   Account's Identity is filed in its Sent as E5 says. A retry is answered as E4 says;
   each request is its own transaction, so a message without its own Message-ID is never answered as a retry.
@@ -342,32 +363,60 @@ The 220 greeting and EHLO's first line name `mail.host`, the host clients dial, 
 
 ## How the suite runs
 
-No maintained open-source suite for a submission server exists (searched 2026-10-25). `bun run conformance --suite
-smtp` runs Cubby's own checks against `wrangler dev`, reached the way a client reaches port 465: over implicit TLS to
-a local listener, through the WebSocket bridge to `connect()` ([packages/conformance/README.md](../packages/conformance/README.md),
-"The smtp suite"). It runs once, under `basic`: AUTH takes the same app password Basic does. With `--target staging`
-it runs against the staging Worker's public mail host instead (`mail.host` on 465, through the relay of
-[ADR 0058](adr/0058-public-imap-and-smtp-reach-the-worker-through-a-tls-relay.md)), verified against the system's trusted roots; the `flow/*` checks need the dev send stub and are
-pinned as skipped there. The outbound sandbox is on in both, so mail goes only to the run's own Domain, and locally
-only to Miniflare's send_email stub.
+No maintained open-source suite for a submission server exists (searched 2026-10-25). `bun run conformance --suite smtp`
+runs Cubby's own checks against `wrangler dev`, reached the way a client reaches port 465. That is over implicit TLS to
+a local listener, through the WebSocket bridge to `connect()`
+([packages/conformance/README.md](../packages/conformance/README.md), "The smtp suite"). It runs once, under `basic`:
+AUTH takes the same app password Basic does.
+
+With `--target staging` it runs against the staging Worker's public mail host instead (`mail.host` on 465, through the
+relay of [ADR 0058](adr/0058-public-imap-and-smtp-reach-the-worker-through-a-tls-relay.md)), verified against the
+system's trusted roots. The `flow/*` checks need the dev send stub and are pinned as skipped there. The outbound sandbox
+is on in both, so mail goes only to the run's own Domain, and locally only to Miniflare's send_email stub.
 
 Each check is one test id, in four groups:
 
 - `transcript/*`: byte-exact sessions in `packages/conformance/smtp/transcripts/`, each line a command or an expected
-  reply, covering EHLO, HELO, AUTH PLAIN and LOGIN and their refusals, pipelined batches (RFC 2920 §3.1), the null
-  reverse path, the DSN parameters, SIZE at MAIL and after DATA, the smuggling shapes, bare CR, NUL and bare LF in DATA,
-  the recipient cap, path syntax, sender rights and the commands not offered.
-- `flow/*`: a retried message, the envelope sender, and DSNs filed after an Email Sending event (a bounce, a delivery)
-  queued on the send-event queue for the message the dev send stub accepted.
+  reply. They cover:
+  - EHLO, HELO, AUTH PLAIN and LOGIN and their refusals;
+  - pipelined batches (RFC 2920 §3.1);
+  - the null reverse path;
+  - the DSN parameters;
+  - SIZE at MAIL and after DATA;
+  - the smuggling shapes;
+  - bare CR, NUL and bare LF in DATA;
+  - the recipient cap;
+  - path syntax;
+  - sender rights;
+  - the commands not offered.
+- `flow/*`:
+  - a retried message;
+  - the envelope sender;
+  - DSNs filed after an Email Sending event (a bounce, a delivery) queued on the send-event queue for the message the
+    dev send stub accepted.
 - `swaks/*`: [swaks](https://www.jetmore.org/john/code/swaks/) 20240103.0 with `--tls-on-connect`, judged by its exit
-  code: AUTH PLAIN and LOGIN, `--pipeline`, `--quit-after RCPT`, the null reverse path, a wrong password (28) and an
-  outside recipient (24).
-- `smtplib/*`: Python's smtplib over `SMTP_SSL`: `send_message`, AUTH LOGIN, `sendmail` with BODY, RET, ENVID, NOTIFY,
-  ORCPT and its own `size=`, an over-size SIZE, an outside recipient, the null reverse path and a wrong password.
+  code:
+  - AUTH PLAIN and LOGIN;
+  - `--pipeline`;
+  - `--quit-after RCPT`;
+  - the null reverse path;
+  - a wrong password (28);
+  - an outside recipient (24).
+- `smtplib/*`: Python's smtplib over `SMTP_SSL`:
+  - `send_message`;
+  - AUTH LOGIN;
+  - `sendmail` with BODY, RET, ENVID, NOTIFY, ORCPT and its own `size=`;
+  - an over-size SIZE;
+  - an outside recipient;
+  - the null reverse path;
+  - a wrong password.
 
-A non-pass in the table carries a reason starting with its class, as in docs/jmap-conformance.md: (a) a server bug,
-(b) a feature missing per the spec, (c) a suite, client, harness or environment issue, (d) a design decision that
-intentionally differs.
+A non-pass in the table carries a reason starting with its class, as in docs/jmap-conformance.md:
+
+- (a) a server bug;
+- (b) a feature missing per the spec;
+- (c) a suite, client, harness or environment issue;
+- (d) a design decision that intentionally differs.
 
 ## Results
 
@@ -379,12 +428,15 @@ Run 2026-10-25 against this branch: 40 checks, 39 pass, 1 fail, pinned. On stagi
 | `transcript/rfc5321-100-recipients` | fail: the 51st RCPT is `452 4.5.3` | (d) P8 |
 | every other check | pass | |
 
-One server defect was found and fixed while building the runner: a client closing its WebSocket to the bridge
-mid-session left the session waiting for its timeout with its DATA buffer held, so two clients gone mid-DATA blocked
-the User's next message with `452 4.3.1` for minutes (`packages/worker/src/imap/bridge.ts`).
+One server defect was found and fixed while building the runner (`packages/worker/src/imap/bridge.ts`). A client closing
+its WebSocket to the bridge mid-session left the session waiting for its timeout with its DATA buffer held. So two
+clients gone mid-DATA blocked the User's next message with `452 4.3.1` for minutes.
 
-Departures the suite cannot observe locally are recorded above, not checked: P1 and P2 are the public listener's TLS, which no check probes, E2 and E3 happen
-on Email Sending (the send stub refuses a message carrying Received), R4 and R6 are covered by the Workers tests.
+Departures the suite cannot observe locally are recorded above, not checked:
+
+- P1 and P2 are the public listener's TLS, which no check probes;
+- E2 and E3 happen on Email Sending (the send stub refuses a message carrying Received);
+- R4 and R6 are covered by the Workers tests.
 
 ## Re-running and re-pinning
 
