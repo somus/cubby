@@ -1070,7 +1070,7 @@ The other sort, ESORT and thread tests pass. The 18 skips are the extensions of 
 BINARY's FETCH items come with IMAP4rev2, but APPEND takes no literal8, so BINARY is not advertised and ImapTest skips
 its BINARY tests. The session's transcripts cover the decoding instead. The stress run reports no state error.
 
-rev2 fails the same twelve tests as rev1, for the same departures, and nine more. The scripts of those nine expect
+rev2 fails the same eleven tests as rev1, for the same departures, and nine more. The scripts of those nine expect
 IMAP4rev1's responses where IMAP4rev2 or QRESYNC, which the `imap4rev2` option also enables, requires others. ImapTest's
 scripts carry one expected response per command and predate IMAP4rev2, so each of the nine is a (c) entry and not a
 departure:
@@ -1079,7 +1079,7 @@ departure:
 - `close`, `expunge`, `expunge2` and `fetch` expect `* n EXPUNGE`; once QRESYNC is on, removals are `* VANISHED` (RFC 7162 §3.2.10).
 - `esearch-condstore` expects the `* OK [HIGHESTMODSEQ]` that the first CONDSTORE-enabling command answers; QRESYNC enabled CONDSTORE at login, so its FETCH MODSEQ is not the first (RFC 7162 §3.1, F7).
 
-The twelve departures fail at their rev1 lines, some also at these forms. The stress run, which tracks every connection's state under IMAP4rev2 and QRESYNC, reports no error.
+The eleven departures fail at their rev1 lines, some also at these forms. The stress run, which tracks every connection's state under IMAP4rev2 and QRESYNC, reports no error.
 
 Fixed in the server while the suite was brought up, each with a test:
 
