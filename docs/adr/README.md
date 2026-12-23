@@ -1,11 +1,19 @@
 # Architecture decision records
 
 An ADR here records one decision with a trade-off: the context, what was decided, what was rejected and why, and the
-consequences. Write one, numbered next, when a change makes such a choice; a domain term belongs in `CONTEXT.md`, an
-operator procedure in `docs/ops/`, and a departure from a protocol in its conformance document (`AGENTS.md`, "Where
-each kind of fact lives"). An ADR is not rewritten when a later one changes it: the later ADR says what it amends or
-supersedes, the earlier one gains a dated pointer beside the statement that no longer holds, and the status line under
-each title names both.
+consequences. Write one, numbered next, when a change makes such a choice.
+
+Other facts go elsewhere (`AGENTS.md`, "Where each kind of fact lives"):
+
+- a domain term belongs in `CONTEXT.md`;
+- an operator procedure belongs in `docs/ops/`;
+- a departure from a protocol belongs in its conformance document.
+
+An ADR is not rewritten when a later one changes it:
+
+- the later ADR says what it amends or supersedes;
+- the earlier one gains a dated pointer beside the statement that no longer holds;
+- the status line under each title names both.
 
 ## Accounts, access and the Directory
 
