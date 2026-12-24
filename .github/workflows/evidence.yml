@@ -9,9 +9,8 @@
 # .boat/config lists under no_evidence need none. Change both together.
 name: evidence
 on:
-  # A fork's pull request gets a token that can post a status only from this
-  # event. It has write access, so never check out or run the head's code here.
-  pull_request_target:
+  # Not pull_request_target, which GitHub blocks in public repositories.
+  pull_request:
     # `boat-kit verify` edits the description after it publishes, which is the
     # event that runs this again.
     types: [opened, synchronize, reopened, edited]
@@ -23,8 +22,10 @@ concurrency:
   group: evidence-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 jobs:
-  # Not named `evidence`: a job's check would share the status's name.
+  # A fork's token can't post a status, so for a bot or a fork the job itself is
+  # the `evidence` check. For the rest that name belongs to the status.
   post-status:
+    name: ${{ (github.event.pull_request.user.type == 'Bot' || github.event.pull_request.head.repo.full_name != github.repository) && 'evidence' || 'post-status' }}
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -48,7 +49,8 @@ jobs:
           }
           # Evidence comes from Boat sandboxes, which a bot or a fork can't run.
           if [ "$AUTHOR_TYPE" = Bot ] || [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
-            finish success "A pull request from a bot or a fork needs no evidence."
+            echo "A pull request from a bot or a fork needs no evidence."
+            exit 0
           fi
           gh extension install github/gh-pr-artifact
           # Without --commit all, only versions for the head commit are listed.
