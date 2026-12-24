@@ -1,7 +1,7 @@
-# Whether a pull request's evidence allows a merge, as a check that branch
-# protection can require. A repository with a .boat/ folder keeps a copy of
-# this file at .github/workflows/evidence.yml; the original is boat-kit's
-# evidence.yml in agent-config.
+# Whether a pull request's evidence allows a merge, as the commit status
+# `evidence`, which branch protection can require. A repository with a .boat/
+# folder keeps a copy of this file at .github/workflows/evidence.yml; the
+# original is boat-kit's evidence.yml in agent-config.
 #
 # These are the rules of `boat-kit check` (boat-kit/check.ts there): the
 # Evidence artifact reports no problem, and nothing that needs evidence has
@@ -9,18 +9,22 @@
 # .boat/config lists under no_evidence need none. Change both together.
 name: evidence
 on:
-  pull_request:
+  # A fork's pull request gets a token that can post a status only from this
+  # event. It has write access, so never check out or run the head's code here.
+  pull_request_target:
     # `boat-kit verify` edits the description after it publishes, which is the
     # event that runs this again.
     types: [opened, synchronize, reopened, edited]
 permissions:
   contents: read
   pull-requests: read
+  statuses: write
 concurrency:
   group: evidence-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 jobs:
-  evidence:
+  # Not named `evidence`: a job's check would share the status's name.
+  post-status:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -33,14 +37,18 @@ jobs:
       - name: Check the evidence
         shell: bash
         run: |
-          stop() {
-            echo "::error::$1 Run: boat-kit verify --pr $PR"
-            exit 1
+          # Posts the status and ends the job, which fails only when it can't tell.
+          finish() {
+            echo "$1: $2"
+            # GitHub refuses a description over 140 characters.
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD" --silent -f context=evidence \
+              -f state="$1" -f description="${2:0:140}" \
+              -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            exit 0
           }
           # Evidence comes from Boat sandboxes, which a bot or a fork can't run.
           if [ "$AUTHOR_TYPE" = Bot ] || [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
-            echo "A pull request from a bot or a fork needs no evidence."
-            exit 0
+            finish success "A pull request from a bot or a fork needs no evidence."
           fi
           gh extension install github/gh-pr-artifact
           # Without --commit all, only versions for the head commit are listed.
@@ -64,18 +72,18 @@ jobs:
           fi
           if [ -z "$evidence" ]; then
             if [ -z "$changed" ]; then
-              echo "This pull request changes only files that need no evidence."
-              exit 0
+              finish success "This pull request changes only files that need no evidence."
             fi
-            stop "This pull request has no evidence."
+            finish pending "No evidence yet. Run: boat-kit verify --pr $PR"
           fi
           if [ -n "$changed" ]; then
-            stop "The evidence is for ${from:0:9}; since then the pull request changed $changed."
+            echo "Changed since ${from:0:9}: $changed"
+            finish pending "The evidence is for ${from:0:9}, an older commit. Run: boat-kit verify --pr $PR"
           fi
           problems=$(jq -r '[.body | match("<!-- evidence-problems: (.*?) -->").captures[0].string]
             | if length == 0 then "unknown" else .[0] | fromjson | join(", ") end' <<<"$evidence")
           case "$problems" in
-            "") echo "The evidence for ${from:0:9} covers this pull request." ;;
-            unknown) stop "The evidence doesn't say whether it found problems." ;;
-            *) stop "The evidence shows $problems. Fix that first." ;;
+            "") finish success "The evidence for ${from:0:9} covers this pull request." ;;
+            unknown) finish failure "The evidence doesn't say whether it found problems." ;;
+            *) finish failure "The evidence shows $problems. Fix that first." ;;
           esac
